@@ -53,6 +53,7 @@ migraine lint - выдасть оповещение в случае измени
 
 
 
-
-
-
+Схожие инструменты:
+* Liquibase
+* Flyway
+* Sqitch
