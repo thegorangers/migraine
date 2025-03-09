@@ -58,7 +58,6 @@ mode: change-set`
 func parseConfig(filePath string) (*MigraineConfig, error) {
 	var config *MigraineConfig
 
-	// Открываем файл
 	file, err := os.Open(filePath)
 	if err != nil {
 		return config, err
