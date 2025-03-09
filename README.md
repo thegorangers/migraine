@@ -14,13 +14,12 @@ The best medicine for migraine with migrations
 * Транзакционность (в случаях, где это возможно)
 * Rollback миграций на версию (changeset)
 * Хранение состояния (как в Atlas)
+* GitOps подходы по хранению состояния в системе контроля версий
 
 
-Start
+## Start
 * Парсинг файлов миграций, к примеру goose.
 * * Lexer для SQL (анализ golang-migrate)
-  * 
- 
 
 
 master (current)
@@ -38,13 +37,21 @@ changeset v3.3.3 (может быть привязан к тегу релиза 
 dev 2 > master (v3.3.3 > v3.3.4)
 dev 1 > master (v3.3.3 > v3.3.5)
 
-<filename>.lock
----
-h1:checksum
-migration 1 h1:checksum
-migration 2 h1:checksum
-tag v0.0.1 h1:checksum
+## migraine.lock
+> h1:checksum\
+> // start change set\
+> migration 1 h1:checksum\
+> migration 2 h1:checksum\
+> tag v0.0.1 h1:checksum\
+> // end change set
 
+## migraine.lock (new)
+TODO: обсудить
+> h1:checksum\
+> // start change set\
+> v0.0.1:migration_1 h1:checksum\
+> v0.0.1:migration_2 h1:checksum\
+> // end change set
 
 migraine lint - выдасть оповещение в случае измения структуры таблиц
 * info - добавились поля
@@ -57,3 +64,50 @@ migraine lint - выдасть оповещение в случае измени
 * Liquibase
 * Flyway
 * Sqitch
+* Atlas
+
+
+## Стек.
+API: gRPC, gRPC-Gateway
+
+### Migraine way
+TODO: обсудить
+* Будет ли использовать чистые файлы миграций, по аналогии с golang-migrate?
+* Как будем решать проблему последовательности внутри change set?
+  * prefix?
+  * файл последовательности?
+```markdown
+migrations
+├── v1.0.0
+│   ├── create_table_world.down.sql
+│   ├── create_table_world.up.sql
+│   ├── create_table_people.down.sql
+│   ├── create_table_people.up.sql
+├── v1.0.1
+│   ├── alter_table_people.down.sql
+│   └── alter_table_people.up.sql
+└── ...
+```
+
+### Golang-migrate way
+```markdown
+migrations
+├── 1481574547_create_table_world.down.sql
+├── 1481574547_create_table_world.up.sql
+├── 1481574548_create_table_people.down.sql
+├── 1481574548_create_table_people.up.sql
+├── 1481574549_alter_table_people.down.sql
+├── 1481574549_alter_table_people.up.sql
+└── ...
+```
+
+### Goose way
+```markdown
+migrations
+├── 20170506082420_create_table_world.sql
+├── 20170506082420_create_table_people.sql
+├── 20170506082421_alter_table_people.sql
+└── ...
+```
+
+@see: https://atlasgo.io/blog/2024/11/14/the-hard-truth-about-gitops-and-db-rollbacks#how-are-rollbacks-even-possible
