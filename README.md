@@ -1,6 +1,32 @@
 # migraine
 The best medicine for migraine with migrations
 
+Secure
+
+## migraine.yaml
+```
+strategy: migraine #golang-migrate|goose|etc
+dsn: {{connect}}
+source: <schema>://<path> # file|s3|etc...
+mode: change-set plain|change-set
+```
+
+## cli 
+* init - Создание конфига, флаги которые описаны выше. Создаём системную таблицу migraine IF NOT EXISTS
+* Ориентир на config migraine.yaml
+* create - Создание миграций --name, --change-set обязателен, если mode change-set, лишний если mope: plain. Ориентируется на тег или название ветки (стоит подумать), если тега не существовало.
+* up (roll) [tag] - Накат всех миграций или до конкретного change set. Храним состояние миграций в бд. При запуске пытаемся создать системную таблицу migraine IF NOT EXISTS.
+* down (rollback) [tag] - Откат всех миграций или до конкретного change set
+* [lint] - (--strict) Проверка наличия down миграции. Проверка, что могут быть безопасно повторно применены CREATE TABLE **IF NOT EXISTS** ..., проверить не изменились ли миграции постфактум
+
+| id         | checksum   | created_at | deleted_at |
+| -----------| ---------- | ---------- | ---------- |
+| v0.0.1-123 | 1231231231 | 2025-03-03 | 2025-03-03 |
+| v0.0.1-123 | 4132123122 | 2025-03-03 |            |
+| v0.0.1-321 | 3242341231 | 2025-03-04 |            |
+| v0.0.2-123 | 4532445622 | 2025-03-04 |            |
+
+
 * K8s operator [откат]
 * группировка миграций, теги (changeset) [откат]
 * Не привязываться ко времени (проблема последовательности)
@@ -49,9 +75,28 @@ dev 1 > master (v3.3.3 > v3.3.5)
 TODO: обсудить
 > h1:checksum\
 > // start change set\
-> v0.0.1:migration_1 h1:checksum\
-> v0.0.1:migration_2 h1:checksum\
+> v0.0.1-123123:migration_1 h1:checksum\
+> v0.0.1-123123:migration_2 h1:checksum\
 > // end change set
+> // start change set\
+> v0.0.1-123321:migration_1 h1:checksum\
+> // end change set
+
+
+Developer 1
+> h1:123\
+> v0.0.1-123123:migration_1 h1:124\
+> v0.0.1-123123:migration_2 h1:125\
+
+Developer 2
+> h1:123\
+> v0.0.1-123321:migration_1 h1:126\
+
+> h1:123\
+> v0.0.1-123321:migration_1 h1:126\
+> --- h1:123
+> v0.0.1-123123:migration_1 h1:124\
+> v0.0.1-123123:migration_2 h1:125\
 
 migraine lint - выдасть оповещение в случае измения структуры таблиц
 * info - добавились поля
@@ -84,6 +129,20 @@ migrations
 │   ├── create_table_people.down.sql
 │   ├── create_table_people.up.sql
 ├── v1.0.1
+│   ├── alter_table_people.down.sql
+│   └── alter_table_people.up.sql
+└── ...
+```
+
+
+```markdown
+migrations
+├── v1.0.0-123123
+│   ├── create_table_world.down.sql
+│   ├── create_table_world.up.sql
+│   ├── create_table_people.down.sql
+│   ├── create_table_people.up.sql
+├── v1.0.0-123312
 │   ├── alter_table_people.down.sql
 │   └── alter_table_people.up.sql
 └── ...
