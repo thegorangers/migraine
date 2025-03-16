@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+tasks:
+  run:
+    silent: true
+    cmds:
+      - go run ./...
+  lint:
+    silent: true
+    cmds:
+      - golangci-lint run ./...
