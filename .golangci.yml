@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://golangci-lint.run/jsonschema/golangci.jsonschema.json
+
+run:
+  timeout: 1m
+  relative-path-mode: gomod
+  issues-exit-code: 1
+  tests: true
+  modules-download-mode: mod
+  allow-parallel-runners: true
+  allow-serial-runners: true
+  go: '1.24'
+
+linters:
+  enable-all: true
+  disable:
+    - varnamelen
+    - godox
+    - tenv
+
+linters-settings:
+  depguard:
+    rules:
+      main:
+        allow:
+          - $gostd
+          - github.com/thegorangers/migraine
+          - github.com/spf13/cobra
+          - github.com/spf13/viper
+  gci:
+    sections:
+      - standard
+      - default
+      - prefix(github.com/thegorangers/migraine)
