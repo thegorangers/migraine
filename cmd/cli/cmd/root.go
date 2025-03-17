@@ -28,6 +28,18 @@ func init() {
 	cobra.OnInitialize(initConfig)
 
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.cmd.yaml)")
+
+	rootCmd.PersistentFlags().String("strategy", "migraine", "Migration strategy. One of: migraine|golang-migrate|goose|etc")
+	viper.BindPFlag("strategy", rootCmd.PersistentFlags().Lookup("strategy"))
+
+	rootCmd.PersistentFlags().String("dsn", "postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable", "DSN string for your database")
+	viper.BindPFlag("dsn", rootCmd.PersistentFlags().Lookup("dsn"))
+
+	rootCmd.PersistentFlags().String("source", "file", "Your migrations source type. One of: file|s3|etc")
+	viper.BindPFlag("source", rootCmd.PersistentFlags().Lookup("source"))
+
+	rootCmd.PersistentFlags().String("mode", "change-set", "Migration mode. One of change-set|plain")
+	viper.BindPFlag("mode", rootCmd.PersistentFlags().Lookup("mode"))
 }
 
 func initConfig() {
