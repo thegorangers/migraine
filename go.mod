@@ -1,4 +1,4 @@
-module github.com/Apologiz/migraine
+module github.com/thegorangers/migraine
 
 go 1.23.1
 
