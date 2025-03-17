@@ -1,2 +1,6 @@
+# yaml-language-server: $schema=https://...
+
 # migraine|golang-migrate|goose|etc...
 strategy: migraine
+# change-set|plain
+mode: change-set
