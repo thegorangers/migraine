@@ -1,10 +1,7 @@
 package main
 
-import (
-	"github.com/Apologiz/migraine/internal/config"
-)
+import "github.com/Apologiz/migraine/cmd/cli/cmd"
 
 func main() {
-	cfg := config.GetMigraineConfig()
-	_ = cfg
+	cmd.Execute()
 }
