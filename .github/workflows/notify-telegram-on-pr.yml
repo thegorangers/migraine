@@ -1,0 +1,20 @@
+name: Notify Telegram about new PR
+
+on:
+  pull_request:
+    types: [opened] # триггерится только когда PR создан
+
+jobs:
+  notify-telegram:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Telegram message on open PR
+        uses: appleboy/telegram-action@master
+        with:
+          to: ${{ secrets.TELEGRAM_TO }}
+          token: ${{ secrets.TELEGRAM_TOKEN }}
+          message: |
+            Новый Pull Request №${{ github.event.pull_request.number }}
+            Автор: ${{ github.event.pull_request.user.login }}
+            Заголовок: ${{ github.event.pull_request.title }}
+            Ссылка: ${{ github.event.pull_request.html_url }}
