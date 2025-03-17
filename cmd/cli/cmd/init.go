@@ -1,10 +1,7 @@
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
 var initCmd = &cobra.Command{
@@ -12,15 +9,16 @@ var initCmd = &cobra.Command{
 	Short: "A brief description of your command",
 	Long: `A longer description that spans multiple lines and likely contains examples
 and usage of using your command.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Println("init called")
-		fmt.Println(viper.GetString("strategy"))
-		fmt.Println(viper.GetString("source"))
-		return nil
-	},
+	RunE: runInit,
 }
 
 func init() {
 	rootCmd.AddCommand(initCmd)
 
+}
+
+func runInit(cmd *cobra.Command, args []string) error {
+	// TODO seed config file if no config flags/envs/file
+	// TODO validate config after writing
+	return nil
 }
