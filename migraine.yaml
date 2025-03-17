@@ -1,6 +1,4 @@
-# yaml-language-server: $schema=https://...
-
-# migraine|golang-migrate|goose|etc...
-strategy: migraine
-# change-set|plain
-mode: change-set
+dsn: flag_dsn
+mode: env_mode
+source: env_source_file
+strategy: env_strategy__file

@@ -6,6 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+
+	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 var cfgFile string
@@ -27,36 +29,39 @@ func Execute() {
 func init() {
 	cobra.OnInitialize(initConfig)
 
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.cmd.yaml)")
+	rootCmd.Flags().StringVar(&cfgFile, datastruct.ConfigFlag, "migraine.yaml", "config file")
 
-	rootCmd.PersistentFlags().String("strategy", "migraine", "Migration strategy. One of: migraine|golang-migrate|goose|etc")
-	viper.BindPFlag("strategy", rootCmd.PersistentFlags().Lookup("strategy"))
+	rootCmd.PersistentFlags().String(datastruct.StrategyFlag, "", "Migration strategy. One of: migraine|golang-migrate|goose|etc")
+	rootCmd.PersistentFlags().String(datastruct.DSNFlag, "", "DSN string for your database")
+	rootCmd.PersistentFlags().String(datastruct.SourceFlag, "", "Your migrations source type. One of: file|s3|etc")
+	rootCmd.PersistentFlags().String(datastruct.ModeFlag, "", "Migration mode. One of change-set|plain")
 
-	rootCmd.PersistentFlags().String("dsn", "postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable", "DSN string for your database")
-	viper.BindPFlag("dsn", rootCmd.PersistentFlags().Lookup("dsn"))
+	viper.SetDefault("strategy", "migraine")
+	viper.SetDefault("dsn", "postgres://postgres:postgres@localhost:5432/test_db?sslmode=disable")
+	viper.SetDefault("source", "file")
+	viper.SetDefault("mode", "change-set")
 
-	rootCmd.PersistentFlags().String("source", "file", "Your migrations source type. One of: file|s3|etc")
-	viper.BindPFlag("source", rootCmd.PersistentFlags().Lookup("source"))
-
-	rootCmd.PersistentFlags().String("mode", "change-set", "Migration mode. One of change-set|plain")
-	viper.BindPFlag("mode", rootCmd.PersistentFlags().Lookup("mode"))
+	_ = viper.BindPFlags(rootCmd.PersistentFlags())
 }
 
 func initConfig() {
 	if cfgFile != "" {
 		viper.SetConfigFile(cfgFile)
 	} else {
-		home, err := os.UserHomeDir()
-		cobra.CheckErr(err)
-
-		viper.AddConfigPath(home)
+		viper.AddConfigPath(".")
 		viper.SetConfigType("yaml")
-		viper.SetConfigName(".cmd")
+		viper.SetConfigName("migraine")
 	}
 
+	viper.SetEnvPrefix(datastruct.EnvPrefix)
 	viper.AutomaticEnv()
 
-	if err := viper.ReadInConfig(); err == nil {
-		fmt.Fprintln(os.Stderr, "Using config file:", viper.ConfigFileUsed())
+	if err := viper.ReadInConfig(); err != nil {
+		fmt.Println(err)
+	}
+
+	err := viper.WriteConfig()
+	if err != nil {
+		return
 	}
 }

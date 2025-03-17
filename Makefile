@@ -4,3 +4,5 @@ run-cli: build-cli
 	./build/migraine-cli
 cli-init: build-cli
 	./build/migraine-cli init
+lint:
+	golangci-lint run ./...

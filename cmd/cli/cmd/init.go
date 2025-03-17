@@ -1,7 +1,10 @@
 package cmd
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 var initCmd = &cobra.Command{
@@ -18,7 +21,6 @@ func init() {
 }
 
 func runInit(cmd *cobra.Command, args []string) error {
-	// TODO seed config file if no config flags/envs/file
-	// TODO validate config after writing
+	fmt.Println(viper.GetString("strategy"))
 	return nil
 }
