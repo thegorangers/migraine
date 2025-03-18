@@ -1,5 +1,5 @@
 package datastruct
 
 const (
-	EmptyString = ""
+	UnknownDBDriver = "unknown db driver"
 )

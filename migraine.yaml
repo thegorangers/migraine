@@ -1,4 +1,4 @@
 dsn: flag_dsn
 mode: env_mode
-source: env_source_file
-strategy: env_strategy__file
+source: flag_source
+strategy: migraine_file
