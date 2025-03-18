@@ -14,26 +14,26 @@ import (
 	"github.com/thegorangers/migraine/cmd/cli/lint"
 	"github.com/thegorangers/migraine/cmd/cli/root"
 	"github.com/thegorangers/migraine/cmd/cli/version"
+	"github.com/thegorangers/migraine/internal/app"
 )
 
-type ExecuteCommand func(context.Context, *viper.Viper) (*cobra.Command, error)
+type ExecuteCommand func(context.Context, *viper.Viper, *app.App) (*cobra.Command, error)
 
 func main() {
-	// migraine := app.InitApp()
-	// root.Execute(migraine)
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
 	v := viper.New()
 	v.SetConfigType("yaml")
 
-	if err := execute(ctx, v); err != nil {
+	migraine := app.NewApp(v)
+
+	if err := execute(ctx, v, migraine); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "%s\n", err)
 	}
 }
 
-func execute(ctx context.Context, v *viper.Viper) error {
+func execute(ctx context.Context, v *viper.Viper, migraine *app.App) error {
 	list := []ExecuteCommand{
 		version.NewCommand,
 		initcmd.NewCommand,
@@ -47,7 +47,7 @@ func execute(ctx context.Context, v *viper.Viper) error {
 	}
 
 	for i := range list {
-		cmd, err := list[i](ctx, v)
+		cmd, err := list[i](ctx, v, migraine)
 		if err != nil {
 			return fmt.Errorf("failed to create command: %w", err)
 		}

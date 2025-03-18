@@ -19,6 +19,10 @@ func NewCommand(_ context.Context, v *viper.Viper) (*cobra.Command, error) {
 		Short: "The best medicine for migraine with migrations",
 	}
 
+	return cmd, setConfig(cmd, v)
+}
+
+func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	var cfgFile string
 	cmd.Flags().StringVar(&cfgFile, datastruct.ConfigFlag, "migraine.yaml", "config file")
 
@@ -29,10 +33,11 @@ func NewCommand(_ context.Context, v *viper.Viper) (*cobra.Command, error) {
 
 	if err := v.BindPFlags(cmd.PersistentFlags()); err != nil {
 		fmt.Println(err)
+		return err
 	}
 
 	v.SetDefault("strategy", "migraine")
-	v.SetDefault("dsn", "postgres://postgres:postgres@localhost:5432/test_db?sslmode=disable")
+	v.SetDefault("dsn", "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")
 	v.SetDefault("source", "file")
 	v.SetDefault("mode", "change-set")
 
@@ -41,11 +46,5 @@ func NewCommand(_ context.Context, v *viper.Viper) (*cobra.Command, error) {
 	v.SetEnvPrefix(datastruct.EnvPrefix)
 	v.AutomaticEnv()
 
-	if err := v.ReadInConfig(); err != nil {
-		fmt.Println(err)
-	}
-
-	fmt.Printf("root NewCommand: %+v\n", v.AllSettings())
-
-	return cmd, nil
+	return v.ReadInConfig()
 }

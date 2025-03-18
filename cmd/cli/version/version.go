@@ -5,6 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+
+	"github.com/thegorangers/migraine/internal/app"
 )
 
 var (
@@ -15,7 +17,7 @@ var (
 	date = ""
 )
 
-func NewCommand(_ context.Context, _ *viper.Viper) (*cobra.Command, error) {
+func NewCommand(_ context.Context, _ *viper.Viper, _ *app.App) (*cobra.Command, error) {
 	const commandName = "version"
 
 	// nolint: exhaustruct

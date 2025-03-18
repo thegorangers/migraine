@@ -1,4 +1,4 @@
-dsn: flag_dsn
+dsn: postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable
 mode: env_mode
-source: flag_source
-strategy: migraine_file
+source: file
+strategy: migraine

@@ -1,19 +1,19 @@
 package app
 
 import (
-	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/drivers"
+	"github.com/thegorangers/migraine/internal/storages"
 )
 
 type App struct {
-	Drivers  *drivers.Drivers
-	Commands map[string]*cobra.Command
+	Viper    *viper.Viper
+	Storages *storages.Container
 }
 
-func InitApp() *App {
+func NewApp(v *viper.Viper) *App {
 	return &App{
-		Drivers:  drivers.NewDrivers(),
-		Commands: map[string]*cobra.Command{},
+		Viper:    v,
+		Storages: storages.NewContainer(),
 	}
 }

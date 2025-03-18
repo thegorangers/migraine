@@ -2,18 +2,17 @@ package initcmd
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/config"
+	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
-func NewCommand(_ context.Context, v *viper.Viper) (*cobra.Command, error) {
+func NewCommand(ctx context.Context, v *viper.Viper, migraine *app.App) (*cobra.Command, error) {
 	const commandName = "init"
-
-	fmt.Printf("init NewCommand: %+v\n", v.AllSettings())
 
 	// TODO @akalmyk - see: https://github.com/thegorangers/migraine/issues/5
 	// nolint: exhaustruct
@@ -21,13 +20,21 @@ func NewCommand(_ context.Context, v *viper.Viper) (*cobra.Command, error) {
 		Use:   commandName,
 		Short: "Init the migraine",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			return runInit(v)
+			return runInit(ctx, v, migraine)
 		},
 	}
 
 	return cmd, nil
 }
 
-func runInit(v *viper.Viper) error {
-	return config.ProcessConfig(v)
+func runInit(ctx context.Context, v *viper.Viper, migraine *app.App) error {
+	if err := config.ProcessConfig(v); err != nil {
+		return err
+	}
+
+	if _, err := migraine.Storages.Migraine.CreateInitTable(ctx, v.GetString(datastruct.DSNFlag)); err != nil {
+		return err
+	}
+
+	return nil
 }
