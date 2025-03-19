@@ -1,4 +1,4 @@
 dsn: postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable
-mode: env_mode
+mode: change-set
 source: file
 strategy: migraine
