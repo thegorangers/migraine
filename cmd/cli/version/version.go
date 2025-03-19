@@ -11,16 +11,16 @@ import (
 
 var (
 	version = "dev"
-	// nolint: gochecknoglobals
+	//nolint:gochecknoglobals
 	commit = "none"
-	// nolint: gochecknoglobals
+	//nolint:gochecknoglobals
 	date = ""
 )
 
 func NewCommand(_ context.Context, _ *viper.Viper, _ *app.App) (*cobra.Command, error) {
 	const commandName = "version"
 
-	// nolint: exhaustruct
+	//nolint:exhaustruct
 	return &cobra.Command{
 		Use:   commandName,
 		Short: "Print the migraine version",

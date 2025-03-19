@@ -2,6 +2,7 @@ package storages
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 
@@ -10,12 +11,16 @@ import (
 	"github.com/thegorangers/migraine/internal/datasource/initcmd"
 )
 
+var ErrConnecting = errors.New("error connecting to database")
+
 type Repo struct {
 	conn *pgx.Conn
 }
 
 func NewRepo() *Repo {
-	return &Repo{}
+	return &Repo{
+		conn: &pgx.Conn{},
+	}
 }
 
 func (r *Repo) CreateInitTable(ctx context.Context, dsn string) error {
@@ -36,10 +41,11 @@ func (r *Repo) Terminate(ctx context.Context) {
 func (r *Repo) connect(ctx context.Context, dsn string) error {
 	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
-		return fmt.Errorf("error connecting to database: %v", err)
+		return fmt.Errorf("%w %w", ErrConnecting, err)
 	}
 
 	r.conn = conn
+
 	return nil
 }
 

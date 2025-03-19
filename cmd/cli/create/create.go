@@ -13,7 +13,7 @@ func NewCommand(_ context.Context, _ *viper.Viper, _ *app.App) (*cobra.Command, 
 	const commandName = "create"
 
 	// TODO @e4t4g - see: https://github.com/thegorangers/migraine/issues/6
-	// nolint: exhaustruct
+	//nolint:exhaustruct
 	cmd := &cobra.Command{
 		Use:   commandName,
 		Short: "Create a new migration",

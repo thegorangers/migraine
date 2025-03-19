@@ -14,7 +14,7 @@ func NewCommand(ctx context.Context, v *viper.Viper, migraine *app.App) (*cobra.
 	const commandName = "init"
 
 	// TODO @akalmyk - see: https://github.com/thegorangers/migraine/issues/5
-	// nolint: exhaustruct
+	//nolint:exhaustruct
 	cmd := &cobra.Command{
 		Use:   commandName,
 		Short: "Init the migraine",

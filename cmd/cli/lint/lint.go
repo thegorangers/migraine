@@ -13,7 +13,7 @@ func NewCommand(_ context.Context, _ *viper.Viper, _ *app.App) (*cobra.Command, 
 	const commandName = "lint"
 
 	// TODO @apologiz - see: https://github.com/thegorangers/migraine/issues/7
-	// nolint: exhaustruct
+	//nolint:exhaustruct
 	cmd := &cobra.Command{
 		Use:   commandName,
 		Short: "Check migrations",
