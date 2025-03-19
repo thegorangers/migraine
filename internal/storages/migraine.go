@@ -1,4 +1,4 @@
-package migraine
+package storages
 
 import (
 	"context"
@@ -6,7 +6,8 @@ import (
 	"log"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/thegorangers/migraine/internal/datasource/initcmd"
 )
 
 type Repo struct {
@@ -17,15 +18,15 @@ func NewRepo() *Repo {
 	return &Repo{}
 }
 
-func (r *Repo) CreateInitTable(ctx context.Context, dsn string) (pgconn.CommandTag, error) {
+func (r *Repo) CreateInitTable(ctx context.Context, dsn string) error {
 	log.Println("Create init table")
 
 	if err := r.connect(ctx, dsn); err != nil {
-		return pgconn.CommandTag{}, err
+		return err
 	}
 	defer r.close(ctx)
 
-	return r.conn.Exec(ctx, InitTableCreate)
+	return initcmd.New(r.conn).CreateInitTable(ctx)
 }
 
 func (r *Repo) Terminate(ctx context.Context) {

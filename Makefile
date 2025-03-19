@@ -6,3 +6,6 @@ cli-init: build-cli
 	./build/migraine-cli init --dsn dsn-flag
 lint:
 	golangci-lint run ./...
+sqlc:
+	@go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.26.0
+	@sqlc generate

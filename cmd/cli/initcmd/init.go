@@ -8,7 +8,6 @@ import (
 
 	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/config"
-	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 func NewCommand(ctx context.Context, v *viper.Viper, migraine *app.App) (*cobra.Command, error) {
@@ -32,7 +31,7 @@ func runInit(ctx context.Context, v *viper.Viper, migraine *app.App) error {
 		return err
 	}
 
-	if _, err := migraine.Storages.Migraine.CreateInitTable(ctx, v.GetString(datastruct.DSNFlag)); err != nil {
+	if err := migraine.CreateInitTable(ctx); err != nil {
 		return err
 	}
 
