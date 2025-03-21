@@ -11,3 +11,12 @@ tasks:
     silent: true
     cmds:
       - golangci-lint run ./...
+  sqlc:
+    silent: true
+    cmds:
+      - go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.26.0
+      - sqlc generate
+  run-init:
+    silent: true
+    cmds:
+      - go run ./... init
