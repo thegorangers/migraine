@@ -2,6 +2,7 @@ package root
 
 import (
 	"context"
+	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -59,10 +60,15 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	v.SetDefault("source", "file")
 	v.SetDefault("mode", "change-set")
 
+	v.SetConfigType("yaml")
 	v.SetConfigFile(cfgFile)
 
 	v.SetEnvPrefix(EnvPrefix)
 	v.AutomaticEnv()
+
+	if err := cmd.PersistentFlags().Parse(os.Args[1:]); err != nil {
+		return err
+	}
 
 	if err := v.ReadInConfig(); err != nil {
 		return v.WriteConfig()

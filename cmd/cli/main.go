@@ -24,17 +24,13 @@ func main() {
 	defer stop()
 
 	v := viper.New()
-	v.SetConfigType("yaml")
 
-	migraine := app.NewApp(v)
-	defer migraine.TerminateApp(ctx)
-
-	if err := execute(ctx, migraine); err != nil {
+	if err := execute(ctx, v); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "%s\n", err)
 	}
 }
 
-func execute(ctx context.Context, migraine *app.App) error {
+func execute(ctx context.Context, v *viper.Viper) error {
 	list := []ExecuteCommand{
 		version.NewCommand,
 		initcmd.NewCommand,
@@ -42,10 +38,13 @@ func execute(ctx context.Context, migraine *app.App) error {
 		lint.NewCommand,
 	}
 
-	rootCmd, err := root.NewCommand(ctx, migraine.GetViper())
+	rootCmd, err := root.NewCommand(ctx, v)
 	if err != nil {
 		return fmt.Errorf("failed to create command: %w", err)
 	}
+
+	migraine := app.NewApp(v)
+	defer migraine.TerminateApp(ctx)
 
 	for i := range list {
 		cmd, err := list[i](migraine)

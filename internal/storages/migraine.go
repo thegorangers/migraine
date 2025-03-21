@@ -3,7 +3,6 @@ package storages
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -16,17 +15,13 @@ type Repo struct {
 	conn *pgx.Conn
 }
 
-func NewRepo() *Repo {
+func NewRepo(conn *pgx.Conn) *Repo {
 	return &Repo{
-		conn: &pgx.Conn{},
+		conn: conn,
 	}
 }
 
-func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context, dsn string) error {
-	if err := r.connect(ctx, dsn); err != nil {
-		return err
-	}
-
+func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	querier := initcmd.New(r.conn)
 
 	if err := querier.CreateUUIDExtension(ctx); err != nil {
@@ -52,17 +47,6 @@ func (r *Repo) Terminate(ctx context.Context) error {
 			return err
 		}
 	}
-
-	return nil
-}
-
-func (r *Repo) connect(ctx context.Context, dsn string) error {
-	conn, err := pgx.Connect(ctx, dsn)
-	if err != nil {
-		return fmt.Errorf("%w %w", ErrConnecting, err)
-	}
-
-	r.conn = conn
 
 	return nil
 }
