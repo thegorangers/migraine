@@ -27,19 +27,19 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context, dsn string) err
 		return err
 	}
 
+	querier := initcmd.New(r.conn)
+
+	if err := querier.CreateUUIDExtension(ctx); err != nil {
+		return err
+	}
+
 	tx, err := r.conn.Begin(ctx)
 	if err != nil {
 		return nil
 	}
 	defer r.closeTx(ctx, tx)
 
-	querier := initcmd.New(tx)
-
-	if err := querier.CreateUUIDExtension(ctx); err != nil {
-		return err
-	}
-
-	if err := querier.CreateMigraineRevisionsTable(ctx); err != nil {
+	if err := querier.WithTx(tx).CreateMigraineRevisionsTable(ctx); err != nil {
 		return err
 	}
 
