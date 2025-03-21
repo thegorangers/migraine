@@ -23,7 +23,7 @@ func NewRepo() *Repo {
 	}
 }
 
-func (r *Repo) CreateInitTable(ctx context.Context, dsn string) error {
+func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context, dsn string) error {
 	log.Println("Create init table")
 
 	if err := r.connect(ctx, dsn); err != nil {
@@ -31,7 +31,7 @@ func (r *Repo) CreateInitTable(ctx context.Context, dsn string) error {
 	}
 	defer r.close(ctx)
 
-	return initcmd.New(r.conn).CreateInitTable(ctx)
+	return initcmd.New(r.conn).CreateMigraineRevisionsTable(ctx)
 }
 
 func (r *Repo) Terminate(ctx context.Context) {

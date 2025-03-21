@@ -1,4 +1,4 @@
--- name: CreateInitTable :exec
+-- name: CreateMigraineRevisionsTable :exec
 create table if not exists migraine_revisions (
     id serial primary key,
     tag varchar not null,

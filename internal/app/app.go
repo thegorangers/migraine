@@ -22,5 +22,5 @@ func NewApp(v *viper.Viper) *App {
 }
 
 func (a *App) CreateInitTable(ctx context.Context) error {
-	return a.repo.CreateInitTable(ctx, a.Viper.GetString(root.DSNFlag))
+	return a.repo.CreateMigraineRevisionsTable(ctx, a.Viper.GetString(root.DSNFlag))
 }
