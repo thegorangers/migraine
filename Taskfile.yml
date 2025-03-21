@@ -6,7 +6,10 @@ tasks:
   run:
     silent: true
     cmds:
-      - go run ./...
+      - go run -ldflags="-X github.com/thegorangers/migraine/cmd/cli/version.commit={{.GIT_COMMIT}}" ./... {{.CLI_ARGS}}
+    vars:
+      GIT_COMMIT:
+        sh: git log -n 1 --format=%h
   lint:
     silent: true
     cmds:

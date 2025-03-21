@@ -14,12 +14,22 @@ func NewCommand(_ *app.App) (*cobra.Command, error) {
 	cmd := &cobra.Command{
 		Use:   commandName,
 		Short: "Check migrations",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			// TODO implement me
 
-			return nil
+			linter, err := pkg.NewLinter(pkg.WithDirectory(v.GetString("dir")))
+			if err != nil {
+				return err
+			}
+
+			cmd.Context() // TODO use it
+
+			return linter.Lint()
 		},
 	}
 
-	return cmd, nil
+	cmd.Flags().BoolP("strict", "s", false, "Strict migration check")
+	cmd.Flags().StringP("dir", "d", "migrations", "Directory containing migrations")
+
+	return cmd, v.BindPFlags(cmd.Flags())
 }
