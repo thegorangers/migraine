@@ -4,9 +4,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/thegorangers/migraine/internal/app"
+	pkg "github.com/thegorangers/migraine/pkg/lint"
 )
 
-func NewCommand(_ *app.App) (*cobra.Command, error) {
+func NewCommand(migraine *app.App) (*cobra.Command, error) {
 	const commandName = "lint"
 
 	// TODO @apologiz - see: https://github.com/thegorangers/migraine/issues/7
@@ -17,7 +18,7 @@ func NewCommand(_ *app.App) (*cobra.Command, error) {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// TODO implement me
 
-			linter, err := pkg.NewLinter(pkg.WithDirectory(v.GetString("dir")))
+			linter, err := pkg.NewLinter(pkg.WithDirectory(migraine.GetViper().GetString("dir")))
 			if err != nil {
 				return err
 			}
@@ -31,5 +32,5 @@ func NewCommand(_ *app.App) (*cobra.Command, error) {
 	cmd.Flags().BoolP("strict", "s", false, "Strict migration check")
 	cmd.Flags().StringP("dir", "d", "migrations", "Directory containing migrations")
 
-	return cmd, v.BindPFlags(cmd.Flags())
+	return cmd, migraine.GetViper().BindPFlags(cmd.Flags())
 }

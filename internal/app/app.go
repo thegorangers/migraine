@@ -2,24 +2,28 @@ package app
 
 import (
 	"context"
-	"log"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
-	"github.com/thegorangers/migraine/internal/storages"
+	"github.com/thegorangers/migraine/internal/datasource/initcmd"
 )
+
+type Repository interface {
+	WithTx(ctx context.Context, f func(tx initcmd.Querier) error, opts pgx.TxOptions) error
+
+	CreateMigraineRevisionsTable(ctx context.Context) error
+}
 
 type App struct {
 	viper *viper.Viper
-	repo  *storages.Repo
+	repo  Repository
 }
 
-func NewApp(v *viper.Viper) *App {
+func NewApp(v *viper.Viper, repo Repository) *App {
 	return &App{
 		viper: v,
-		repo:  storages.NewRepo(getConnection(v)),
+		repo:  repo,
 	}
 }
 
@@ -29,24 +33,4 @@ func (a *App) GetViper() *viper.Viper {
 
 func (a *App) CreateInitTable(ctx context.Context) error {
 	return a.repo.CreateMigraineRevisionsTable(ctx)
-}
-
-func (a *App) TerminateApp(ctx context.Context) {
-	if err := a.repo.Terminate(ctx); err != nil {
-		log.Println("Error terminating app:", err)
-	}
-}
-
-func getConnection(v *viper.Viper) *pgx.Conn {
-	dsnFlag, ok := v.Get(datastruct.DSNFlag).(string)
-	if !ok {
-		log.Fatal("couldn't parse dsn flag")
-	}
-
-	conn, err := pgx.Connect(context.Background(), dsnFlag)
-	if err != nil {
-		log.Fatal("couldn't connect to database:", err)
-	}
-
-	return conn
 }
