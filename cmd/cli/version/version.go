@@ -1,24 +1,23 @@
 package version
 
 import (
-	"context"
-
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
+
+	"github.com/thegorangers/migraine/internal/app"
 )
 
 var (
 	version = "dev"
-	//nolint: gochecknoglobals
+	//nolint:gochecknoglobals
 	commit = "none"
-	//nolint: gochecknoglobals
+	//nolint:gochecknoglobals
 	date = ""
 )
 
-func NewCommand(_ context.Context, _ *viper.Viper) (*cobra.Command, error) {
+func NewCommand(_ *app.App) (*cobra.Command, error) {
 	const commandName = "version"
 
-	//nolint: exhaustruct
+	//nolint:exhaustruct
 	return &cobra.Command{
 		Use:   commandName,
 		Short: "Print the migraine version",

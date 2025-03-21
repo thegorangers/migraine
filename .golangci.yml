@@ -16,6 +16,8 @@ linters:
     - varnamelen
     - godox
     - tenv
+    - wrapcheck
+    - exportloopref
 
 linters-settings:
   depguard:
@@ -26,6 +28,7 @@ linters-settings:
           - github.com/thegorangers/migraine
           - github.com/spf13/cobra
           - github.com/spf13/viper
+          - github.com/jackc/pgx/v5
   gci:
     sections:
       - standard
