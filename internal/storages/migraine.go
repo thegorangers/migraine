@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 
 	"github.com/jackc/pgx/v5"
 
@@ -24,18 +23,37 @@ func NewRepo() *Repo {
 }
 
 func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context, dsn string) error {
-	log.Println("Create init table")
-
 	if err := r.connect(ctx, dsn); err != nil {
 		return err
 	}
-	defer r.close(ctx)
 
-	return initcmd.New(r.conn).CreateMigraineRevisionsTable(ctx)
+	tx, err := r.conn.Begin(ctx)
+	if err != nil {
+		return nil
+	}
+	defer r.closeTx(ctx, tx)
+
+	querier := initcmd.New(tx)
+
+	if err := querier.CreateUUIDExtension(ctx); err != nil {
+		return err
+	}
+
+	if err := querier.CreateMigraineRevisionsTable(ctx); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
 }
 
-func (r *Repo) Terminate(ctx context.Context) {
-	_ = r.close(ctx)
+func (r *Repo) Terminate(ctx context.Context) error {
+	if r.conn != nil {
+		if err := r.conn.Close(ctx); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (r *Repo) connect(ctx context.Context, dsn string) error {
@@ -49,10 +67,8 @@ func (r *Repo) connect(ctx context.Context, dsn string) error {
 	return nil
 }
 
-func (r *Repo) close(ctx context.Context) error {
-	if r.conn != nil {
-		return r.conn.Close(ctx)
+func (r *Repo) closeTx(ctx context.Context, tx pgx.Tx) {
+	if tx != nil {
+		_ = tx.Rollback(ctx)
 	}
-
-	return nil
 }

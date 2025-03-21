@@ -38,10 +38,21 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migrations source type. file|s3|etc")
 	cmd.PersistentFlags().StringP(ModeFlag, "m", "", "Migration mode. change-set|plain")
 
-	v.BindPFlag(StrategyFlag, cmd.PersistentFlags().Lookup(StrategyFlag))
-	v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag))
-	v.BindPFlag(SourceFlag, cmd.PersistentFlags().Lookup(SourceFlag))
-	v.BindPFlag(ModeFlag, cmd.PersistentFlags().Lookup(ModeFlag))
+	if err := v.BindPFlag(StrategyFlag, cmd.PersistentFlags().Lookup(StrategyFlag)); err != nil {
+		return err
+	}
+
+	if err := v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag)); err != nil {
+		return err
+	}
+
+	if err := v.BindPFlag(SourceFlag, cmd.PersistentFlags().Lookup(SourceFlag)); err != nil {
+		return err
+	}
+
+	if err := v.BindPFlag(ModeFlag, cmd.PersistentFlags().Lookup(ModeFlag)); err != nil {
+		return err
+	}
 
 	v.SetDefault("strategy", "migraine")
 	v.SetDefault("dsn", "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")

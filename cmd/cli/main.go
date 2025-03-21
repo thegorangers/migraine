@@ -27,6 +27,7 @@ func main() {
 	v.SetConfigType("yaml")
 
 	migraine := app.NewApp(v)
+	defer migraine.TerminateApp(ctx)
 
 	if err := execute(ctx, migraine); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "%s\n", err)
@@ -41,7 +42,7 @@ func execute(ctx context.Context, migraine *app.App) error {
 		lint.NewCommand,
 	}
 
-	rootCmd, err := root.NewCommand(ctx, migraine.Viper)
+	rootCmd, err := root.NewCommand(ctx, migraine.GetViper())
 	if err != nil {
 		return fmt.Errorf("failed to create command: %w", err)
 	}
