@@ -1,6 +1,4 @@
-# yaml-language-server: $schema=https://...
-
-# migraine|golang-migrate|goose|etc...
-strategy: migraine
-# change-set|plain
+dsn: postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable
 mode: change-set
+source: file
+strategy: migraine

@@ -1,23 +1,21 @@
 package initcmd
 
 import (
-	"context"
-
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
+
+	"github.com/thegorangers/migraine/internal/app"
 )
 
-func NewCommand(_ context.Context, _ *viper.Viper) (*cobra.Command, error) {
+func NewCommand(migraine *app.App) (*cobra.Command, error) {
 	const commandName = "init"
 
 	// TODO @akalmyk - see: https://github.com/thegorangers/migraine/issues/5
-	//nolint: exhaustruct
+	//nolint:exhaustruct
 	cmd := &cobra.Command{
 		Use:   commandName,
 		Short: "Init the migraine",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			// TODO implement me
-			return nil
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return migraine.CreateInitTable(cmd.Context())
 		},
 	}
 
