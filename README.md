@@ -170,3 +170,6 @@ migrations
 ```
 
 @see: https://atlasgo.io/blog/2024/11/14/the-hard-truth-about-gitops-and-db-rollbacks#how-are-rollbacks-even-possible
+
+
+lint reules: https://docs.sqlfluff.com/en/stable/reference/rules.html

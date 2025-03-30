@@ -2,11 +2,10 @@ package create
 
 import (
 	"github.com/spf13/cobra"
-
-	"github.com/thegorangers/migraine/internal/app"
+	"github.com/spf13/viper"
 )
 
-func NewCommand(_ *app.App) (*cobra.Command, error) {
+func NewCommand(_ *viper.Viper) (*cobra.Command, error) {
 	const commandName = "create"
 
 	// TODO @e4t4g - see: https://github.com/thegorangers/migraine/issues/6
