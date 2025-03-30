@@ -2,7 +2,7 @@ name: Notify Telegram about new PR
 
 on:
   pull_request:
-    types: [opened, reopened]
+    types: [opened, edited, reopened]
 
 jobs:
   notify-telegram:
