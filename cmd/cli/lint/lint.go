@@ -2,24 +2,36 @@ package lint
 
 import (
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/app"
+	pkg "github.com/thegorangers/migraine/pkg/lint"
 )
 
-func NewCommand(_ *app.App) (*cobra.Command, error) {
+type ExecuteCommand func(cmd *cobra.Command, _ []string) error
+
+func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	const commandName = "lint"
 
-	// TODO @apologiz - see: https://github.com/thegorangers/migraine/issues/7
 	//nolint:exhaustruct
 	cmd := &cobra.Command{
 		Use:   commandName,
 		Short: "Check migrations",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			// TODO implement me
-
-			return nil
-		},
+		RunE:  runE(v),
 	}
 
+	cmd.Flags().Bool("strict", false, "Strict migration check")
+	cmd.Flags().StringP("dir", "d", "migrations", "Directory containing migrations")
+
 	return cmd, nil
+}
+
+func runE(v *viper.Viper) ExecuteCommand {
+	return func(cmd *cobra.Command, _ []string) error {
+		linter, err := pkg.NewLinter(pkg.WithDirectory(v.GetString("dir")))
+		if err != nil {
+			return err
+		}
+
+		return linter.Lint(cmd.Context())
+	}
 }
