@@ -9,50 +9,48 @@ import (
 	"github.com/thegorangers/migraine/internal/datasource/initcmd"
 )
 
-var ErrConnecting = errors.New("error connecting to database")
-
-type Repo struct {
-	conn *pgx.Conn
+type ConnectionPool interface {
+	BeginTx(ctx context.Context, txOptions pgx.TxOptions) (pgx.Tx, error)
+	initcmd.DBTX
 }
 
-func NewRepo(conn *pgx.Conn) *Repo {
+type Database interface {
+	initcmd.Querier
+	WithTx(tx pgx.Tx) *initcmd.Queries
+}
+
+type Repo struct {
+	conn ConnectionPool
+
+	source Database
+}
+
+func NewRepo(conn ConnectionPool) *Repo {
 	return &Repo{
-		conn: conn,
+		conn:   conn,
+		source: initcmd.New(conn),
 	}
 }
 
 func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
-	querier := initcmd.New(r.conn)
-
-	if err := querier.CreateUUIDExtension(ctx); err != nil {
+	if err := r.source.CreateUUIDExtension(ctx); err != nil {
 		return err
 	}
 
-	tx, err := r.conn.Begin(ctx)
+	return r.WithTx(ctx, func(tx initcmd.Querier) error {
+		return r.source.CreateMigraineRevisionsTable(ctx)
+	}, pgx.TxOptions{})
+}
+
+func (r *Repo) WithTx(ctx context.Context, f func(tx initcmd.Querier) error, opts pgx.TxOptions) error {
+	tx, err := r.conn.BeginTx(ctx, opts)
 	if err != nil {
-		return nil
-	}
-	defer r.closeTx(ctx, tx)
-
-	if err := querier.WithTx(tx).CreateMigraineRevisionsTable(ctx); err != nil {
 		return err
+	}
+
+	if _err := f(r.source.WithTx(tx)); _err != nil {
+		return errors.Join(_err, tx.Rollback(ctx))
 	}
 
 	return tx.Commit(ctx)
-}
-
-func (r *Repo) Terminate(ctx context.Context) error {
-	if r.conn != nil {
-		if err := r.conn.Close(ctx); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (r *Repo) closeTx(ctx context.Context, tx pgx.Tx) {
-	if tx != nil {
-		_ = tx.Rollback(ctx)
-	}
 }

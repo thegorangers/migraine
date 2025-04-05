@@ -2,8 +2,7 @@ package version
 
 import (
 	"github.com/spf13/cobra"
-
-	"github.com/thegorangers/migraine/internal/app"
+	"github.com/spf13/viper"
 )
 
 var (
@@ -14,7 +13,7 @@ var (
 	date = ""
 )
 
-func NewCommand(_ *app.App) (*cobra.Command, error) {
+func NewCommand(_ *viper.Viper) (*cobra.Command, error) {
 	const commandName = "version"
 
 	//nolint:exhaustruct

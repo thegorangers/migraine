@@ -1,9 +1,6 @@
 package root
 
 import (
-	"context"
-	"os"
-
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -18,13 +15,20 @@ const (
 	EnvPrefix = "MIGRAINE"
 )
 
-func NewCommand(_ context.Context, v *viper.Viper) (*cobra.Command, error) {
+func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	const commandName = "migraine"
 
 	//nolint:exhaustruct
 	cmd := &cobra.Command{
 		Use:   commandName,
 		Short: "The best medicine for migraine with migrations",
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if err := v.ReadInConfig(); err != nil {
+				return err
+			}
+
+			return v.BindPFlags(cmd.Flags())
+		},
 	}
 
 	return cmd, setConfig(cmd, v)
@@ -60,19 +64,13 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	v.SetDefault("source", "file")
 	v.SetDefault("mode", "change-set")
 
+	v.AddConfigPath(".")
+	v.SetConfigName("migraine")
 	v.SetConfigType("yaml")
 	v.SetConfigFile(cfgFile)
 
 	v.SetEnvPrefix(EnvPrefix)
 	v.AutomaticEnv()
-
-	if err := cmd.PersistentFlags().Parse(os.Args[1:]); err != nil {
-		return err
-	}
-
-	if err := v.ReadInConfig(); err != nil {
-		return v.WriteConfig()
-	}
 
 	return nil
 }
