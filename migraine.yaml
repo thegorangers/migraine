@@ -2,3 +2,8 @@ dsn: postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable
 mode: change-set
 source: file
 strategy: migraine
+
+linters:
+  layout.indent:
+    indent_unit: space
+    tab_space_size: 4
