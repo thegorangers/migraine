@@ -1,36 +1,68 @@
 # yaml-language-server: $schema=https://golangci-lint.run/jsonschema/golangci.jsonschema.json
 
+version: "2"
 run:
-  timeout: 1m
+  go: "1.24"
   relative-path-mode: gomod
+  modules-download-mode: mod
   issues-exit-code: 1
   tests: true
-  modules-download-mode: mod
   allow-parallel-runners: true
   allow-serial-runners: true
-  go: '1.24'
-
 linters:
-  enable-all: true
+  default: all
   disable:
-    - varnamelen
     - godox
-    - tenv
+    - ireturn
+    - varnamelen
     - wrapcheck
-    - exportloopref
-
-linters-settings:
-  depguard:
-    rules:
-      main:
-        allow:
-          - $gostd
-          - github.com/thegorangers/migraine
-          - github.com/spf13/cobra
-          - github.com/spf13/viper
-          - github.com/jackc/pgx/v5
-  gci:
-    sections:
-      - standard
-      - default
-      - prefix(github.com/thegorangers/migraine)
+    - cyclop # temporary disabled
+    - err113 # temporary disabled
+    - funlen # temporary disabled
+    - nestif # temporary disabled
+  settings:
+    depguard:
+      rules:
+        main:
+          allow:
+            - $gostd
+            - golang.org/x/sync/errgroup
+            - github.com/thegorangers/migraine
+            - github.com/jackc/pgx/v5
+            - github.com/spf13/afero
+            - github.com/spf13/cobra
+            - github.com/spf13/viper
+            - github.com/stretchr/testify
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    paths:
+      - tmp
+      - third_party$
+      - builtin$
+      - examples$
+      - internal/pkg
+formatters:
+  enable:
+    - gci
+    - gofmt
+    - gofumpt
+    - goimports
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - prefix(github.com/thegorangers/migraine)
+  exclusions:
+    generated: lax
+    paths:
+      - tmp
+      - third_party$
+      - builtin$
+      - examples$
+      - internal/pkg

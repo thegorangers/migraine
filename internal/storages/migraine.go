@@ -37,8 +37,9 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 		return err
 	}
 
+	//nolint:exhaustruct
 	return r.WithTx(ctx, func(tx initcmd.Querier) error {
-		return r.source.CreateMigraineRevisionsTable(ctx)
+		return tx.CreateMigraineRevisionsTable(ctx)
 	}, pgx.TxOptions{})
 }
 

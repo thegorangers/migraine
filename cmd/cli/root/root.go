@@ -22,7 +22,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	cmd := &cobra.Command{
 		Use:   commandName,
 		Short: "The best medicine for migraine with migrations",
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if err := v.ReadInConfig(); err != nil {
 				return err
 			}

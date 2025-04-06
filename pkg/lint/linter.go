@@ -2,7 +2,7 @@ package lint
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -13,21 +13,16 @@ type Linter struct {
 	opts options
 }
 
-func NewLinter(opts ...Option) (*Linter, error) {
-	op, err := defaultOptions()
-	if err != nil {
-		return nil, err
-	}
-
+func NewLinter(opts ...Option) *Linter {
 	l := &Linter{
-		opts: op,
+		opts: defaultOptions(),
 	}
 
 	for _, opt := range opts {
-		err = errors.Join(err, opt.apply(&l.opts))
+		opt.apply(&l.opts)
 	}
 
-	return l, err
+	return l
 }
 
 func (l *Linter) Lint(ctx context.Context) error {
@@ -35,15 +30,25 @@ func (l *Linter) Lint(ctx context.Context) error {
 }
 
 func (l *Linter) lintContext(ctx context.Context) filepath.WalkFunc {
+	const driverName = "postgresql" // TODO добавить динамики
+
 	return func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+
 		if !info.IsDir() {
 			if filepath.Ext(info.Name()) == ".sql" {
-				file, err := afero.ReadFile(l.opts.fs, path)
-				if err != nil {
-					return err
+				file, _err := afero.ReadFile(l.opts.fs, path)
+				if _err != nil {
+					return _err
 				}
 
-				return l.opts.checker.Check(ctx, string(file))
+				if driver, ok := l.opts.drivers[driverName]; ok {
+					return driver.Lint(ctx, string(file))
+				}
+
+				return fmt.Errorf("driver %s is not implemented or configured", driverName)
 			}
 		}
 

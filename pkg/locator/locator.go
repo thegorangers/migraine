@@ -15,7 +15,7 @@ func NewLocator[K comparable, V any]() *Locator[K, V] {
 
 func (l *Locator[K, V]) Register(key K, value V) error {
 	if _, exists := l.store.Load(key); exists {
-		return fmt.Errorf("locator: key %s already registered", key)
+		return fmt.Errorf("locator: key %v already registered", key)
 	}
 
 	l.store.Store(key, value)
@@ -28,10 +28,15 @@ func (l *Locator[K, V]) Get(key K) (V, error) {
 
 	value, exists := l.store.Load(key)
 	if !exists {
-		return zero, fmt.Errorf("locator: key %s not found", key)
+		return zero, fmt.Errorf("locator: key %v not found", key)
 	}
 
-	return value.(V), nil
+	v, ok := value.(V)
+	if !ok {
+		return zero, fmt.Errorf("locator: key %v is not a %T", key, value)
+	}
+
+	return v, nil
 }
 
 func (l *Locator[K, V]) Range(fn func(k K, v V) bool) {

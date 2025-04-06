@@ -1,13 +1,15 @@
-package layout
+package layout_test
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/visitors/layout"
 )
 
 const testLayoutIndentTwoSpaces = `create table if not exists migraine_log (
@@ -31,50 +33,60 @@ const testLayoutIndentTabs = `create table if not exists migraine_log (
 `
 
 func TestIndent_Lint(t *testing.T) {
+	t.Parallel()
+
+	type args struct {
+		input string
+	}
+
+	//nolint:exhaustruct
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		AddSource: true, Level: slog.LevelDebug,
 	}))
 
 	ctx := context.Background()
 
-	type args struct {
-		ctx   context.Context
-		input string
-	}
 	tests := []struct {
 		name    string
-		linter  *Indent
+		linter  *layout.Indent
 		args    args
 		wantErr error
 	}{
 		{
-			name:    "case two spaces wrong",
-			linter:  NewIndent(map[string]any{"indent_unit": "space", "tab_space_size": 4}, logger),
-			args:    args{ctx: ctx, input: testLayoutIndentTwoSpaces},
-			wantErr: fmt.Errorf("expected indent of 4 spaces"),
+			name: "use two spaces wrong",
+			linter: layout.NewIndent(layout.WithSettings(map[string]any{
+				"indent_unit": "space", "tab_space_size": 4,
+			}), layout.WithLogger(logger)),
+			args:    args{input: testLayoutIndentTwoSpaces},
+			wantErr: errors.New("expected indent of 4 spaces"),
 		},
 		{
-			name:    "case two spaces correct",
-			linter:  NewIndent(map[string]any{"indent_unit": "space", "tab_space_size": 2}, logger),
-			args:    args{ctx: ctx, input: testLayoutIndentTwoSpaces},
+			name: "use two spaces correct",
+			linter: layout.NewIndent(layout.WithSettings(map[string]any{
+				"indent_unit": "space", "tab_space_size": 2,
+			}), layout.WithLogger(logger)),
+			args:    args{input: testLayoutIndentTwoSpaces},
 			wantErr: nil,
 		},
 		{
-			name:    "case tabs wrong",
-			linter:  NewIndent(map[string]any{"indent_unit": "space", "tab_space_size": 4}, logger),
-			args:    args{ctx: ctx, input: testLayoutIndentTabs},
-			wantErr: fmt.Errorf("expected indent of 4 spaces"),
+			name: "use tabs wrong",
+			linter: layout.NewIndent(layout.WithSettings(map[string]any{
+				"indent_unit": "space", "tab_space_size": 4,
+			}), layout.WithLogger(logger)),
+			args:    args{input: testLayoutIndentTabs},
+			wantErr: errors.New("expected indent of 4 spaces"),
 		},
 		{
-			name:    "case tabs",
-			linter:  NewIndent(map[string]any{"indent_unit": "tab"}, logger),
-			args:    args{ctx: ctx, input: testLayoutIndentTabs},
+			name:    "use tabs",
+			linter:  layout.NewIndent(layout.WithSettings(map[string]any{"indent_unit": "tab"}), layout.WithLogger(logger)),
+			args:    args{input: testLayoutIndentTabs},
 			wantErr: nil,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.wantErr, tt.linter.Lint(tt.args.ctx, tt.args.input))
+			t.Parallel()
+			require.Equal(t, tt.wantErr, tt.linter.Lint(ctx, tt.args.input))
 		})
 	}
 }

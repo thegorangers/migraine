@@ -1,4 +1,4 @@
-package layout
+package layout_test
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/visitors/layout"
 )
 
 const testLayoutEndOfFile = `
@@ -20,65 +22,69 @@ create table if not exists migraine_log (
 );`
 
 func TestEndOfFile_Lint(t *testing.T) {
+	t.Parallel()
+
 	type args struct {
-		ctx   context.Context
 		input string
 	}
 
-	linter := NewEndOfFile(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		AddSource: true, Level: slog.LevelError,
-	})))
+	//nolint:exhaustruct
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+		AddSource: true, Level: slog.LevelDebug,
+	}))
 
 	ctx := context.Background()
 
 	tests := []struct {
 		name    string
+		linter  *layout.EndOfFile
 		args    args
 		wantErr error
 	}{
 		{
-			name: "create table without new line",
+			name:   "create table without new line",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
-				ctx:   ctx,
 				input: testLayoutEndOfFile,
 			},
-			wantErr: ErrMissingNewline,
+			wantErr: layout.ErrMissingNewline,
 		},
 		{
-			name: "create table with new line",
+			name:   "create table with new line",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
-				ctx:   ctx,
 				input: testLayoutEndOfFile + "\n",
 			},
 			wantErr: nil,
 		},
 		{
-			name: "empty string",
+			name:   "empty string",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
-				ctx: ctx,
+				input: "",
 			},
-			wantErr: ErrMissingNewline,
+			wantErr: layout.ErrMissingNewline,
 		},
 		{
-			name: "empty string with new line (*nix)",
+			name:   "empty string with new line (*nix)",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
-				ctx:   ctx,
 				input: "\n",
 			},
 			wantErr: nil,
 		},
 		{
-			name: "empty string with new line (windows)",
+			name:   "empty string with new line (windows)",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
-				ctx:   ctx,
 				input: "\r\n",
 			},
 			wantErr: nil,
 		},
 		{
-			name: "empty string with new line (old mac os)",
+			name:   "empty string with new line (old mac os)",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
-				ctx:   ctx,
 				input: "\r",
 			},
 			wantErr: nil,
@@ -86,7 +92,8 @@ func TestEndOfFile_Lint(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.wantErr, linter.Lint(tt.args.ctx, tt.args.input))
+			t.Parallel()
+			require.Equal(t, tt.wantErr, tt.linter.Lint(ctx, tt.args.input))
 		})
 	}
 }

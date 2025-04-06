@@ -1,60 +1,63 @@
 package lint
 
 import (
-	"context"
+	"log/slog"
+	"os"
 
 	"github.com/spf13/afero"
 
-	"github.com/thegorangers/migraine/pkg/lint/checker"
+	"github.com/thegorangers/migraine/pkg/lint/drivers"
 )
 
-type Checker interface {
-	Check(ctx context.Context, input string) error
-}
-
 type Option interface {
-	apply(*options) error
+	apply(o *options)
 }
 
-type optionFunc func(*options) error
+type optionFunc func(*options)
 
-func (f optionFunc) apply(o *options) error {
-	return f(o)
+func (f optionFunc) apply(o *options) {
+	f(o)
 }
 
 type options struct {
 	dir     string
 	fs      afero.Fs
-	checker Checker
+	drivers map[string]drivers.Linter
+	logger  *slog.Logger
 }
 
-func defaultOptions() (options, error) {
-	ch, err := checker.NewChecker(checker.WithLinters(map[string]map[string]any{
-		"layout.indent": nil,
-	}))
-	if err != nil {
-		return options{}, err
-	}
-
+func defaultOptions() options {
 	return options{
 		dir:     "migrations",
 		fs:      afero.NewOsFs(),
-		checker: ch,
-	}, nil
+		drivers: make(map[string]drivers.Linter),
+		//nolint:exhaustruct
+		logger: slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+			Level: slog.LevelInfo,
+		})),
+	}
 }
 
 func WithDirectory(dir string) Option {
-	return optionFunc(func(o *options) error {
+	return optionFunc(func(o *options) {
 		o.dir = dir
-
-		return nil
 	})
 }
 
 func WithFileSystem(fs afero.Fs) Option {
-	return optionFunc(func(o *options) error {
+	return optionFunc(func(o *options) {
 		o.fs = fs
+	})
+}
 
-		return nil
+func WithDriver(name string, d drivers.Linter) Option {
+	return optionFunc(func(o *options) {
+		o.drivers[name] = d
+	})
+}
+
+func WithLogger(logger *slog.Logger) Option {
+	return optionFunc(func(o *options) {
+		o.logger = logger
 	})
 }

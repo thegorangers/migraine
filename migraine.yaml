@@ -7,3 +7,9 @@ linters:
   layout.indent:
     indent_unit: space
     tab_space_size: 4
+
+logger:
+#  (debug|info|warn|error)
+#  -4|0|4|8
+#  level: -4
+  add_source: false
