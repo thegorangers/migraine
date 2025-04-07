@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/viper"
 
 	pkg "github.com/thegorangers/migraine/pkg/lint"
-	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
+  "github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
 
 type ExecuteCommand func(cmd *cobra.Command, _ []string) error
