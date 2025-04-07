@@ -2,7 +2,6 @@ package lint
 
 import (
 	"log/slog"
-	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -33,23 +32,22 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 func runE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
-		//nolint:exhaustruct
-		logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-			AddSource: v.GetBool("logger.add_source"),
-			Level:     slog.Level(v.GetInt("logger.level")), // TODO уровень логирования из конфига
-		}))
+		var lintSettings map[string]map[string]any
+		if err := v.UnmarshalKey("linters", &lintSettings); err != nil {
+			return err
+		}
 
 		linter := pkg.NewLinter(
 			pkg.WithDirectory(v.GetString("dir")),
-			pkg.WithDriver("postgresql", postgresql.NewDriver(v.GetStringMap("linters"), logger)),
-			pkg.WithLogger(logger),
+			pkg.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
+			pkg.WithLogger(slog.Default()),
 		)
 
 		if _err := linter.Lint(cmd.Context()); _err != nil {
 			return _err
 		}
 
-		logger.InfoContext(cmd.Context(), "Lint complete successfully!")
+		slog.Default().InfoContext(cmd.Context(), "Lint complete successfully!")
 
 		return nil
 	}

@@ -1,12 +1,11 @@
 package lint
 
 import (
+	"context"
 	"log/slog"
 	"os"
 
 	"github.com/spf13/afero"
-
-	"github.com/thegorangers/migraine/pkg/lint/drivers"
 )
 
 type Option interface {
@@ -19,10 +18,14 @@ func (f optionFunc) apply(o *options) {
 	f(o)
 }
 
+type Driver interface {
+	Lint(ctx context.Context, path, input string) error
+}
+
 type options struct {
 	dir     string
 	fs      afero.Fs
-	drivers map[string]drivers.Linter
+	drivers map[string]Driver
 	logger  *slog.Logger
 }
 
@@ -30,7 +33,7 @@ func defaultOptions() options {
 	return options{
 		dir:     "migrations",
 		fs:      afero.NewOsFs(),
-		drivers: make(map[string]drivers.Linter),
+		drivers: make(map[string]Driver),
 		//nolint:exhaustruct
 		logger: slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 			Level: slog.LevelInfo,
@@ -50,7 +53,7 @@ func WithFileSystem(fs afero.Fs) Option {
 	})
 }
 
-func WithDriver(name string, d drivers.Linter) Option {
+func WithDriver(name string, d Driver) Option {
 	return optionFunc(func(o *options) {
 		o.drivers[name] = d
 	})

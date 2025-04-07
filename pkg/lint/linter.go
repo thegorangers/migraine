@@ -2,15 +2,19 @@ package lint
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/spf13/afero"
+	"go.uber.org/atomic"
 )
 
 type Linter struct {
 	opts options
+
+	err atomic.Error
 }
 
 func NewLinter(opts ...Option) *Linter {
@@ -26,11 +30,12 @@ func NewLinter(opts ...Option) *Linter {
 }
 
 func (l *Linter) Lint(ctx context.Context) error {
-	return afero.Walk(l.opts.fs, l.opts.dir, l.lintContext(ctx))
+	return errors.Join(afero.Walk(l.opts.fs, l.opts.dir, l.lintContext(ctx)), l.err.Load())
 }
 
 func (l *Linter) lintContext(ctx context.Context) filepath.WalkFunc {
 	const driverName = "postgresql" // TODO добавить динамики
+	fs := &afero.Afero{Fs: l.opts.fs}
 
 	return func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -39,13 +44,17 @@ func (l *Linter) lintContext(ctx context.Context) filepath.WalkFunc {
 
 		if !info.IsDir() {
 			if filepath.Ext(info.Name()) == ".sql" {
-				file, _err := afero.ReadFile(l.opts.fs, path)
+				data, _err := fs.ReadFile(path)
 				if _err != nil {
 					return _err
 				}
 
 				if driver, ok := l.opts.drivers[driverName]; ok {
-					return driver.Lint(ctx, string(file))
+					if _dErr := driver.Lint(ctx, path, string(data)); _dErr != nil {
+						l.err.Store(errors.Join(l.err.Load(), _dErr))
+					}
+
+					return nil
 				}
 
 				return fmt.Errorf("driver %s is not implemented or configured", driverName)
