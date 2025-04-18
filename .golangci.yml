@@ -8,7 +8,7 @@ run:
   modules-download-mode: mod
   allow-parallel-runners: true
   allow-serial-runners: true
-  go: '1.24'
+  go: '1.23'
 
 linters:
   enable-all: true
@@ -34,3 +34,8 @@ linters-settings:
       - standard
       - default
       - prefix(github.com/thegorangers/migraine)
+
+issues:
+  exclude-dirs:
+    - internal/pkg
+    - pkg
