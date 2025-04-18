@@ -16,5 +16,6 @@ jobs:
           format: html
           disable_web_page_preview: true
           message: |
-            New PR: <a href="${{ github.event.pull_request.html_url }}">${{ github.event.pull_request.title }}</a> (${{ github.event.pull_request.number }})
+            Action: ${{ github.event.action }}
             Author: <a href="${{ github.event.pull_request.user.html_url }}">${{ github.event.pull_request.user.login }}</a>
+            PR: <a href="${{ github.event.pull_request.html_url }}">${{ github.event.pull_request.title }}</a> (${{ github.event.pull_request.number }})

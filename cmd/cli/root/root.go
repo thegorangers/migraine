@@ -1,6 +1,9 @@
 package root
 
 import (
+	"log/slog"
+	"os"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -20,14 +23,34 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 	//nolint:exhaustruct
 	cmd := &cobra.Command{
-		Use:   commandName,
-		Short: "The best medicine for migraine with migrations",
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		Use:           commandName,
+		Short:         "The best medicine for migraine with migrations",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if err := v.ReadInConfig(); err != nil {
 				return err
 			}
 
-			return v.BindPFlags(cmd.Flags())
+			err := v.BindPFlags(cmd.Flags())
+
+			//nolint:exhaustruct
+			opts := &slog.HandlerOptions{
+				AddSource: v.GetBool("logger.add_source"),
+				Level:     slog.Level(v.GetInt("logger.level")), // TODO уровень логирования из конфига
+			}
+
+			var handler slog.Handler
+			switch v.GetString("logger.handler") {
+			case "json":
+				handler = slog.NewJSONHandler(os.Stdout, opts)
+			default:
+				handler = slog.NewTextHandler(os.Stdout, opts)
+			}
+
+			slog.SetDefault(slog.New(handler))
+
+			return err
 		},
 	}
 
