@@ -42,9 +42,8 @@ func runE(v *viper.Viper) ExecuteCommand {
 }
 
 func postRunE(v *viper.Viper) ExecuteCommand {
-	return func(cmd *cobra.Command, args []string) error {
+	return func(_ *cobra.Command, _ []string) error {
 		// TODO сейчас в конфиг попадают лишние параметры
-
 		return v.WriteConfig()
 	}
 }
