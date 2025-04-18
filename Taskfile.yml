@@ -11,14 +11,26 @@ tasks:
   run:
     silent: true
     cmds:
-      - go run -ldflags="-X github.com/thegorangers/migraine/cmd/cli/version.commit={{.GIT_COMMIT}}" ./... {{.CLI_ARGS}}
-    vars:
-      GIT_COMMIT:
-        sh: git log -n 1 --format=%h
+      - go run -race ./... {{.CLI_ARGS}}
   lint:
     silent: true
     cmds:
-      - golangci-lint run ./...
+      - golangci-lint version 2>/dev/null | grep -q v2.0.2 || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.0.2
+      - golangci-lint run --fix ./... {{.CLI_ARGS}}
+  test:
+    silent: true
+    cmds:
+      - go test -race ./... {{.CLI_ARGS}}
+  build:
+    silent: true
+    vars:
+      ENV: dev
+      GIT_COMMIT:
+        sh: git log -n 1 --format=%h
+      DATE:
+        sh: date --rfc-3339='date' -u
+    cmds:
+      - go build -o bin/migraine -ldflags="-X github.com/thegorangers/migraine/cmd/cli/version.commit={{.GIT_COMMIT}} -X github.com/thegorangers/migraine/cmd/cli/version.date="{{.DATE}}" -X github.com/thegorangers/migraine/cmd/cli/version.version={{.ENV}}" ./cmd/cli/main.go {{.CLI_ARGS}}
   sqlc:
     silent: true
     cmds:
@@ -27,7 +39,7 @@ tasks:
   run-init:
     silent: true
     cmds:
-      - go run ./... init
+      - go run ./... init {{.CLI_ARGS}}
   antlr:
     silent: true
     dir: tmp
@@ -42,7 +54,7 @@ tasks:
       - wget https://raw.githubusercontent.com/antlr/grammars-v4/refs/heads/master/sql/postgresql/Go/transformGrammar.py
       - python3 transformGrammar.py
       - wget https://www.antlr.org/download/antlr-4.13.2-complete.jar
-      - java -Xmx500M -cp "./antlr-4.13.2-complete.jar:$CLASSPATH" org.antlr.v4.Tool -Dlanguage=Go -visitor -listener -package parser parser/*.g4
+      - java -Xmx500M -cp "./antlr-4.13.2-complete.jar:$CLASSPATH" org.antlr.v4.Tool -Dlanguage=Go -visitor -no-listener -package parser parser/*.g4
       - task antlr-move-artefacts
   antlr-move-artefacts:
     silent: true
