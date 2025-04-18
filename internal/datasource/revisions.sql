@@ -11,3 +11,8 @@ create table if not exists migraine_revisions (
     created_at timestamptz not null default now(),
     deleted_at timestamptz
 );
+
+-- name: GetMigraineRevisions :many
+select id, tag, name, checksum, version, created_at, deleted_at
+from migraine_revisions
+order by created_at desc;
