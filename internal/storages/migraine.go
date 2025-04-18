@@ -61,7 +61,7 @@ func (r *Repo) GetMigraineRevisions(ctx context.Context) (*datastruct.Revision, 
 	}, nil
 }
 
-func (r *Repo) WithTx(ctx context.Context, f func(querier revisions.Querier) error, opts pgx.TxOptions) error {
+func (r *Repo) WithTx(ctx context.Context, f func(_ revisions.Querier) error, opts pgx.TxOptions) error {
 	tx, err := r.conn.BeginTx(ctx, opts)
 	if err != nil {
 		return err
