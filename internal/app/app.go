@@ -6,13 +6,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datasource/initcmd"
+	"github.com/thegorangers/migraine/internal/datasource/revisions"
+	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 type Repository interface {
-	WithTx(ctx context.Context, f func(tx initcmd.Querier) error, opts pgx.TxOptions) error
+	WithTx(ctx context.Context, f func(tx revisions.Querier) error, opts pgx.TxOptions) error
 
 	CreateMigraineRevisionsTable(ctx context.Context) error
+	GetMigraineRevisions(ctx context.Context) (*datastruct.Revision, error)
 }
 
 type App struct {
@@ -36,6 +38,51 @@ func (a *App) CreateInitTable(ctx context.Context) error {
 }
 
 func (a *App) MigrateUp(ctx context.Context) error {
-	_ = ctx
+	lastDbRevision, err := a.repo.GetMigraineRevisions(ctx)
+	if err != nil {
+		return err
+	}
+
+	_ = lastDbRevision
+
+	// TODO get last revision from lockfile
+
+	// TODO validate last revision
+
+	// TODO entry point decision
+
+	// TODO construct migration (plain | change_set)
+
+	// TODO lint migration
+
+	// TODO execute migration
+
+	// TODO fixate revision in DB & lockfile
+
+	return nil
+}
+
+func (a *App) MigrateDown(ctx context.Context) error {
+	lastDbRevision, err := a.repo.GetMigraineRevisions(ctx)
+	if err != nil {
+		return err
+	}
+
+	_ = lastDbRevision
+
+	// TODO get last revision from lockfile
+
+	// TODO validate last revision
+
+	// TODO entry point decision
+
+	// TODO construct migration (plain | change_set)
+
+	// TODO lint migration
+
+	// TODO execute migration
+
+	// TODO fixate revision in DB & lockfile
+
 	return nil
 }
