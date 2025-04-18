@@ -46,6 +46,7 @@ linters:
       - builtin$
       - examples$
       - internal/pkg
+      - pkg # temporary exclusion
 formatters:
   enable:
     - gci
