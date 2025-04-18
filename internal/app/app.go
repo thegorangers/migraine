@@ -34,3 +34,8 @@ func (a *App) GetViper() *viper.Viper {
 func (a *App) CreateInitTable(ctx context.Context) error {
 	return a.repo.CreateMigraineRevisionsTable(ctx)
 }
+
+func (a *App) MigrateUp(ctx context.Context) error {
+	_ = ctx
+	return nil
+}
