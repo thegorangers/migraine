@@ -1,11 +1,14 @@
 config: migraine.yaml
 dsn: postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable
 help: false
+
 linters:
-    layout:
-        indent:
-            indent_unit: space
-            tab_space_size: 4
+    layout.spacing: # LT01
+    layout.indent: # LT02
+        indent_unit: space
+        tab_space_size: 4
+    layout.end_of_file: # LT12
+
 logger:
     handler: json
 mode: change-set

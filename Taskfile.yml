@@ -40,6 +40,12 @@ tasks:
     silent: true
     cmds:
       - go run ./... init {{.CLI_ARGS}}
+  run-lint:
+    cmds:
+      - go run ./... lint {{.CLI_ARGS}}
+  run-up:
+    cmds:
+      - go run ./... up {{.CLI_ARGS}}
   antlr:
     silent: true
     dir: tmp

@@ -34,7 +34,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// Основной тестовый случай
+// Основной тестовый случай.
 func TestCLIWithSubcommand(t *testing.T) {
 	base := []string{"run", "./..."}
 

@@ -1,5 +1,6 @@
 package datastruct
 
 const (
-	DSNFlag = "dsn"
+	DSNFlag  = "dsn"
+	LockFile = "migraine.lock"
 )
