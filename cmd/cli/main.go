@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -25,7 +28,16 @@ func main() {
 	v := viper.New()
 
 	if err := execute(ctx, v); err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "%s\n", err)
+		var code = 1
+		switch {
+		case errors.Is(err, context.Canceled):
+			code = 130
+		case strings.Contains(err.Error(), "unknown command"):
+			code = 127
+		}
+
+		slog.Default().ErrorContext(ctx, "Application failure", slog.Any("error", err), slog.Int("code", code))
+		os.Exit(code)
 	}
 }
 
@@ -52,7 +64,7 @@ func execute(ctx context.Context, v *viper.Viper) error {
 	}
 
 	if _err := rootCmd.ExecuteContext(ctx); _err != nil {
-		return fmt.Errorf("failed to execute: %w\nSee '%s -h' for help", _err, rootCmd.CommandPath())
+		return fmt.Errorf("command failed: %w", _err)
 	}
 
 	return nil
