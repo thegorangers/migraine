@@ -6,17 +6,17 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/thegorangers/migraine/internal/datasource/initcmd"
+	"github.com/thegorangers/migraine/internal/datasource/revisions"
 )
 
 type ConnectionPool interface {
 	BeginTx(ctx context.Context, txOptions pgx.TxOptions) (pgx.Tx, error)
-	initcmd.DBTX
+	revisions.DBTX
 }
 
 type Database interface {
-	initcmd.Querier
-	WithTx(tx pgx.Tx) *initcmd.Queries
+	revisions.Querier
+	WithTx(tx pgx.Tx) *revisions.Queries
 }
 
 type Repo struct {
@@ -28,7 +28,7 @@ type Repo struct {
 func NewRepo(conn ConnectionPool) *Repo {
 	return &Repo{
 		conn:   conn,
-		source: initcmd.New(conn),
+		source: revisions.New(conn),
 	}
 }
 
@@ -38,12 +38,12 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	}
 
 	//nolint:exhaustruct
-	return r.WithTx(ctx, func(tx initcmd.Querier) error {
+	return r.WithTx(ctx, func(tx revisions.Querier) error {
 		return tx.CreateMigraineRevisionsTable(ctx)
 	}, pgx.TxOptions{})
 }
 
-func (r *Repo) WithTx(ctx context.Context, f func(tx initcmd.Querier) error, opts pgx.TxOptions) error {
+func (r *Repo) WithTx(ctx context.Context, f func(tx revisions.Querier) error, opts pgx.TxOptions) error {
 	tx, err := r.conn.BeginTx(ctx, opts)
 	if err != nil {
 		return err
