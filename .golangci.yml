@@ -66,3 +66,4 @@ formatters:
       - builtin$
       - examples$
       - internal/pkg
+      - pkg # temporary exclusion
