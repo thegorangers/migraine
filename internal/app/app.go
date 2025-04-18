@@ -2,12 +2,16 @@ package app
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/utils/lock"
+	"github.com/thegorangers/migraine/pkg/lint"
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
 
 type Repository interface {
@@ -37,7 +41,11 @@ func (a *App) CreateInitTable(ctx context.Context) error {
 	return a.repo.CreateMigraineRevisionsTable(ctx)
 }
 
-func (a *App) MigrateUp(ctx context.Context) error {
+func (a *App) MigrateUp(ctx context.Context, v *viper.Viper) error {
+	if err := a.Lint(ctx, v); err != nil {
+		return err
+	}
+
 	lastDbRevision, err := a.repo.GetMigraineRevisions(ctx)
 	if err != nil {
 		return err
@@ -45,15 +53,18 @@ func (a *App) MigrateUp(ctx context.Context) error {
 
 	_ = lastDbRevision
 
-	// TODO get last revision from lockfile
+	lockFileLines, err := lock.ReadLockFile(ctx)
+	if err != nil {
+		return err
+	}
+
+	_ = lockFileLines
 
 	// TODO validate last revision
 
 	// TODO entry point decision
 
 	// TODO construct migration (plain | change_set)
-
-	// TODO lint migration
 
 	// TODO execute migration
 
@@ -62,7 +73,11 @@ func (a *App) MigrateUp(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) MigrateDown(ctx context.Context) error {
+func (a *App) MigrateDown(ctx context.Context, v *viper.Viper) error {
+	// if err := a.Lint(ctx, v); err != nil {
+	// 	return err
+	// }
+
 	lastDbRevision, err := a.repo.GetMigraineRevisions(ctx)
 	if err != nil {
 		return err
@@ -70,7 +85,12 @@ func (a *App) MigrateDown(ctx context.Context) error {
 
 	_ = lastDbRevision
 
-	// TODO get last revision from lockfile
+	lockFileLines, err := lock.ReadLockFile(ctx)
+	if err != nil {
+		return err
+	}
+
+	_ = lockFileLines
 
 	// TODO validate last revision
 
@@ -78,11 +98,30 @@ func (a *App) MigrateDown(ctx context.Context) error {
 
 	// TODO construct migration (plain | change_set)
 
-	// TODO lint migration
-
 	// TODO execute migration
 
 	// TODO fixate revision in DB & lockfile
+
+	return nil
+}
+
+func (a *App) Lint(ctx context.Context, v *viper.Viper) error {
+	var lintSettings map[string]map[string]any
+	if err := v.UnmarshalKey("linters", &lintSettings); err != nil {
+		return err
+	}
+
+	linter := lint.NewLinter(
+		lint.WithDirectory(v.GetString("dir")),
+		lint.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
+		lint.WithLogger(slog.Default()),
+	)
+
+	if _err := linter.Lint(ctx); _err != nil {
+		return _err
+	}
+
+	slog.Default().InfoContext(ctx, "Lint complete successfully!")
 
 	return nil
 }

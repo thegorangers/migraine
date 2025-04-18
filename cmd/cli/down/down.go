@@ -35,6 +35,6 @@ func runE(v *viper.Viper) ExecuteCommand {
 		}
 		defer pool.Close()
 
-		return app.NewApp(v, storages.NewRepo(pool)).MigrateDown(cmd.Context())
+		return app.NewApp(v, storages.NewRepo(pool)).MigrateDown(cmd.Context(), v)
 	}
 }
