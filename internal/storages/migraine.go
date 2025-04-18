@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
+	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 type ConnectionPool interface {
@@ -38,12 +39,29 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	}
 
 	//nolint:exhaustruct
-	return r.WithTx(ctx, func(tx revisions.Querier) error {
-		return tx.CreateMigraineRevisionsTable(ctx)
+	return r.WithTx(ctx, func(querier revisions.Querier) error {
+		return querier.CreateMigraineRevisionsTable(ctx)
 	}, pgx.TxOptions{})
 }
 
-func (r *Repo) WithTx(ctx context.Context, f func(tx revisions.Querier) error, opts pgx.TxOptions) error {
+func (r *Repo) GetMigraineRevisions(ctx context.Context) (*datastruct.Revision, error) {
+	dbRevision, err := r.source.GetLastMigraineRevision(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return &datastruct.Revision{
+		ID:        dbRevision.ID.String(),
+		Tag:       dbRevision.Tag,
+		Name:      dbRevision.Name,
+		Checksum:  dbRevision.Checksum,
+		Version:   dbRevision.Version,
+		CreatedAt: dbRevision.CreatedAt.Time,
+		DeletedAt: dbRevision.DeletedAt.Time,
+	}, nil
+}
+
+func (r *Repo) WithTx(ctx context.Context, f func(querier revisions.Querier) error, opts pgx.TxOptions) error {
 	tx, err := r.conn.BeginTx(ctx, opts)
 	if err != nil {
 		return err

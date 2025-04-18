@@ -2,6 +2,7 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries: "internal/datasource/revisions.sql"
+    schema: "internal/datasource/schema.sql"
     gen:
       go:
         package: "revisions"
