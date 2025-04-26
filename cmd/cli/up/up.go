@@ -2,6 +2,7 @@ package up
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
@@ -10,6 +11,8 @@ import (
 	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/storages"
+	"github.com/thegorangers/migraine/pkg/lint"
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
 
 type ExecuteCommand func(cmd *cobra.Command, _ []string) error
@@ -35,6 +38,17 @@ func runE(v *viper.Viper) ExecuteCommand {
 		}
 		defer pool.Close()
 
-		return app.NewApp(v, storages.NewRepo(pool)).MigrateUp(cmd.Context(), v)
+		var lintSettings map[string]map[string]any
+		if err := v.UnmarshalKey("linters", &lintSettings); err != nil {
+			return err
+		}
+
+		linter := lint.NewLinter(
+			lint.WithDirectory(v.GetString("dir")),
+			lint.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
+			lint.WithLogger(slog.Default()),
+		)
+
+		return app.NewApp(v, storages.NewRepo(pool)).MigrateUp(cmd.Context(), v, linter)
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/utils/lock"
 	"github.com/thegorangers/migraine/pkg/lint"
-	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
 
 type Repository interface {
@@ -41,8 +40,8 @@ func (a *App) CreateInitTable(ctx context.Context) error {
 	return a.repo.CreateMigraineRevisionsTable(ctx)
 }
 
-func (a *App) MigrateUp(ctx context.Context, v *viper.Viper) error {
-	if err := a.Lint(ctx, v); err != nil {
+func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {
+	if err := a.Lint(ctx, v, linter); err != nil {
 		return err
 	}
 
@@ -105,18 +104,7 @@ func (a *App) MigrateDown(ctx context.Context, v *viper.Viper) error {
 	return nil
 }
 
-func (a *App) Lint(ctx context.Context, v *viper.Viper) error {
-	var lintSettings map[string]map[string]any
-	if err := v.UnmarshalKey("linters", &lintSettings); err != nil {
-		return err
-	}
-
-	linter := lint.NewLinter(
-		lint.WithDirectory(v.GetString("dir")),
-		lint.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
-		lint.WithLogger(slog.Default()),
-	)
-
+func (a *App) Lint(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {
 	if _err := linter.Lint(ctx); _err != nil {
 		return _err
 	}
