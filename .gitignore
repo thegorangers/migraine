@@ -27,6 +27,9 @@ go.work.sum
 # env file
 .env
 
+# migraine lockfile
+migraine.lock
+
 bin
 vendor
 internal/datasource/*
