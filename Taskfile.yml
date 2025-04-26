@@ -8,6 +8,14 @@ tasks:
     cmds:
       - task sqlc
       - task antlr
+  docker-up:
+    silent: false
+    cmds:
+      - docker-compose -f build/docker-compose.yml up -d
+  docker-down:
+    silent: false
+    cmds:
+      - docker-compose -f build/docker-compose.yml down
   run:
     silent: true
     cmds:
