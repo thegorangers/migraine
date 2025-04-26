@@ -44,8 +44,8 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	}, pgx.TxOptions{})
 }
 
-func (r *Repo) GetMigraineRevisions(ctx context.Context) (*datastruct.Revision, error) {
-	dbRevision, err := r.source.GetLastMigraineRevision(ctx)
+func (r *Repo) GetMigraineRevisions(ctx context.Context) ([]*datastruct.DbRevision, error) {
+	dbRevisions, err := r.source.GetMigraineRevisions(ctx)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, datastruct.ErrNoRows
@@ -53,15 +53,21 @@ func (r *Repo) GetMigraineRevisions(ctx context.Context) (*datastruct.Revision, 
 		return nil, err
 	}
 
-	return &datastruct.Revision{
-		ID:        dbRevision.ID.String(),
-		Tag:       dbRevision.Tag,
-		Name:      dbRevision.Name,
-		Checksum:  dbRevision.Checksum,
-		Version:   dbRevision.Version,
-		CreatedAt: dbRevision.CreatedAt.Time,
-		DeletedAt: dbRevision.DeletedAt.Time,
-	}, nil
+	revs := make([]*datastruct.DbRevision, len(dbRevisions))
+
+	for idx, dbRevision := range dbRevisions {
+		revs[idx] = &datastruct.DbRevision{
+			ID:        dbRevision.ID.String(),
+			Tag:       dbRevision.Tag,
+			Name:      dbRevision.Name,
+			Checksum:  dbRevision.Checksum,
+			Version:   dbRevision.Version,
+			CreatedAt: dbRevision.CreatedAt.Time,
+			DeletedAt: dbRevision.DeletedAt.Time,
+		}
+	}
+
+	return revs, nil
 }
 
 func (r *Repo) WithTx(ctx context.Context, f func(_ revisions.Querier) error, opts pgx.TxOptions) error {
@@ -75,4 +81,29 @@ func (r *Repo) WithTx(ctx context.Context, f func(_ revisions.Querier) error, op
 	}
 
 	return tx.Commit(ctx)
+}
+
+func (r *Repo) ExecMigration(ctx context.Context, migration string) error {
+	if _, err := r.conn.Exec(ctx, migration); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *Repo) SaveDbChangeSet(ctx context.Context, changeSet *datastruct.ChangeSet) error {
+	//nolint:exhaustruct
+	return r.WithTx(ctx, func(querier revisions.Querier) error {
+		for _, migration := range changeSet.Migrations {
+			if err := r.source.InsertRevision(ctx, &revisions.InsertRevisionParams{
+				Tag:      migration.Tag,
+				Name:     migration.Name,
+				Checksum: migration.Checksum,
+			}); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}, pgx.TxOptions{})
 }

@@ -16,7 +16,10 @@ type Repository interface {
 	WithTx(ctx context.Context, f func(tx revisions.Querier) error, opts pgx.TxOptions) error
 
 	CreateMigraineRevisionsTable(ctx context.Context) error
-	GetMigraineRevisions(ctx context.Context) (*datastruct.Revision, error)
+	GetMigraineRevisions(ctx context.Context) ([]*datastruct.DbRevision, error)
+
+	ExecMigration(ctx context.Context, migration string) error
+	SaveDbChangeSet(ctx context.Context, changeSet *datastruct.ChangeSet) error
 }
 
 type App struct {
