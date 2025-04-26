@@ -1,10 +1,14 @@
 package lint
 
 import (
+	"log/slog"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/app"
+	"github.com/thegorangers/migraine/pkg/lint"
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
 
 const (
@@ -41,6 +45,17 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 func runE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
-		return app.NewApp(v, nil).Lint(cmd.Context(), v)
+		var lintSettings map[string]map[string]any
+		if err := v.UnmarshalKey("linters", &lintSettings); err != nil {
+			return err
+		}
+
+		linter := lint.NewLinter(
+			lint.WithDirectory(v.GetString("dir")),
+			lint.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
+			lint.WithLogger(slog.Default()),
+		)
+
+		return app.NewApp(v, nil).Lint(cmd.Context(), v, linter)
 	}
 }
