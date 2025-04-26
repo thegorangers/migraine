@@ -18,6 +18,7 @@ func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter
 		return errors.WithMessage(err, "on MigrateUp.Lint")
 	}
 
+	// TODO change to all db revisions and get the last from them (for deep analyze revisions history on pre-construct)
 	lastDbRevision, err := a.repo.GetMigraineRevisions(ctx)
 	if err != nil && !errors.Is(err, datastruct.ErrNoRows) {
 		return errors.WithMessage(err, "on MigrateUp.GetMigraineRevisions")
@@ -40,6 +41,7 @@ func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter
 		return errors.WithMessage(datastruct.ErrDbEmptyLockNotEmpty, "on MigrateUp")
 	}
 
+	// TODO construct lastLockFileRevisions get the last one from them (for deep analyze revisions history on pre-construct)
 	lockFileLastRevision, err := a.getLockfileLastRevision()
 	if err != nil {
 		return errors.WithMessage(err, "on MigrateUp.getLockfileLastRevision")
