@@ -47,6 +47,9 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 func (r *Repo) GetMigraineRevisions(ctx context.Context) (*datastruct.Revision, error) {
 	dbRevision, err := r.source.GetLastMigraineRevision(ctx)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, datastruct.ErrNoRows
+		}
 		return nil, err
 	}
 

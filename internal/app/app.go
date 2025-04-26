@@ -9,7 +9,6 @@ import (
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/datastruct"
-	"github.com/thegorangers/migraine/internal/utils/lock"
 	"github.com/thegorangers/migraine/pkg/lint"
 )
 
@@ -36,72 +35,17 @@ func (a *App) GetViper() *viper.Viper {
 	return a.viper
 }
 
+func (a *App) GetConfigByKey(key string) (string, error) {
+	var val string
+	if val = a.viper.GetString(key); val == datastruct.EmptyString {
+		return val, datastruct.ErrConfigKeyNotFound
+	}
+
+	return val, nil
+}
+
 func (a *App) CreateInitTable(ctx context.Context) error {
 	return a.repo.CreateMigraineRevisionsTable(ctx)
-}
-
-func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {
-	if err := a.Lint(ctx, v, linter); err != nil {
-		return err
-	}
-
-	lastDbRevision, err := a.repo.GetMigraineRevisions(ctx)
-	if err != nil {
-		return err
-	}
-
-	_ = lastDbRevision
-
-	lockFileLines, err := lock.ReadLockFile(ctx)
-	if err != nil {
-		return err
-	}
-
-	_ = lockFileLines
-
-	// TODO validate last revision
-
-	// TODO entry point decision
-
-	// TODO construct migration (plain | change_set)
-
-	// TODO execute migration
-
-	// TODO fixate revision in DB & lockfile
-
-	return nil
-}
-
-func (a *App) MigrateDown(ctx context.Context, v *viper.Viper) error {
-	// if err := a.Lint(ctx, v); err != nil {
-	// 	return err
-	// }
-
-	lastDbRevision, err := a.repo.GetMigraineRevisions(ctx)
-	if err != nil {
-		return err
-	}
-
-	_ = lastDbRevision
-
-	lockFileLines, err := lock.ReadLockFile(ctx)
-	if err != nil {
-		return err
-	}
-
-	_ = lockFileLines
-
-	// TODO validate last revision
-
-	// TODO entry point decision
-
-	// TODO construct migration (plain | change_set)
-
-	// TODO execute migration
-
-	// TODO fixate revision in DB & lockfile
-
-	return nil
 }
 
 func (a *App) Lint(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {

@@ -13,3 +13,6 @@ type Revision struct {
 	CreatedAt time.Time
 	DeletedAt time.Time
 }
+
+type Migration struct {
+}

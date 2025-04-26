@@ -1,5 +1,5 @@
 config: migraine.yaml
-dsn: postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable
+dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
 help: false
 
 linters:
@@ -14,3 +14,4 @@ logger:
 mode: change-set
 source: file
 strategy: migraine
+migrations: migrations
