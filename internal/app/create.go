@@ -8,26 +8,6 @@ import (
 	"path/filepath"
 )
 
-//
-//type Creator interface {
-//	Create() error
-//}
-//
-//type Flags struct {
-//	Mode      string
-//	Dir       string
-//	ChangeSet string
-//	Name      string
-//}
-//
-//type FPlain struct {
-//	Flag Flags
-//}
-//
-//type FChangeSet struct {
-//	Flag Flags
-//}
-
 type Creator struct {
 	Mode      string
 	Dir       string
