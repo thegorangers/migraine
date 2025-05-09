@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/visitors/layout"
+	layout2 "github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
 )
 
 const testLayoutEndOfFile = `
@@ -37,21 +37,21 @@ func TestEndOfFile_Lint(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		linter  *layout.EndOfFile
+		linter  *layout2.EndOfFile
 		args    args
 		wantErr error
 	}{
 		{
 			name:   "create table without new line",
-			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
 			args: args{
 				input: testLayoutEndOfFile,
 			},
-			wantErr: layout.ErrMissingNewline,
+			wantErr: layout2.ErrMissingNewline,
 		},
 		{
 			name:   "create table with new line",
-			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
 			args: args{
 				input: testLayoutEndOfFile + "\n",
 			},
@@ -59,15 +59,15 @@ func TestEndOfFile_Lint(t *testing.T) {
 		},
 		{
 			name:   "empty string",
-			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
 			args: args{
 				input: "",
 			},
-			wantErr: layout.ErrMissingNewline,
+			wantErr: layout2.ErrMissingNewline,
 		},
 		{
 			name:   "empty string with new line (*nix)",
-			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
 			args: args{
 				input: "\n",
 			},
@@ -75,7 +75,7 @@ func TestEndOfFile_Lint(t *testing.T) {
 		},
 		{
 			name:   "empty string with new line (windows)",
-			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
 			args: args{
 				input: "\r\n",
 			},
@@ -83,7 +83,7 @@ func TestEndOfFile_Lint(t *testing.T) {
 		},
 		{
 			name:   "empty string with new line (old mac os)",
-			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
 			args: args{
 				input: "\r",
 			},

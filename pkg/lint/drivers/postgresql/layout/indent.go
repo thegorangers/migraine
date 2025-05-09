@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"unicode"
 )
 
 type Indent struct {
@@ -52,6 +53,10 @@ func (i *Indent) Lint(ctx context.Context, input string) error {
 
 	// Проверяем отступы для каждой строки
 	for idx, line := range lines {
+		if idx == 0 && strings.IndexFunc(line, unicode.IsSpace) == 0 {
+			return fmt.Errorf("first line should not be indented")
+		}
+
 		// Пропускаем пустые строки
 		if strings.TrimSpace(line) == "" {
 			continue

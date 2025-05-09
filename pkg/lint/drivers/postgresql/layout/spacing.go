@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
-	"unicode"
 )
 
 var ErrTooManySpaces = errors.New("expected only single space before function name identifier")
@@ -27,12 +26,18 @@ func NewSpacing(opts ...Option) *Spacing {
 	return s
 }
 
+// Lint ...
+// Best practice
+//
+// Unless an indent or preceding a comment, whitespace should be a single space.
+// There should also be no trailing whitespace at the ends of lines.
+// There should be a space after USING so that it’s not confused for a function.
 func (i *Spacing) Lint(ctx context.Context, input string) (err error) {
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	lines := strings.Split(input, "\n")
-	for idx := range lines {
-		line := strings.TrimLeftFunc(lines[idx], unicode.IsSpace)
+	for idx, line := range lines {
+		//line := strings.TrimLeftFunc(lines[idx], unicode.IsSpace)
 		if spaceCount := maxConsecutiveSpaces(line); spaceCount > 1 {
 			i.opts.logger.ErrorContext(ctx,
 				ErrTooManySpaces.Error(),

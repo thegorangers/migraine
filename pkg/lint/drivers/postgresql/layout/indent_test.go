@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/visitors/layout"
+	layout2 "github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
 )
 
 const testLayoutIndentTwoSpaces = `create table if not exists migraine_log (
@@ -48,37 +48,37 @@ func TestIndent_Lint(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		linter  *layout.Indent
+		linter  *layout2.Indent
 		args    args
 		wantErr error
 	}{
 		{
 			name: "use two spaces wrong",
-			linter: layout.NewIndent(layout.WithSettings(map[string]any{
+			linter: layout2.NewIndent(layout2.WithSettings(map[string]any{
 				"indent_unit": "space", "tab_space_size": 4,
-			}), layout.WithLogger(logger)),
+			}), layout2.WithLogger(logger)),
 			args:    args{input: testLayoutIndentTwoSpaces},
 			wantErr: errors.New("expected indent of 4 spaces"),
 		},
 		{
 			name: "use two spaces correct",
-			linter: layout.NewIndent(layout.WithSettings(map[string]any{
+			linter: layout2.NewIndent(layout2.WithSettings(map[string]any{
 				"indent_unit": "space", "tab_space_size": 2,
-			}), layout.WithLogger(logger)),
+			}), layout2.WithLogger(logger)),
 			args:    args{input: testLayoutIndentTwoSpaces},
 			wantErr: nil,
 		},
 		{
 			name: "use tabs wrong",
-			linter: layout.NewIndent(layout.WithSettings(map[string]any{
+			linter: layout2.NewIndent(layout2.WithSettings(map[string]any{
 				"indent_unit": "space", "tab_space_size": 4,
-			}), layout.WithLogger(logger)),
+			}), layout2.WithLogger(logger)),
 			args:    args{input: testLayoutIndentTabs},
 			wantErr: errors.New("expected indent of 4 spaces"),
 		},
 		{
 			name:    "use tabs",
-			linter:  layout.NewIndent(layout.WithSettings(map[string]any{"indent_unit": "tab"}), layout.WithLogger(logger)),
+			linter:  layout2.NewIndent(layout2.WithSettings(map[string]any{"indent_unit": "tab"}), layout2.WithLogger(logger)),
 			args:    args{input: testLayoutIndentTabs},
 			wantErr: nil,
 		},

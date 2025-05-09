@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/thegorangers/migraine/pkg/lint/drivers"
-	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/visitors/layout"
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
 )
 
 // @see:https://docs.sqlfluff.com/en/stable/reference/rules.html
@@ -48,7 +48,7 @@ func NewDriver(settings map[string]map[string]any, logger *slog.Logger) *Driver 
 				layout.WithSettings(settings[layoutSpacing]),
 			),
 			layoutIndent: layout.NewIndent(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutIndent)),
 				layout.WithSettings(settings[layoutIndent]),
 			),
 			layoutOperators: layout.NewOperators(
@@ -111,12 +111,21 @@ func (d *Driver) Lint(ctx context.Context, path, input string) error {
 		if lint, ok := d.linters[key]; ok {
 			group.Go(func() error {
 				if err := lint.Lint(ctx, input); err != nil {
-					d.logger.ErrorContext(ctx, "linter error", slog.String("name", key), slog.Any("error", err))
+					d.logger.ErrorContext(ctx,
+						"linter error",
+						slog.String("file", path),
+						slog.String("name", key),
+						slog.Any("error", err),
+					)
 
 					return err
 				}
 
-				d.logger.InfoContext(ctx, "linter OK", slog.String("file", path), slog.String("name", key))
+				d.logger.InfoContext(ctx,
+					"linter OK",
+					slog.String("file", path),
+					slog.String("name", key),
+				)
 
 				return nil
 			})
