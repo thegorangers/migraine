@@ -91,6 +91,7 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 				if _, ok := lfRevisionsMap[migrationKey]; !ok {
 					missedMigrations = append(missedMigrations, migrationPath)
 				} else {
+					// TODO validate migration (file hash = revision hash)
 					lfRevisionsMap[migrationKey] = true
 				}
 			}
