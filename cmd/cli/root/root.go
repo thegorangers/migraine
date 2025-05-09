@@ -82,10 +82,10 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 		return err
 	}
 
-	v.SetDefault("strategy", "migraine")
-	v.SetDefault("dsn", "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")
-	v.SetDefault("source", "file")
-	v.SetDefault("mode", "change-set")
+	v.SetDefault(StrategyFlag, "migraine")
+	v.SetDefault(DSNFlag, "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")
+	v.SetDefault(SourceFlag, "file")
+	v.SetDefault(ModeFlag, "change-set")
 
 	v.AddConfigPath(".")
 	v.SetConfigName("migraine")
