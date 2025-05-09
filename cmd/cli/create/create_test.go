@@ -2,15 +2,17 @@ package create
 
 import (
 	"fmt"
-	"github.com/spf13/viper"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"github.com/thegorangers/migraine/cmd/cli/root"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/viper"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/thegorangers/migraine/cmd/cli/root"
 )
 
 func TestRunCreate(t *testing.T) {
@@ -46,10 +48,12 @@ logger:
 		cr, err := NewCommand(v)
 		rootCmd.AddCommand(cr)
 
-		rootCmd.SetArgs([]string{"create",
+		rootCmd.SetArgs([]string{
+			"create",
 			"--name", fullName,
 			"--dir", tmpDir,
-			"--mode", "plain"})
+			"--mode", "plain",
+		})
 
 		err = rootCmd.Execute()
 		assert.NoError(t, err)
@@ -100,11 +104,13 @@ logger:
 
 		rootCmd.AddCommand(cr)
 
-		rootCmd.SetArgs([]string{"create",
+		rootCmd.SetArgs([]string{
+			"create",
 			"--name", name,
 			"--dir", tmpDir,
 			"--mode", "change-set",
-			"--change-set", cs})
+			"--change-set", cs,
+		})
 
 		t.Logf("Executing command: migraine %s", strings.Join(rootCmd.Flags().Args(), " "))
 
@@ -112,8 +118,8 @@ logger:
 		assert.NoError(t, err)
 		base := filepath.Join(tmpDir, cs)
 
-		expectedUp := filepath.Join(base, fmt.Sprintf("%s_%s.up.sql", cs, name))
-		expectedDown := filepath.Join(base, fmt.Sprintf("%s_%s.down.sql", cs, name))
+		expectedUp := filepath.Join(base, fmt.Sprintf("%s.up.sql", name))
+		expectedDown := filepath.Join(base, fmt.Sprintf("%s.down.sql", name))
 
 		checkDir(t, base)
 

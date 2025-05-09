@@ -1,5 +1,8 @@
 package datastruct
 
 const (
-	DSNFlag = "dsn"
+	DSNFlag             = "dsn"
+	DefaultMigrationDir = "migrations"
+	ModePlain           = "plain"
+	ModeChangeSet       = "change-set"
 )
