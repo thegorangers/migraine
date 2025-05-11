@@ -8,6 +8,14 @@ tasks:
     cmds:
       - task sqlc
       - task antlr
+  docker-up:
+    silent: true
+    cmds:
+      - docker compose -f deployments/docker-compose.yml up -d
+  docker-down:
+    silent: true
+    cmds:
+      - docker compose -f deployments/docker-compose.yml down
   run:
     silent: true
     cmds:
@@ -40,6 +48,13 @@ tasks:
     silent: true
     cmds:
       - go run ./... init {{.CLI_ARGS}}
+  run-lint:
+    cmds:
+      - go run ./... lint {{.CLI_ARGS}}
+  run-up:
+    silent: true
+    cmds:
+      - go run ./... up {{.CLI_ARGS}}
   antlr:
     silent: true
     dir: tmp
