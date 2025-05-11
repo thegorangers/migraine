@@ -9,6 +9,24 @@ strategy: migraine #golang-migrate|goose|etc
 dsn: {{connect}}
 source: <schema>://<path> # file|s3|etc...
 mode: change-set plain|change-set
+
+linters:
+  layout.spacing: # LT01
+  layout.indent: # LT02
+    indent_unit: space
+    tab_space_size: 4
+  layout.end_of_file: # LT12
+#  layout.operators: #LT03
+#  layout.commas: # LT04
+#  layout.long_lines: # LT05
+#  layout.functions: # LT06
+#  layout.cte_bracket: # LT07
+#  layout.cte_newline: # LT08
+#  layout.select_targets: #LT09
+#  layout.select_modifiers: #LT10
+#  layout.set_operators: # LT11
+#  layout.start_of_file: # LT13
+#  layout.keyword_newline: # LT14
 ```
 
 ## cli 

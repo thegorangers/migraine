@@ -24,7 +24,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	//nolint:exhaustruct
 	cmd := &cobra.Command{
 		Use:           commandName,
-		Short:         "The best medicine for migraine with migrations",
+		Short:         "The best medicine for migraine with migutils",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -63,7 +63,7 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", "migraine.yaml", "config file")
 	cmd.PersistentFlags().String(StrategyFlag, "", "Migration strategy. migraine|golang-migrate|goose|etc")
 	cmd.PersistentFlags().String(DSNFlag, "", "DSN string for your db")
-	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migrations source type. file|s3|etc")
+	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type. file|s3|etc")
 	cmd.PersistentFlags().StringP(ModeFlag, "m", "", "Migration mode. change-set|plain")
 
 	if err := v.BindPFlag(StrategyFlag, cmd.PersistentFlags().Lookup(StrategyFlag)); err != nil {
