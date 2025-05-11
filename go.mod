@@ -5,6 +5,7 @@ go 1.23.1
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1
 	github.com/jackc/pgx/v5 v5.7.2
+	github.com/pkg/errors v0.9.1
 	github.com/spf13/afero v1.12.0
 	github.com/spf13/cobra v1.9.1
 	github.com/spf13/viper v1.20.0

@@ -5,4 +5,13 @@ const (
 	DefaultMigrationDir = "migrations"
 	ModePlain           = "plain"
 	ModeChangeSet       = "change-set"
+	ModeFlag            = "mode"
+	DirFlag             = "dir"
+	LockFile            = "migraine.lock"
+	EmptyString         = ""
+	MigrationsStr       = "migrations"
+	ChangeSetStart      = "// start change set"
+	ChangeSetEnd        = "// end change set"
+	ModeUp              = "up"
+	ModeDown            = "down"
 )
