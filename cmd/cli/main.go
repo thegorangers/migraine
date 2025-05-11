@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/cmd/cli/create"
+	"github.com/thegorangers/migraine/cmd/cli/down"
 	"github.com/thegorangers/migraine/cmd/cli/initcmd"
 	"github.com/thegorangers/migraine/cmd/cli/lint"
 	"github.com/thegorangers/migraine/cmd/cli/root"
@@ -50,6 +51,7 @@ func execute(ctx context.Context, v *viper.Viper) error {
 		create.NewCommand,
 		lint.NewCommand,
 		up.NewCommand,
+		down.NewCommand,
 	}
 
 	rootCmd, err := root.NewCommand(v)
@@ -58,9 +60,9 @@ func execute(ctx context.Context, v *viper.Viper) error {
 	}
 
 	for i := range list {
-		cmd, err := list[i](v)
-		if err != nil {
-			return fmt.Errorf("failed to create %d command: %w", i+1, err)
+		cmd, _err := list[i](v)
+		if _err != nil {
+			return fmt.Errorf("failed to create %d command: %w", i+1, _err)
 		}
 
 		rootCmd.AddCommand(cmd)

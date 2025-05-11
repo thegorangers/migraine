@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
+
 	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/pkg/lint"
 )

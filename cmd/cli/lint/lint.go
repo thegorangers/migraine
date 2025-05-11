@@ -7,13 +7,13 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/app"
+	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/pkg/lint"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
 
 const (
 	StrictFlag = "strict"
-	DirFlag    = "dir"
 )
 
 type ExecuteCommand func(cmd *cobra.Command, _ []string) error
@@ -31,12 +31,12 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	}
 
 	cmd.Flags().Bool(StrictFlag, false, "Strict migration check")
-	cmd.Flags().StringP(DirFlag, "d", "migrations", "Directory containing migrations")
+	cmd.Flags().StringP(datastruct.DirFlag, "d", "migrations", "Directory containing migrations")
 
 	if err := v.BindPFlag(StrictFlag, cmd.Flags().Lookup(StrictFlag)); err != nil {
 		return nil, err
 	}
-	if err := v.BindPFlag(DirFlag, cmd.Flags().Lookup(DirFlag)); err != nil {
+	if err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag)); err != nil {
 		return nil, err
 	}
 
