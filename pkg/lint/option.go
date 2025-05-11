@@ -3,9 +3,10 @@ package lint
 import (
 	"context"
 	"log/slog"
-	"os"
 
 	"github.com/spf13/afero"
+
+	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 type Option interface {
@@ -31,13 +32,10 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		dir:     "migrations",
+		dir:     datastruct.DefaultMigrationDir,
 		fs:      afero.NewOsFs(),
 		drivers: make(map[string]Driver),
-		//nolint:exhaustruct
-		logger: slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-			Level: slog.LevelInfo,
-		})),
+		logger:  slog.Default(),
 	}
 }
 
