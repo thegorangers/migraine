@@ -2,7 +2,6 @@ package layout
 
 import (
 	"log/slog"
-	"os"
 )
 
 type Option interface {
@@ -24,9 +23,7 @@ func defaultOptions() options {
 	return options{
 		settings: make(map[string]any),
 		//nolint:exhaustruct
-		logger: slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-			Level: slog.LevelInfo,
-		})),
+		logger: slog.Default(),
 	}
 }
 
