@@ -11,11 +11,11 @@ tasks:
   docker-up:
     silent: true
     cmds:
-      - docker-compose -f deployments/docker-compose.yml up -d
+      - docker compose -f deployments/docker-compose.yml up -d
   docker-down:
     silent: true
     cmds:
-      - docker-compose -f deployments/docker-compose.yml down
+      - docker compose -f deployments/docker-compose.yml down
   run:
     silent: true
     cmds:

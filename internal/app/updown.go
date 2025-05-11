@@ -15,7 +15,7 @@ import (
 )
 
 func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {
-	mode, err := a.GetConfigByKey(datastruct.ModeStr)
+	mode, err := a.GetConfigByKey(datastruct.ModeFlag)
 	if err != nil {
 		return err
 	}
