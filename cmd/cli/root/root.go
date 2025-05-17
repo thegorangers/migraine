@@ -1,11 +1,15 @@
 package root
 
 import (
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+
+	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 const (
@@ -28,33 +32,35 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			if err := v.ReadInConfig(); err != nil {
+			if err := v.ReadInConfig(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
 
-			err := v.BindPFlags(cmd.Flags())
-
-			//nolint:exhaustruct
-			opts := &slog.HandlerOptions{
-				AddSource: v.GetBool("logger.add_source"),
-				Level:     slog.Level(v.GetInt("logger.level")), // TODO уровень логирования из конфига
+			if err := v.BindPFlags(cmd.Flags()); err != nil {
+				return err
 			}
 
-			var handler slog.Handler
-			switch v.GetString("logger.handler") {
-			case "json":
-				handler = slog.NewJSONHandler(os.Stdout, opts)
-			default:
-				handler = slog.NewTextHandler(os.Stdout, opts)
-			}
+			slog.SetDefault(slog.New(getLoggerHandler(v)))
 
-			slog.SetDefault(slog.New(handler))
-
-			return err
+			return nil
 		},
 	}
 
 	return cmd, setConfig(cmd, v)
+}
+
+func getLoggerHandler(v *viper.Viper) slog.Handler {
+	//nolint:exhaustruct
+	opts := &slog.HandlerOptions{
+		AddSource: v.GetBool("logger.add_source"),
+		Level:     slog.Level(v.GetInt("logger.level")), // TODO уровень логирования из конфига
+	}
+
+	if v.GetString("logger.handler") == datastruct.LoggerHandlerJSON {
+		return slog.NewJSONHandler(os.Stdout, opts)
+	}
+
+	return slog.NewTextHandler(os.Stdout, opts)
 }
 
 func setConfig(cmd *cobra.Command, v *viper.Viper) error {
@@ -83,7 +89,7 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	}
 
 	v.SetDefault(StrategyFlag, "migraine")
-	v.SetDefault(DSNFlag, "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")
+	v.SetDefault(DSNFlag, "")
 	v.SetDefault(SourceFlag, "file")
 	v.SetDefault(ModeFlag, "change-set")
 

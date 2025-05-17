@@ -47,7 +47,7 @@ tasks:
   run-init:
     silent: true
     cmds:
-      - go run ./... init {{.CLI_ARGS}}
+      - go run ./... init --dsn "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable" {{.CLI_ARGS}}
   run-lint:
     cmds:
       - go run ./... lint {{.CLI_ARGS}}
