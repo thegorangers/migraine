@@ -15,7 +15,7 @@ import (
 
 var ErrEmptyName = errors.New("filename cannot be empty")
 
-var _template = `-- +migrane
+const _template = `-- +migrane
 -- SQL in section is executed when this migration is applied.
 `
 
