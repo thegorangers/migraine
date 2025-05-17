@@ -61,3 +61,8 @@ func (a *App) Lint(ctx context.Context, v *viper.Viper, linter *lint.Linter) err
 
 	return nil
 }
+
+func (a *App) MigrateDown(ctx context.Context, v *viper.Viper) error {
+	//TODO @akalmyk
+	return nil
+}

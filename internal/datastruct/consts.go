@@ -14,4 +14,6 @@ const (
 	ChangeSetEnd        = "// end change set"
 	ModeUp              = "up"
 	ModeDown            = "down"
+	LoggerHandlerJSON   = "json"
+	LoggerHandlerTEXT   = "text"
 )

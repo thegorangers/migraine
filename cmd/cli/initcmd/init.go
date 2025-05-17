@@ -1,7 +1,9 @@
 package initcmd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
@@ -31,6 +33,10 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 func runE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
+		if v.GetString(datastruct.DSNFlag) == "" {
+			return nil
+		}
+
 		pool, err := pgxpool.New(cmd.Context(), v.GetString(datastruct.DSNFlag))
 		if err != nil {
 			return fmt.Errorf("couldn't connect to database: %w", err)
@@ -43,7 +49,11 @@ func runE(v *viper.Viper) ExecuteCommand {
 
 func postRunE(v *viper.Viper) ExecuteCommand {
 	return func(_ *cobra.Command, _ []string) error {
-		// TODO сейчас в конфиг попадают лишние параметры
-		return v.WriteConfig()
+		if err := v.ReadInConfig(); errors.Is(err, fs.ErrNotExist) {
+			// TODO сейчас в конфиг попадают лишние параметры
+			return v.WriteConfig()
+		}
+
+		return nil
 	}
 }
