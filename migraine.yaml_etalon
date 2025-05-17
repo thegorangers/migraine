@@ -1,6 +1,7 @@
-config: migraine.yaml
 dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
-help: false
+mode: change-set
+source: file
+strategy: migraine
 
 linters:
     layout.spacing: # LT01
@@ -11,6 +12,3 @@ linters:
 
 logger:
     handler: json
-mode: change-set
-source: file
-strategy: migraine
