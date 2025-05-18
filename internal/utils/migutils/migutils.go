@@ -31,7 +31,7 @@ func GetMigrations(dir, mode string) (datastruct.MigraineRevisions, error) {
 			return nil, errors.New(fmt.Sprintf("bad file path format: %q", file))
 		}
 
-		if !strings.HasSuffix(parts[2], fmt.Sprintf("_%s.sql", mode)) {
+		if !strings.HasSuffix(parts[2], fmt.Sprintf(".%s.sql", mode)) {
 			continue
 		}
 

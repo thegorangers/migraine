@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
@@ -42,7 +43,7 @@ func (a *App) GetViper() *viper.Viper {
 func (a *App) GetConfigByKey(key string) (string, error) {
 	var val string
 	if val = a.viper.GetString(key); val == datastruct.EmptyString {
-		return val, datastruct.ErrConfigKeyNotFound
+		return val, fmt.Errorf("config key %s not found", key)
 	}
 
 	return val, nil
@@ -63,6 +64,6 @@ func (a *App) Lint(ctx context.Context, v *viper.Viper, linter *lint.Linter) err
 }
 
 func (a *App) MigrateDown(ctx context.Context, v *viper.Viper) error {
-	//TODO @akalmyk
+	// TODO @akalmyk
 	return nil
 }

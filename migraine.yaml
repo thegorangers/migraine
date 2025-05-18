@@ -2,7 +2,7 @@ dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
 mode: change-set
 source: file
 strategy: migraine
-
+migrations: migrations
 linters:
     layout.spacing: # LT01
     layout.indent: # LT02
