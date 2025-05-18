@@ -1,11 +1,13 @@
 package app
 
 import (
+	"bufio"
 	"fmt"
 	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/afero"
@@ -78,14 +80,14 @@ func (c *FileManager) Create() error {
 		return fmt.Errorf("on FileManager.Create.MkdirAll failed to create dir: %w", err)
 	}
 
-	if err := c.writeChangeLog(); err != nil {
-		return fmt.Errorf("on FileManager.Create.writeChangeLog failed to write changelog: %w", err)
-	}
-
-	return c.createMigrationFile(
+	if err := c.createMigrationFile(
 		filepath.Join(basePath, fmt.Sprintf("%s.up.sql", c.name)),
 		filepath.Join(basePath, fmt.Sprintf("%s.down.sql", c.name)),
-	)
+	); err != nil {
+		return err
+	}
+
+	return c.writeChangeLog()
 }
 
 func (c *FileManager) createMigrationFile(files ...string) error {
@@ -115,31 +117,49 @@ func (c *FileManager) writeChangeLog() error {
 
 	changeLogEntry := fmt.Sprintf("%s %s\n\n", time.Now().UTC().String(), changeLogEntity)
 
-	f, err := fs.OpenFile(filepath.Join(c.opts.dir, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	f, err := fs.OpenFile(filepath.Join(c.opts.dir, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("on writeChangeLog failed to write changelog: %w", err)
 	}
 	defer f.Close()
 
-	if _, err = f.WriteString(changeLogEntry); err != nil {
-		return err
+	if noDoubles(f, changeLogEntity) {
+		if _, err = f.WriteString(changeLogEntry); err != nil {
+			return fmt.Errorf("on writeChangeLog failed to write changelog: %w", err)
+		}
 	}
 
 	if c.opts.mode == datastruct.ModeChangeSet {
 		changeLogEntry = fmt.Sprintf("%s %s\n\n", time.Now().UTC().String(), c.name)
 
-		f, err := fs.OpenFile(filepath.Join(c.opts.dir, c.opts.changeSet, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		f, err := fs.OpenFile(filepath.Join(c.opts.dir, c.opts.changeSet, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
 		if err != nil {
 			log.Fatal(err)
 		}
 		defer f.Close()
 
-		if _, err = f.WriteString(changeLogEntry); err != nil {
-			return err
+		if noDoubles(f, c.name) {
+			if _, err = f.WriteString(changeLogEntry); err != nil {
+				return fmt.Errorf("on writeChangeLog failed to write changelog: %w", err)
+			}
 		}
 	}
 
 	return nil
+}
+
+func noDoubles(f afero.File, needle string) bool {
+	scanner := bufio.NewScanner(f)
+
+	for scanner.Scan() {
+		line := scanner.Text()
+		lineParts := strings.Split(line, " ")
+		if strings.ToLower(needle) == strings.ToLower(lineParts[len(lineParts)-1]) {
+			return false
+		}
+	}
+
+	return true
 }
 
 func WithDirectory(dir string) Option {
