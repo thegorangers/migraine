@@ -1,23 +1,17 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/afero"
 
 	"github.com/thegorangers/migraine/internal/datastruct"
 )
-
-var ErrEmptyName = errors.New("filename cannot be empty")
-
-const _template = `-- +migrane
--- SQL in section is executed when this migration is applied.
-`
 
 type Option interface {
 	apply(o *options)
@@ -37,8 +31,8 @@ type options struct {
 	logger    *slog.Logger
 }
 
-func defaultOptions() options {
-	return options{
+func defaultOptions() *options {
+	return &options{
 		mode:   datastruct.ModeChangeSet,
 		dir:    datastruct.DefaultMigrationDir,
 		fs:     afero.NewOsFs(),
@@ -49,7 +43,7 @@ func defaultOptions() options {
 type FileManager struct {
 	name string
 
-	opts options
+	opts *options
 }
 
 func NewFileManager(name string, opts ...Option) *FileManager {
@@ -59,7 +53,7 @@ func NewFileManager(name string, opts ...Option) *FileManager {
 	}
 
 	for _, opt := range opts {
-		opt.apply(&fm.opts)
+		opt.apply(fm.opts)
 	}
 
 	return fm
@@ -67,7 +61,7 @@ func NewFileManager(name string, opts ...Option) *FileManager {
 
 func (c *FileManager) Create() error {
 	if c.name == "" {
-		return ErrEmptyName
+		return datastruct.ErrEmptyName
 	}
 
 	var basePath string
@@ -80,9 +74,12 @@ func (c *FileManager) Create() error {
 		return fmt.Errorf("unknown mode: %s", c.opts.mode)
 	}
 
-	err := c.opts.fs.MkdirAll(basePath, os.ModePerm)
-	if err != nil {
-		log.Fatalf("failed to create dir: %v", err)
+	if err := c.opts.fs.MkdirAll(basePath, os.ModePerm); err != nil {
+		return fmt.Errorf("on FileManager.Create.MkdirAll failed to create dir: %w", err)
+	}
+
+	if err := c.writeChangeLog(); err != nil {
+		return fmt.Errorf("on FileManager.Create.writeChangeLog failed to write changelog: %w", err)
 	}
 
 	return c.createMigrationFile(
@@ -100,13 +97,49 @@ func (c *FileManager) createMigrationFile(files ...string) error {
 			return fmt.Errorf("stat error for file %s: %w", path, err)
 		}
 
-		if err := fs.WriteFile(path, []byte(_template), 0644); err != nil {
+		if err := fs.WriteFile(path, []byte(datastruct.MigrationTemplate), 0644); err != nil {
 			return fmt.Errorf("failed to create file %s: %w", path, err)
 		}
 	}
 
 	return nil
+}
 
+func (c *FileManager) writeChangeLog() error {
+	fs := &afero.Afero{Fs: c.opts.fs}
+
+	changeLogEntity := c.name
+	if c.opts.mode == datastruct.ModeChangeSet {
+		changeLogEntity = c.opts.changeSet
+	}
+
+	changeLogEntry := fmt.Sprintf("%s %s\n\n", time.Now().UTC().String(), changeLogEntity)
+
+	f, err := fs.OpenFile(filepath.Join(c.opts.dir, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer f.Close()
+
+	if _, err = f.WriteString(changeLogEntry); err != nil {
+		return err
+	}
+
+	if c.opts.mode == datastruct.ModeChangeSet {
+		changeLogEntry = fmt.Sprintf("%s %s\n\n", time.Now().UTC().String(), c.name)
+
+		f, err := fs.OpenFile(filepath.Join(c.opts.dir, c.opts.changeSet, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer f.Close()
+
+		if _, err = f.WriteString(changeLogEntry); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func WithDirectory(dir string) Option {
