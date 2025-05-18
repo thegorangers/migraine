@@ -18,8 +18,8 @@ const (
 	LoggerHandlerTEXT   = "text"
 
 	MigrationTemplate = `-- +migraine
-	-- SQL in section is executed when this migration is applied.
-	`
+-- SQL in section is executed when this migration is applied.
+`
 
 	ChangeLogFileName = "changelog.lock"
 )
