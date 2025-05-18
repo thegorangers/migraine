@@ -1,4 +1,3 @@
-config: migraine.yaml
 dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
 
 linters:
