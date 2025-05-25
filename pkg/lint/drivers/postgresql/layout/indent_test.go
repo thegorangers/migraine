@@ -3,13 +3,11 @@ package layout_test
 import (
 	"context"
 	"errors"
-	"log/slog"
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	layout2 "github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
 )
 
 const testLayoutIndentTwoSpaces = `create table if not exists migraine_log (
@@ -39,46 +37,41 @@ func TestIndent_Lint(t *testing.T) {
 		input string
 	}
 
-	//nolint:exhaustruct
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		AddSource: true, Level: slog.LevelDebug,
-	}))
-
 	ctx := context.Background()
 
 	tests := []struct {
 		name    string
-		linter  *layout2.Indent
+		linter  *layout.Indent
 		args    args
 		wantErr error
 	}{
 		{
 			name: "use two spaces wrong",
-			linter: layout2.NewIndent(layout2.WithSettings(map[string]any{
+			linter: layout.NewIndent(layout.WithSettings(map[string]any{
 				"indent_unit": "space", "tab_space_size": 4,
-			}), layout2.WithLogger(logger)),
+			})),
 			args:    args{input: testLayoutIndentTwoSpaces},
 			wantErr: errors.New("expected indent of 4 spaces"),
 		},
 		{
 			name: "use two spaces correct",
-			linter: layout2.NewIndent(layout2.WithSettings(map[string]any{
+			linter: layout.NewIndent(layout.WithSettings(map[string]any{
 				"indent_unit": "space", "tab_space_size": 2,
-			}), layout2.WithLogger(logger)),
+			})),
 			args:    args{input: testLayoutIndentTwoSpaces},
 			wantErr: nil,
 		},
 		{
 			name: "use tabs wrong",
-			linter: layout2.NewIndent(layout2.WithSettings(map[string]any{
+			linter: layout.NewIndent(layout.WithSettings(map[string]any{
 				"indent_unit": "space", "tab_space_size": 4,
-			}), layout2.WithLogger(logger)),
+			})),
 			args:    args{input: testLayoutIndentTabs},
 			wantErr: errors.New("expected indent of 4 spaces"),
 		},
 		{
 			name:    "use tabs",
-			linter:  layout2.NewIndent(layout2.WithSettings(map[string]any{"indent_unit": "tab"}), layout2.WithLogger(logger)),
+			linter:  layout.NewIndent(layout.WithSettings(map[string]any{"indent_unit": "tab"})),
 			args:    args{input: testLayoutIndentTabs},
 			wantErr: nil,
 		},

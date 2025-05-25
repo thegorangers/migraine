@@ -9,6 +9,14 @@ import (
 	"unicode"
 )
 
+const (
+	indentUnitKey   = "indent_unit"
+	tabSpaceSizeKey = "tab_space_size"
+
+	identUnitSpace = "space"
+	identUnitTab   = "tab"
+)
+
 type Indent struct {
 	opts options
 }
@@ -26,22 +34,10 @@ func NewIndent(opts ...Option) *Indent {
 }
 
 func (i *Indent) Lint(ctx context.Context, input string) error {
-	const indentUnitKey = "indent_unit"
-
-	const tabSpaceSizeKey = "tab_space_size"
-
 	var (
-		indentUnit   = "space"
-		tabSpaceSize = 4
+		indentUnit   = i.getUnitKey()
+		tabSpaceSize = i.getTabSpaceSize()
 	)
-
-	if v, ok := i.opts.settings[indentUnitKey].(string); ok {
-		indentUnit = v
-	}
-
-	if v, ok := i.opts.settings[tabSpaceSizeKey].(int); ok {
-		tabSpaceSize = v
-	}
 
 	i.opts.logger.DebugContext(ctx, "check indents",
 		slog.String("data", input),
@@ -69,7 +65,7 @@ func (i *Indent) Lint(ctx context.Context, input string) error {
 		}
 
 		switch indentUnit {
-		case "space":
+		case identUnitSpace:
 			// Проверяем наличие табуляции
 			if strings.Contains(indentPart, "\t") {
 				i.opts.logger.DebugContext(ctx, "tab indent symbol found",
@@ -90,7 +86,7 @@ func (i *Indent) Lint(ctx context.Context, input string) error {
 
 				return fmt.Errorf("expected indent of %d spaces", tabSpaceSize)
 			}
-		case "tab":
+		case identUnitTab:
 			// Проверяем наличие пробелов
 			for _, ch := range indentPart {
 				if ch != '\t' {
@@ -108,4 +104,20 @@ func (i *Indent) Lint(ctx context.Context, input string) error {
 	}
 
 	return nil
+}
+
+func (i *Indent) getTabSpaceSize() int {
+	if v, ok := i.opts.settings[tabSpaceSizeKey].(int); ok {
+		return v
+	}
+
+	return 4
+}
+
+func (i *Indent) getUnitKey() string {
+	if v, ok := i.opts.settings[indentUnitKey].(string); ok {
+		return v
+	}
+
+	return identUnitSpace
 }

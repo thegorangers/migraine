@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 
+	"go.uber.org/multierr"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/thegorangers/migraine/pkg/lint/drivers"
@@ -44,7 +45,7 @@ func NewDriver(settings map[string]map[string]any, logger *slog.Logger) *Driver 
 		enabled: maps.Keys(settings),
 		linters: map[string]drivers.Linter{
 			layoutSpacing: layout.NewSpacing(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutSpacing)),
 				layout.WithSettings(settings[layoutSpacing]),
 			),
 			layoutIndent: layout.NewIndent(
@@ -52,51 +53,51 @@ func NewDriver(settings map[string]map[string]any, logger *slog.Logger) *Driver 
 				layout.WithSettings(settings[layoutIndent]),
 			),
 			layoutOperators: layout.NewOperators(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutOperators)),
 				layout.WithSettings(settings[layoutOperators]),
 			),
 			layoutCommas: layout.NewCommas(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutCommas)),
 				layout.WithSettings(settings[layoutCommas]),
 			),
 			layoutLongLines: layout.NewLongLines(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutLongLines)),
 				layout.WithSettings(settings[layoutLongLines]),
 			),
 			layoutFunctions: layout.NewFunctions(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutFunctions)),
 				layout.WithSettings(settings[layoutFunctions]),
 			),
 			layoutCTEBracket: layout.NewCTEBracket(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutCTEBracket)),
 				layout.WithSettings(settings[layoutCTEBracket]),
 			),
 			layoutCTENewline: layout.NewCTENewline(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutCTENewline)),
 				layout.WithSettings(settings[layoutCTENewline]),
 			),
 			layoutSelectTargets: layout.NewSelectTargets(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutSelectTargets)),
 				layout.WithSettings(settings[layoutSelectTargets]),
 			),
 			layoutSelectModifiers: layout.NewSelectModifiers(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutSelectModifiers)),
 				layout.WithSettings(settings[layoutSelectModifiers]),
 			),
 			layoutSetOperators: layout.NewSetOperators(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutSetOperators)),
 				layout.WithSettings(settings[layoutSetOperators]),
 			),
 			layoutEndOfFile: layout.NewEndOfFile(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutEndOfFile)),
 				layout.WithSettings(settings[layoutEndOfFile]),
 			),
 			layoutStartOfFile: layout.NewStartOfFile(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutStartOfFile)),
 				layout.WithSettings(settings[layoutStartOfFile]),
 			),
 			layoutKeywordNewline: layout.NewKeywordNewline(
-				layout.WithLogger(logger),
+				layout.WithLogger(logger.With("linter", layoutKeywordNewline)),
 				layout.WithSettings(settings[layoutKeywordNewline]),
 			),
 		},
@@ -111,12 +112,14 @@ func (d *Driver) Lint(ctx context.Context, path, input string) error {
 		if lint, ok := d.linters[key]; ok {
 			group.Go(func() error {
 				if err := lint.Lint(ctx, input); err != nil {
-					d.logger.ErrorContext(ctx,
-						"linter error",
-						slog.String("file", path),
-						slog.String("name", key),
-						slog.Any("error", err),
-					)
+					errs := multierr.Errors(err)
+					for i := range errs {
+						d.logger.ErrorContext(ctx,
+							errs[i].Error(),
+							slog.String("file", path),
+							slog.String("linter", key),
+						)
+					}
 
 					return err
 				}
@@ -124,7 +127,7 @@ func (d *Driver) Lint(ctx context.Context, path, input string) error {
 				d.logger.InfoContext(ctx,
 					"linter OK",
 					slog.String("file", path),
-					slog.String("name", key),
+					slog.String("linter", key),
 				)
 
 				return nil
