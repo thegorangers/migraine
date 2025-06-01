@@ -2,19 +2,14 @@ package layout
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"unicode"
-)
 
-const (
-	indentUnitKey   = "indent_unit"
-	tabSpaceSizeKey = "tab_space_size"
+	"github.com/antlr4-go/antlr/v4"
+	"go.uber.org/multierr"
 
-	identUnitSpace = "space"
-	identUnitTab   = "tab"
+	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
 )
 
 type Indent struct {
@@ -34,76 +29,123 @@ func NewIndent(opts ...Option) *Indent {
 }
 
 func (i *Indent) Lint(ctx context.Context, input string) error {
+	const lintCode = "LT02"
 	var (
 		indentUnit   = i.getUnitKey()
 		tabSpaceSize = i.getTabSpaceSize()
 	)
 
-	i.opts.logger.DebugContext(ctx, "check indents",
-		slog.String("data", input),
+	i.opts.logger.DebugContext(ctx,
+		"input data",
+		slog.String("input", input),
 		slog.String(indentUnitKey, indentUnit),
 		slog.Any(tabSpaceSizeKey, tabSpaceSize),
+		slog.String("code", lintCode),
 	)
 
-	lines := strings.Split(input, "\n")
+	is := antlr.NewInputStream(input)
+	lexer := parser.NewPostgreSQLLexer(is)
+	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+	stream.Fill()
 
-	// Проверяем отступы для каждой строки
-	for idx, line := range lines {
-		if idx == 0 && strings.IndexFunc(line, unicode.IsSpace) == 0 {
-			return fmt.Errorf("first line should not be indented")
-		}
+	var err error
 
-		// Пропускаем пустые строки
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-
-		// Получаем отступ
-		indentPart := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
-		if indentPart == "" {
-			continue // Нет отступа
-		}
-
-		switch indentUnit {
-		case identUnitSpace:
-			// Проверяем наличие табуляции
-			if strings.Contains(indentPart, "\t") {
-				i.opts.logger.DebugContext(ctx, "tab indent symbol found",
-					slog.Int("line", idx+1),
-					slog.String("text", line),
-				)
-
-				return fmt.Errorf("expected indent of %d spaces", tabSpaceSize)
-			}
-			// Проверяем кратность количества пробелов
-			if tabSpaceSize != len(indentPart) {
-				i.opts.logger.DebugContext(ctx, "incorrect number of spaces in indentation",
-					slog.Int("line", idx+1),
-					slog.String("text", line),
-					slog.Int("spaces_expect", tabSpaceSize),
-					slog.Int("spaces_actual", len(indentPart)),
-				)
-
-				return fmt.Errorf("expected indent of %d spaces", tabSpaceSize)
-			}
-		case identUnitTab:
-			// Проверяем наличие пробелов
-			for _, ch := range indentPart {
-				if ch != '\t' {
-					i.opts.logger.DebugContext(ctx, "space indent symbol found",
-						slog.Int("line", idx+1),
-						slog.String("text", line),
-					)
-
-					return errors.New("expected indent of tab")
-				}
-			}
-		default:
-			return fmt.Errorf("indent line %d: invalid indent unit %q", idx, indentUnit)
+	tokens := stream.GetAllTokens()
+	if len(tokens) > 0 {
+		switch tokens[0].GetTokenType() {
+		case
+			parser.PostgreSQLParserNewline,
+			parser.PostgreSQLParserWhitespace:
+			return fmt.Errorf("%d %v", tokens[0].GetLine()+1, ErrLineHasIndented)
 		}
 	}
 
-	return nil
+	var getPrevDefatultToken = func(idx int) int {
+		for j := idx - 1; j >= 0; j-- {
+			if tokens[j].GetChannel() == antlr.TokenDefaultChannel {
+				return j
+			}
+		}
+
+		return -1
+	}
+
+	var getPrevHiddenToken = func(idx int) int {
+		for j := idx - 1; j >= 0; j-- {
+			if tokens[j].GetChannel() == antlr.TokenHiddenChannel {
+				return j
+			}
+		}
+
+		return -1
+	}
+
+	var openParenIdx int
+	var stack []int
+
+	for key := range tokens {
+		switch tokens[key].GetTokenType() {
+		case parser.PostgreSQLParserOPEN_PAREN:
+			stack = append(stack, key)
+		case parser.PostgreSQLParserCLOSE_PAREN:
+			if len(stack) == 0 {
+				return ErrBracketsBalanceIsOff
+			}
+
+			openParenIdx, stack = stack[len(stack)-1], stack[:len(stack)-1]
+			if tokens[openParenIdx].GetLine() == tokens[key].GetLine() {
+				continue
+			}
+
+			prevDlt := getPrevDefatultToken(openParenIdx)
+			if prevDlt == -1 && tokens[prevDlt].GetTokenType() != parser.PostgreSQLParserAS {
+				continue
+			}
+
+			prevHdn := getPrevHiddenToken(key)
+			stackLen := len(stack)
+			if len(stack) == 0 && tokens[key].GetColumn() != 0 {
+				err = multierr.Append(err, fmt.Errorf(
+					errFormat,
+					tokens[key].GetLine(),
+					tokens[key].GetColumn()+1,
+					lintCode,
+					ErrLineHasIndented,
+				))
+			} else if tokens[prevHdn].GetTokenType() == parser.PostgreSQLParserWhitespace && len(tokens[prevHdn].GetText())%stackLen != 0 {
+				err = multierr.Append(err, fmt.Errorf(
+					errFormat,
+					tokens[key].GetLine(),
+					tokens[key].GetColumn()+1,
+					lintCode,
+					ErrBrokenIndents,
+				))
+			}
+		case parser.PostgreSQLParserWhitespace:
+			if tokens[key].GetColumn() == 0 {
+				indent := tokens[key].GetText()[0]
+
+				switch indentUnit {
+				case identUnitSpace:
+					if !unicode.Is(unicode.Zs, rune(indent)) || len(tokens[key].GetText()) != tabSpaceSize {
+						err = multierr.Append(err, fmt.Errorf(
+							errFormat,
+							tokens[key].GetLine(),
+							tokens[key].GetColumn()+1,
+							lintCode,
+							fmt.Errorf("expected indent of %d spaces", tabSpaceSize),
+						))
+					}
+				case identUnitTab:
+					if !unicode.Is(unicode.Cc, rune(indent)) {
+						return ErrExpectedTabIndent
+					}
+				}
+			}
+		}
+	}
+
+	return err
 }
 
 func (i *Indent) getTabSpaceSize() int {

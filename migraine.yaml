@@ -6,17 +6,15 @@ linters:
         indent_unit: space
         tab_space_size: 4
     layout.operators: # LT03
-        line_position: leading # leading (default)|trailing
-#        line_position: trailing
+        line_position: leading
     layout.commas: # LT04
-        line_position: trailing # trailing (default)|leading
-#        line_position: leading
+        line_position: trailing
     layout.long_lines: # LT05
         max_line_length: 80
         ignore_comment_clauses: true
         ignore_comment_lines: true
-#    layout.functions: # LT06
-#    layout.cte_bracket: # LT07
+    layout.functions: # LT06
+    layout.cte_bracket: # LT07
 #    layout.cte_newline: # LT08
 #    layout.select_targets: # LT09
 #    layout.select_modifiers: # LT10

@@ -40,8 +40,8 @@ func (i *LongLines) Lint(ctx context.Context, input string) error {
 	stream.Fill()
 
 	// TODO
-	ignoreCommentLines, _ := i.opts.settings["ignore_comment_lines"].(bool)
-	ignoreCommentClauses, _ := i.opts.settings["ignore_comment_clauses"].(bool)
+	ignoreCommentLines, _ := i.opts.settings[ignoreCommentLinesKey].(bool)
+	ignoreCommentClauses, _ := i.opts.settings[ignoreCommentClausesKey].(bool)
 
 	hasDefault := make(map[int]bool)
 	commentLength := make(map[int]int)

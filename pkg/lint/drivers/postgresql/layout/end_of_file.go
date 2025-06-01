@@ -2,12 +2,14 @@ package layout
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"log/slog"
-	"strings"
-)
 
-var ErrMissingNewline = errors.New("files must end with a single trailing newline")
+	"github.com/antlr4-go/antlr/v4"
+	"go.uber.org/multierr"
+
+	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
+)
 
 type EndOfFile struct {
 	opts options
@@ -26,15 +28,30 @@ func NewEndOfFile(opts ...Option) *EndOfFile {
 }
 
 func (i *EndOfFile) Lint(ctx context.Context, input string) error {
+	const lintCode = "LT12"
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
-	switch {
-	case
-		strings.HasSuffix(input, "\n"),
-		strings.HasSuffix(input, "\r\n"),
-		strings.HasSuffix(input, "\r"):
+	is := antlr.NewInputStream(input)
+	lexer := parser.NewPostgreSQLLexer(is)
+	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+	stream.Fill()
+
+	var err error
+
+	tokens := stream.GetAllTokens()
+	if len(tokens) < 2 {
 		return nil
 	}
 
-	return ErrMissingNewline
+	if last := tokens[len(tokens)-2]; last.GetTokenType() != parser.PostgreSQLLexerNewline {
+		err = multierr.Append(err, fmt.Errorf(
+			errFormat,
+			last.GetLine(),
+			last.GetColumn()+1,
+			lintCode,
+			ErrMissingNewline,
+		))
+	}
+
+	return err
 }

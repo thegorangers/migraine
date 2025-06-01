@@ -2,22 +2,34 @@ package layout
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/antlr4-go/antlr/v4"
+	"go.uber.org/multierr"
 
 	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
 )
 
 type Functions struct {
 	opts options
-	*parser.BasePostgreSQLParserVisitor
+
+	builtinFuncSet map[string]struct{}
 }
 
 func NewFunctions(opts ...Option) *Functions {
 	f := &Functions{
-		opts:                        defaultOptions(),
-		BasePostgreSQLParserVisitor: &parser.BasePostgreSQLParserVisitor{},
+		opts: defaultOptions(),
+
+		builtinFuncSet: map[string]struct{}{
+			"COUNT":      {},
+			"SUM":        {},
+			"AVG":        {},
+			"MIN":        {},
+			"MAX":        {},
+			"ROW_NUMBER": {},
+		},
 	}
 
 	for _, opt := range opts {
@@ -28,36 +40,33 @@ func NewFunctions(opts ...Option) *Functions {
 }
 
 func (i *Functions) Lint(ctx context.Context, input string) error {
+	const lintCode = "LT06"
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	is := antlr.NewInputStream(input)
 	lexer := parser.NewPostgreSQLLexer(is)
 	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
-	tree := parser.NewPostgreSQLParser(stream).Root()
-	result := i.Visit(tree)
+	stream.Fill()
 
-	if err, ok := result.(error); ok {
-		return err
-	}
-
-	return nil
-}
-
-func (i *Functions) Visit(tree antlr.ParseTree) any {
-	return tree.Accept(i)
-}
-
-func (i *Functions) VisitRoot(ctx *parser.RootContext) any {
-	const lintCode = "LT05"
 	var err error
+	tokens := stream.GetAllTokens()
+	for key := range tokens {
+		switch tokens[key].GetTokenType() {
+		case parser.PostgreSQLLexerIdentifier:
+			if _, ok := i.builtinFuncSet[strings.ToUpper(tokens[key].GetText())]; !ok {
+				continue
+			}
 
-	if ctx.GetParser() != nil {
-		//if tokenStream, ok := ctx.GetParser().GetTokenStream().(*antlr.CommonTokenStream); ok {
-		//tokens := tokenStream.GetAllTokens()
-		//for key := range tokens {
-		// TODO implement me
-		//}
-		//}
+			if len(tokens)-1 >= key+1 && tokens[key+1].GetTokenType() != parser.PostgreSQLLexerOPEN_PAREN {
+				err = multierr.Append(err, fmt.Errorf(
+					errFormat,
+					tokens[key+1].GetLine(),
+					tokens[key+1].GetColumn()+1,
+					lintCode,
+					ErrHasSpaceAfterFunction,
+				))
+			}
+		}
 	}
 
 	return err

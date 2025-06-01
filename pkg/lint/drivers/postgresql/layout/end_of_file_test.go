@@ -2,13 +2,14 @@ package layout_test
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"testing"
 
-	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/assert"
 
-	layout2 "github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
 )
 
 const testLayoutEndOfFile = `
@@ -25,6 +26,7 @@ func TestEndOfFile_Lint(t *testing.T) {
 	t.Parallel()
 
 	type args struct {
+		ctx   context.Context
 		input string
 	}
 
@@ -33,67 +35,106 @@ func TestEndOfFile_Lint(t *testing.T) {
 		AddSource: true, Level: slog.LevelDebug,
 	}))
 
-	ctx := context.Background()
-
 	tests := []struct {
 		name    string
-		linter  *layout2.EndOfFile
+		linter  *layout.EndOfFile
 		args    args
-		wantErr error
+		wantErr assert.ErrorAssertionFunc
 	}{
 		{
 			name:   "create table without new line",
-			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
+				ctx:   context.Background(),
 				input: testLayoutEndOfFile,
 			},
-			wantErr: layout2.ErrMissingNewline,
+			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
+				slog.Default().Error(err.Error(), i...)
+				return assert.ErrorContains(t, err, layout.ErrMissingNewline.Error(), i...)
+			},
 		},
 		{
 			name:   "create table with new line",
-			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
+				ctx:   context.Background(),
 				input: testLayoutEndOfFile + "\n",
 			},
-			wantErr: nil,
+			wantErr: assert.NoError,
 		},
 		{
 			name:   "empty string",
-			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
+				ctx:   context.Background(),
 				input: "",
 			},
-			wantErr: layout2.ErrMissingNewline,
+			wantErr: assert.NoError,
+		},
+		{
+			name:   "empty string with new line",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			args: args{
+				ctx: context.Background(),
+				input: `
+`,
+			},
+			wantErr: assert.NoError,
+		},
+		{
+			name:   "string with space and with new line",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			args: args{
+				ctx: context.Background(),
+				input: ` 
+`,
+			},
+			wantErr: assert.NoError,
+		},
+		{
+			name:   "string with space and without new line",
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
+			args: args{
+				ctx:   context.Background(),
+				input: " ",
+			},
+			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
+				slog.Default().Error(err.Error(), i...)
+				return assert.ErrorContains(t, err, layout.ErrMissingNewline.Error(), i...)
+			},
 		},
 		{
 			name:   "empty string with new line (*nix)",
-			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
+				ctx:   context.Background(),
 				input: "\n",
 			},
-			wantErr: nil,
+			wantErr: assert.NoError,
 		},
 		{
 			name:   "empty string with new line (windows)",
-			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
+				ctx:   context.Background(),
 				input: "\r\n",
 			},
-			wantErr: nil,
+			wantErr: assert.NoError,
 		},
 		{
 			name:   "empty string with new line (old mac os)",
-			linter: layout2.NewEndOfFile(layout2.WithLogger(logger)),
+			linter: layout.NewEndOfFile(layout.WithLogger(logger)),
 			args: args{
+				ctx:   context.Background(),
 				input: "\r",
 			},
-			wantErr: nil,
+			wantErr: assert.NoError,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, tt.wantErr, tt.linter.Lint(ctx, tt.args.input))
+			tt.wantErr(t, tt.linter.Lint(tt.args.ctx, tt.args.input), fmt.Sprintf("Lint(%v, %v)", tt.args.ctx, tt.args.input))
 		})
 	}
 }
