@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
+	"strings"
 
 	"github.com/spf13/viper"
 
@@ -17,10 +18,16 @@ import (
 )
 
 func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {
+	if err := a.CreateInitTable(ctx); err != nil {
+		return err
+	}
+
 	mode, err := a.GetConfigByKey(datastruct.ModeFlag)
 	if err != nil {
 		return err
 	}
+
+	stopperChangeSet, _ := a.GetConfigByKey(datastruct.ChangeSetFlag)
 
 	if err := a.Lint(ctx, v, linter); err != nil {
 		return fmt.Errorf("on MigrateUp.Lint : %w", err)
@@ -61,10 +68,10 @@ func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter
 		}
 	}
 
-	return a.processUp(ctx, mode, lockFileRevisions)
+	return a.processUp(ctx, mode, lockFileRevisions, stopperChangeSet)
 }
 
-func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions) error {
+func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions, stopperChangeSet string) error {
 	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
 	if err != nil {
 		return err
@@ -92,6 +99,11 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 	for _, changeSet := range migrations {
 		if isMapComplete {
 			changeSetsToGo = append(changeSetsToGo, changeSet)
+
+			if strings.ToLower(changeSet.Tag) == strings.ToLower(stopperChangeSet) {
+				break
+			}
+
 			continue
 		}
 
@@ -128,6 +140,10 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 			}
 
 			isMapComplete = lfRevisionsMap.IsComplete()
+		}
+
+		if strings.ToLower(changeSet.Tag) == strings.ToLower(stopperChangeSet) {
+			break
 		}
 	}
 
