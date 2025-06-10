@@ -36,6 +36,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	if err := v.BindPFlag(StrictFlag, cmd.Flags().Lookup(StrictFlag)); err != nil {
 		return nil, err
 	}
+
 	if err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag)); err != nil {
 		return nil, err
 	}

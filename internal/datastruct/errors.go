@@ -6,13 +6,14 @@ var (
 	ErrNoRows              = errors.New("no rows")
 	ErrDbEmptyLockNotEmpty = errors.New("db revisions empty, lockfile revisions not empty")
 	ErrRevisionDivergence  = errors.New("there is a divergence between db and lockfile revisions")
+	ErrUnexpectedChecksum  = errors.New("unexpected checksum of migration")
 	ErrUnexpectedMode      = errors.New("unexpected mode in config")
 	ErrMissedMigrations    = errors.New("missed migrations")
 
 	ErrEmptyName = errors.New("filename cannot be empty")
 )
 
-// lockfile errors
+// lockfile errors.
 var (
 	ErrEmbeddedChangeSet      = errors.New("unexpected embedded change-set")
 	ErrUnexpectedChangeSetEnd = errors.New("unexpected change-set end")

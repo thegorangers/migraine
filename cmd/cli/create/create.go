@@ -43,7 +43,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 		}
 
 		slog.Default().InfoContext(cmd.Context(), "Lint complete successfully!")
+
 		return nil
 	}
-
 }

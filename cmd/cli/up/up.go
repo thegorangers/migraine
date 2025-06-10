@@ -28,6 +28,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	}
 
 	cmd.Flags().StringP(datastruct.DirFlag, "d", "migrations", "Directory containing migrations")
+
 	if err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag)); err != nil {
 		return nil, err
 	}
