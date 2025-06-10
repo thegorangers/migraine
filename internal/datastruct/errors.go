@@ -6,7 +6,7 @@ var (
 	ErrNoRows              = errors.New("no rows")
 	ErrDbEmptyLockNotEmpty = errors.New("db revisions empty, lockfile revisions not empty")
 	ErrRevisionDivergence  = errors.New("there is a divergence between db and lockfile revisions")
-	ErrUnexpectedChecksum  = errors.New("unexpected checksum of migration")
+	ErrUnexpectedChecksum  = errors.New("unexpected migration checksum")
 	ErrUnexpectedMode      = errors.New("unexpected mode in config")
 	ErrMissedMigrations    = errors.New("missed migrations")
 
