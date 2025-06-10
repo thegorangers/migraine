@@ -25,6 +25,9 @@ func (mr MigraineRevisions) SavePlain() error {
 	var buf bytes.Buffer
 
 	for _, row := range mr {
+		if row == nil {
+			continue
+		}
 		for _, mig := range row.Migrations {
 			buf.WriteString(fmt.Sprintf("%s %s %s\n", mig.Tag, mig.Name, mig.Checksum))
 		}
@@ -37,6 +40,10 @@ func (mr MigraineRevisions) SaveChangeSets() error {
 	var buf bytes.Buffer
 
 	for _, cs := range mr {
+		if cs == nil {
+			continue
+		}
+
 		buf.WriteString(ChangeSetStart + "\n")
 
 		for _, mig := range cs.Migrations {
