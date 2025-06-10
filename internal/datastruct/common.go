@@ -83,7 +83,7 @@ func (lfrm LfRevisionsMap) IsComplete() bool {
 var NonTxPatterns = []string{
 	`CREATE\s+DATABASE`,
 	`DROP\s+DATABASE`,
-	`VACUUM`, // кроме VACUUM FULL, но лучше исключать весь
+	`VACUUM`,
 	`REINDEX\s+DATABASE`,
 	`REINDEX\s+SYSTEM`,
 	`CLUSTER(\s+\w+)?(\s+USING\s+\w+)?`,
@@ -92,5 +92,5 @@ var NonTxPatterns = []string{
 	`LOAD\s+'[^']+'`,
 	`ALTER\s+SYSTEM`,
 	`COPY\s+\w+\s+FROM\s+PROGRAM`,
-	`ALTER\s+TYPE\s+\w+\s+ADD\s+VALUE`, // именно это нельзя в транзакции
+	`ALTER\s+TYPE\s+\w+\s+ADD\s+VALUE`,
 }
