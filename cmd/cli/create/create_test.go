@@ -38,7 +38,7 @@ logger:
   handler: text
 `
 
-		err := os.WriteFile(filepath.Join(tmpDir, "migraine.yaml"), []byte(migraineYaml), 0o644)
+		err := os.WriteFile(filepath.Join(tmpDir, "migraine.yaml"), []byte(migraineYaml), 0644)
 		require.NoError(t, err)
 
 		v.Set("dsn", "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")
@@ -95,7 +95,7 @@ logger:
   handler: text
 `
 
-		err := os.WriteFile(filepath.Join(tmpDir, "migraine.yaml"), []byte(migraineYaml), 0o644)
+		err := os.WriteFile(filepath.Join(tmpDir, "migraine.yaml"), []byte(migraineYaml), 0644)
 		require.NoError(t, err)
 
 		rootCmd, err := root.NewCommand(v)
