@@ -7,6 +7,7 @@ const (
 	ModeChangeSet       = "change-set"
 	ModeFlag            = "mode"
 	DirFlag             = "dir"
+	ChangeSetFlag       = "change-set"
 	LockFile            = "migraine.lock"
 	EmptyString         = ""
 	MigrationsStr       = "migrations"
