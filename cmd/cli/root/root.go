@@ -56,6 +56,8 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 		Level:     slog.Level(v.GetInt("logger.level")), // TODO уровень логирования из конфига
 	}
 
+	opts.Level = slog.LevelDebug // TODO убрать когда верхняя тудушка будет готова
+
 	if v.GetString("logger.handler") == datastruct.LoggerHandlerJSON {
 		return slog.NewJSONHandler(os.Stdout, opts)
 	}

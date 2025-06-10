@@ -2,13 +2,15 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"path"
 
-	"github.com/pkg/errors"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/internal/utils/lock"
 	"github.com/thegorangers/migraine/internal/utils/migutils"
 	"github.com/thegorangers/migraine/pkg/lint"
@@ -21,12 +23,12 @@ func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter
 	}
 
 	if err := a.Lint(ctx, v, linter); err != nil {
-		return errors.WithMessage(err, "on MigrateUp.Lint")
+		return fmt.Errorf("on MigrateUp.Lint : %w", err)
 	}
 
 	dbRevisions, err := a.repo.GetMigraineRevisions(ctx)
 	if err != nil && !errors.Is(err, datastruct.ErrNoRows) {
-		return errors.WithMessage(err, "on MigrateUp.GetMigraineRevisions")
+		return fmt.Errorf("on MigrateUp.GetMigraineRevisions : %w", err)
 	}
 
 	var lockFileRevisions datastruct.MigraineRevisions
@@ -39,19 +41,25 @@ func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter
 		return datastruct.ErrUnexpectedMode
 	}
 
-	// if the database is as empty as my neighbour's head:
-	if len(dbRevisions) == 0 && len(lockFileRevisions) == 0 {
-		// lockfile is empty - just proceed to migrate what we've got there
-		if err := a.processUp(ctx, mode, lockFileRevisions); err != nil {
-			return errors.WithMessage(err, "on MigrateUp.processUp")
-		}
-		return nil
-	} else if len(dbRevisions) == 0 && len(lockFileRevisions) > 0 {
-		// lockfile has entries - that's odd and should be worked out manually
-		return errors.WithMessage(datastruct.ErrDbEmptyLockNotEmpty, "on MigrateUp")
+	if len(dbRevisions) == 0 && len(lockFileRevisions) > 0 {
+		return fmt.Errorf("on MigrateUp : %w", datastruct.ErrDbEmptyLockNotEmpty)
 	}
 
-	// TODO deep compare revisions
+	if len(dbRevisions) != len(lockFileRevisions) {
+		return fmt.Errorf("on MigrateUp : %w", datastruct.ErrRevisionDivergence)
+	}
+
+	for idx := range len(dbRevisions) {
+		if len(dbRevisions[idx].Migrations) != len(lockFileRevisions[idx].Migrations) {
+			return fmt.Errorf("on MigrateUp : %w", datastruct.ErrRevisionDivergence)
+		}
+
+		for migIdx := range dbRevisions[idx].Migrations {
+			if dbRevisions[idx].Migrations[migIdx].Checksum != lockFileRevisions[idx].Migrations[migIdx].Checksum {
+				return fmt.Errorf("on MigrateUp : %w", datastruct.ErrRevisionDivergence)
+			}
+		}
+	}
 
 	return a.processUp(ctx, mode, lockFileRevisions)
 }
@@ -63,9 +71,12 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 	}
 
 	lfRevisionsMap := make(datastruct.LfRevisionsMap)
+	lfRevisionsChecksums := make(map[string]string)
 	for _, lfRevision := range lockFileRevisions {
 		for _, revisionMigration := range lfRevision.Migrations {
-			lfRevisionsMap[fmt.Sprintf("%s %s", revisionMigration.Tag, revisionMigration.Name)] = false
+			revisionKey := fmt.Sprintf("%s %s", revisionMigration.Tag, revisionMigration.Name)
+			lfRevisionsMap[revisionKey] = false
+			lfRevisionsChecksums[revisionKey] = revisionMigration.Checksum
 		}
 	}
 
@@ -74,15 +85,16 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 		return err
 	}
 
-	migrationsToGo := make(datastruct.MigraineRevisions, 0)
+	changeSetsToGo := make(datastruct.MigraineRevisions, 0)
 	missedMigrations := make([]string, 0)
 
 	isMapComplete := lfRevisionsMap.IsComplete()
 	for _, changeSet := range migrations {
 		if isMapComplete {
-			migrationsToGo = append(migrationsToGo, changeSet)
+			changeSetsToGo = append(changeSetsToGo, changeSet)
 			continue
 		}
+
 		for _, migration := range changeSet.Migrations {
 			migrationPath := fmt.Sprintf("%s/%s/%s", datastruct.MigrationsStr, migration.Tag, migration.Name)
 			migrationKey := fmt.Sprintf("%s %s", migration.Tag, migration.Name)
@@ -91,9 +103,28 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 				if _, ok := lfRevisionsMap[migrationKey]; !ok {
 					missedMigrations = append(missedMigrations, migrationPath)
 				} else {
-					// TODO validate migration (file hash = revision hash)
+					migrationContent, err := utils.GetFileContent(migrationPath)
+					if err != nil {
+						return err
+					}
+					migrationChecksum := utils.CalcH1(migrationContent)
+
+					if lfRevisionsChecksums[migrationKey] != migrationChecksum {
+						return fmt.Errorf("%s : %w", migrationPath, datastruct.ErrUnexpectedChecksum)
+					}
+
 					lfRevisionsMap[migrationKey] = true
 				}
+			} else {
+				changeSetsToGo = append(changeSetsToGo, &datastruct.ChangeSet{
+					Tag: migration.Tag,
+					Migrations: []*datastruct.Migration{
+						{
+							Tag:  migration.Tag,
+							Name: migration.Name,
+						},
+					},
+				})
 			}
 
 			isMapComplete = lfRevisionsMap.IsComplete()
@@ -107,26 +138,44 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 		return datastruct.ErrMissedMigrations
 	}
 
-	if len(migrationsToGo) == 0 {
-		slog.Info("no migrations to process")
+	if len(changeSetsToGo) == 0 {
+		slog.InfoContext(ctx, "no migrations to process")
 		return nil
 	}
 
-	// TODO process migrations
-	for _, changeSet := range migrationsToGo {
-		slog.Info("processing change-set", slog.String("tag", changeSet.Tag))
-		for _, migration := range changeSet.Migrations {
-			// TODO check migration type if we can use a transaction
+	for _, changeSet := range changeSetsToGo {
+		slog.InfoContext(ctx, "processing change-set", slog.String("tag", changeSet.Tag))
+		for idx, migration := range changeSet.Migrations {
+			migrationContent, err := utils.GetFileContent(path.Join(migDir, migration.Tag, migration.Name))
+			if err != nil {
+				return err
+			}
+			migrationChecksum := utils.CalcH1(migrationContent)
+			changeSet.Migrations[idx].Checksum = migrationChecksum
 
-			if err := a.repo.ExecMigration(ctx, string(migration.Content)); err != nil {
+			isTxQuery := utils.IsTxQuery(string(migrationContent))
+
+			if err := a.repo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {
 				return err
 			}
 		}
 
-		lockFileRevisions = append(lockFileRevisions, changeSet)
-		a.saveLockFileRevisions(mode, lockFileRevisions)
-		if err := a.repo.SaveDbChangeSet(ctx, changeSet); err != nil {
-			slog.ErrorContext(ctx, "error saving change-set to db", slog.Any("err", err))
+		existingChangeSet := false
+		for idx, cs := range lockFileRevisions {
+			if cs.Tag == changeSet.Tag {
+				existingChangeSet = true
+				lockFileRevisions[idx].Migrations = append(lockFileRevisions[idx].Migrations, changeSet.Migrations...)
+			}
+		}
+		if !existingChangeSet {
+			lockFileRevisions = append(lockFileRevisions, changeSet)
+		}
+
+		err := a.repo.SaveDbChangeSet(ctx, changeSet)
+		if err != nil {
+			return err
+		} else {
+			a.saveLockFileRevisions(mode, lockFileRevisions)
 		}
 	}
 
@@ -151,4 +200,9 @@ func (a *App) saveLockFileRevisions(mode string, lockFileRevisions datastruct.Mi
 			fileSaved = true
 		}
 	}
+}
+
+func (a *App) MigrateDown(ctx context.Context, v *viper.Viper) error {
+	// TODO @akalmyk
+	return nil
 }

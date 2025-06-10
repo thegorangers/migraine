@@ -29,6 +29,7 @@ func ParseLockFilePlain() (datastruct.MigraineRevisions, error) {
 		return nil, fmt.Errorf("error reading lockfile: %w", err)
 	}
 
+	// TODO build and return revisions
 	return nil, nil
 }
 
@@ -42,7 +43,9 @@ func ParseLockFileChangeSets() (datastruct.MigraineRevisions, error) {
 	scanner := bufio.NewScanner(file)
 
 	var changeSets []*datastruct.ChangeSet
+
 	var currentMigrations []*datastruct.Migration
+
 	inChangeSet := false
 
 	for scanner.Scan() {
@@ -53,15 +56,18 @@ func ParseLockFileChangeSets() (datastruct.MigraineRevisions, error) {
 			if inChangeSet {
 				return nil, datastruct.ErrEmbeddedChangeSet
 			}
+
 			inChangeSet = true
 			currentMigrations = nil
 		case datastruct.ChangeSetEnd:
 			if !inChangeSet {
 				return nil, datastruct.ErrUnexpectedChangeSetEnd
 			}
+
 			if len(currentMigrations) == 0 {
 				return nil, datastruct.ErrEmptyChangeSet
 			}
+
 			changeSets = append(changeSets, &datastruct.ChangeSet{
 				Tag:        currentMigrations[0].Tag,
 				Migrations: currentMigrations,

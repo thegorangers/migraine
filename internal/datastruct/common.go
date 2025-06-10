@@ -5,17 +5,18 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"time"
 )
 
-type DbRevision struct {
-	ID        string
-	Tag       string
-	Name      string
-	Checksum  string
-	Version   string
-	CreatedAt time.Time
-	DeletedAt time.Time
+type ChangeSet struct {
+	Tag        string
+	Migrations []*Migration
+}
+
+type Migration struct {
+	Tag      string
+	Name     string
+	Checksum string
+	Content  []byte
 }
 
 type MigraineRevisions []*ChangeSet
@@ -29,7 +30,7 @@ func (mr MigraineRevisions) SavePlain() error {
 		}
 	}
 
-	return os.WriteFile(LockFile, buf.Bytes(), 0644)
+	return os.WriteFile(LockFile, buf.Bytes(), 0o644)
 }
 
 func (mr MigraineRevisions) SaveChangeSets() error {
@@ -45,7 +46,7 @@ func (mr MigraineRevisions) SaveChangeSets() error {
 		buf.WriteString(ChangeSetEnd + "\n\n")
 	}
 
-	return os.WriteFile(LockFile, buf.Bytes(), 0644)
+	return os.WriteFile(LockFile, buf.Bytes(), 0o644)
 }
 
 func (mr MigraineRevisions) List() {
@@ -60,18 +61,6 @@ func (mr MigraineRevisions) List() {
 	}
 }
 
-type ChangeSet struct {
-	Tag        string
-	Migrations []*Migration
-}
-
-type Migration struct {
-	Tag      string
-	Name     string
-	Checksum string
-	Content  []byte
-}
-
 type LfRevisionsMap map[string]bool
 
 func (lfrm LfRevisionsMap) IsComplete() bool {
@@ -82,4 +71,19 @@ func (lfrm LfRevisionsMap) IsComplete() bool {
 	}
 
 	return true
+}
+
+var NonTxPatterns = []string{
+	`CREATE\s+DATABASE`,
+	`DROP\s+DATABASE`,
+	`VACUUM`, // кроме VACUUM FULL, но лучше исключать весь
+	`REINDEX\s+DATABASE`,
+	`REINDEX\s+SYSTEM`,
+	`CLUSTER(\s+\w+)?(\s+USING\s+\w+)?`,
+	`DISCARD\s+ALL`,
+	`UNLISTEN`,
+	`LOAD\s+'[^']+'`,
+	`ALTER\s+SYSTEM`,
+	`COPY\s+\w+\s+FROM\s+PROGRAM`,
+	`ALTER\s+TYPE\s+\w+\s+ADD\s+VALUE`, // именно это нельзя в транзакции
 }

@@ -67,6 +67,7 @@ func (c *FileManager) Create() error {
 	}
 
 	var basePath string
+
 	switch c.opts.mode {
 	case datastruct.ModePlain:
 		basePath = c.opts.dir
@@ -81,8 +82,8 @@ func (c *FileManager) Create() error {
 	}
 
 	if err := c.createMigrationFile(
-		filepath.Join(basePath, fmt.Sprintf("%s.up.sql", c.name)),
-		filepath.Join(basePath, fmt.Sprintf("%s.down.sql", c.name)),
+		filepath.Join(basePath, c.name+".up.sql"),
+		filepath.Join(basePath, c.name+".down.sql"),
 	); err != nil {
 		return err
 	}
@@ -99,7 +100,7 @@ func (c *FileManager) createMigrationFile(files ...string) error {
 			return fmt.Errorf("stat error for file %s: %w", path, err)
 		}
 
-		if err := fs.WriteFile(path, []byte(datastruct.MigrationTemplate), 0644); err != nil {
+		if err := fs.WriteFile(path, []byte(datastruct.MigrationTemplate), 0o644); err != nil {
 			return fmt.Errorf("failed to create file %s: %w", path, err)
 		}
 	}
@@ -117,7 +118,7 @@ func (c *FileManager) writeChangeLog() error {
 
 	changeLogEntry := fmt.Sprintf("%s %s\n\n", time.Now().UTC().String(), changeLogEntity)
 
-	f, err := fs.OpenFile(filepath.Join(c.opts.dir, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
+	f, err := fs.OpenFile(filepath.Join(c.opts.dir, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return fmt.Errorf("on writeChangeLog failed to write changelog: %w", err)
 	}
@@ -132,7 +133,7 @@ func (c *FileManager) writeChangeLog() error {
 	if c.opts.mode == datastruct.ModeChangeSet {
 		changeLogEntry = fmt.Sprintf("%s %s\n\n", time.Now().UTC().String(), c.name)
 
-		f, err := fs.OpenFile(filepath.Join(c.opts.dir, c.opts.changeSet, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
+		f, err := fs.OpenFile(filepath.Join(c.opts.dir, c.opts.changeSet, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -153,8 +154,9 @@ func noDoubles(f afero.File, needle string) bool {
 
 	for scanner.Scan() {
 		line := scanner.Text()
+
 		lineParts := strings.Split(line, " ")
-		if strings.ToLower(needle) == strings.ToLower(lineParts[len(lineParts)-1]) {
+		if strings.EqualFold(needle, lineParts[len(lineParts)-1]) {
 			return false
 		}
 	}
