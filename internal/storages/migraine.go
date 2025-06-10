@@ -62,23 +62,28 @@ func (r *Repo) GetMigraineRevisions(ctx context.Context) (datastruct.MigraineRev
 		revsMap[dbRevision.Tag] = append(revsMap[dbRevision.Tag], dbRevision)
 	}
 
-	for changeSet, dbRevs := range revsMap {
-		cs := &datastruct.ChangeSet{
-			Tag:        changeSet,
-			Migrations: make([]*datastruct.Migration, 0, 1),
-		}
-
-		for _, dbRev := range dbRevs {
-			mig := &datastruct.Migration{
-				Tag:      dbRev.Tag,
-				Name:     dbRev.Name,
-				Checksum: dbRev.Checksum,
+	for _, dbRevision := range dbRevisions {
+		dbRevs := revsMap[dbRevision.Tag]
+		if dbRevs != nil {
+			cs := &datastruct.ChangeSet{
+				Tag:        dbRevision.Tag,
+				Migrations: make([]*datastruct.Migration, 0, 1),
 			}
-			cs.Migrations = append(cs.Migrations, mig)
-		}
 
-		if len(cs.Migrations) > 0 {
-			revs = append(revs, cs)
+			for _, dbRev := range dbRevs {
+				mig := &datastruct.Migration{
+					Tag:      dbRev.Tag,
+					Name:     dbRev.Name,
+					Checksum: dbRev.Checksum,
+				}
+				cs.Migrations = append(cs.Migrations, mig)
+			}
+
+			if len(cs.Migrations) > 0 {
+				revs = append(revs, cs)
+			}
+
+			revsMap[dbRevision.Tag] = nil
 		}
 	}
 
@@ -129,6 +134,16 @@ func (r *Repo) SaveDbChangeSet(ctx context.Context, changeSet *datastruct.Change
 			}); err != nil {
 				return err
 			}
+		}
+
+		return nil
+	}, pgx.TxOptions{})
+}
+
+func (r *Repo) DeleteDbChangeSet(ctx context.Context, changeSet string) error {
+	return r.WithTx(ctx, func(_ revisions.Querier) error {
+		if err := r.source.DeleteChangeSet(ctx, changeSet); err != nil {
+			return err
 		}
 
 		return nil

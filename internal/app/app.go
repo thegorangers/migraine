@@ -21,6 +21,7 @@ type Repository interface {
 
 	ExecMigration(ctx context.Context, migration string, isTxQuery bool) error
 	SaveDbChangeSet(ctx context.Context, changeSet *datastruct.ChangeSet) error
+	DeleteDbChangeSet(ctx context.Context, changeSet string) error
 }
 
 type App struct {

@@ -17,65 +17,28 @@ import (
 	"github.com/thegorangers/migraine/pkg/lint"
 )
 
+type PrepareMigrationResult struct {
+	stopperChangeSet  string
+	lockFileRevisions datastruct.MigraineRevisions
+	mode              string
+}
+
 func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {
-	if err := a.CreateInitTable(ctx); err != nil {
+	pmr, err := a.PrepareForMigration(ctx, v, linter)
+	if err != nil {
 		return err
 	}
 
-	mode, err := a.GetConfigByKey(datastruct.ModeFlag)
+	return a.processUp(ctx, pmr.mode, pmr.lockFileRevisions)
+}
+
+func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions) error {
+	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
 	if err != nil {
 		return err
 	}
 
 	stopperChangeSet, _ := a.GetConfigByKey(datastruct.ChangeSetFlag)
-
-	if err := a.Lint(ctx, v, linter); err != nil {
-		return fmt.Errorf("on MigrateUp.Lint : %w", err)
-	}
-
-	dbRevisions, err := a.repo.GetMigraineRevisions(ctx)
-	if err != nil && !errors.Is(err, datastruct.ErrNoRows) {
-		return fmt.Errorf("on MigrateUp.GetMigraineRevisions : %w", err)
-	}
-
-	var lockFileRevisions datastruct.MigraineRevisions
-	switch mode {
-	case datastruct.ModeChangeSet:
-		lockFileRevisions, err = lock.ParseLockFileChangeSets()
-	case datastruct.ModePlain:
-		lockFileRevisions, err = lock.ParseLockFilePlain()
-	default:
-		return datastruct.ErrUnexpectedMode
-	}
-
-	if len(dbRevisions) == 0 && len(lockFileRevisions) > 0 {
-		return fmt.Errorf("on MigrateUp : %w", datastruct.ErrDbEmptyLockNotEmpty)
-	}
-
-	if len(dbRevisions) != len(lockFileRevisions) {
-		return fmt.Errorf("on MigrateUp : %w", datastruct.ErrRevisionDivergence)
-	}
-
-	for idx := range len(dbRevisions) {
-		if len(dbRevisions[idx].Migrations) != len(lockFileRevisions[idx].Migrations) {
-			return fmt.Errorf("on MigrateUp : %w", datastruct.ErrRevisionDivergence)
-		}
-
-		for migIdx := range dbRevisions[idx].Migrations {
-			if dbRevisions[idx].Migrations[migIdx].Checksum != lockFileRevisions[idx].Migrations[migIdx].Checksum {
-				return fmt.Errorf("on MigrateUp : %w", datastruct.ErrRevisionDivergence)
-			}
-		}
-	}
-
-	return a.processUp(ctx, mode, lockFileRevisions, stopperChangeSet)
-}
-
-func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions, stopperChangeSet string) error {
-	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
-	if err != nil {
-		return err
-	}
 
 	lfRevisionsMap := make(datastruct.LfRevisionsMap)
 	lfRevisionsChecksums := make(map[string]string)
@@ -171,6 +134,7 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 
 			isTxQuery := utils.IsTxQuery(string(migrationContent))
 
+			slog.InfoContext(ctx, "processing migration", slog.String("name", migration.Name))
 			if err := a.repo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {
 				return err
 			}
@@ -188,6 +152,70 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 		}
 
 		err := a.repo.SaveDbChangeSet(ctx, changeSet)
+		if err != nil {
+			return err
+		} else {
+			a.saveLockFileRevisions(mode, lockFileRevisions)
+		}
+	}
+
+	return nil
+}
+
+func (a *App) MigrateDown(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {
+	pmr, err := a.PrepareForMigration(ctx, v, linter)
+	if err != nil {
+		return err
+	}
+
+	return a.processDown(ctx, pmr.mode, pmr.lockFileRevisions)
+}
+
+func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions) error {
+	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
+	if err != nil {
+		return err
+	}
+
+	stopperChangeSet, _ := a.GetConfigByKey(datastruct.ChangeSetFlag)
+
+	if len(lockFileRevisions) == 0 {
+		slog.InfoContext(ctx, "no migrations to rollback")
+		return nil
+	}
+
+	idx := len(lockFileRevisions) - 1
+	for idx >= 0 {
+		lockFileRevision := lockFileRevisions[idx]
+		if strings.ToLower(lockFileRevision.Tag) == strings.ToLower(stopperChangeSet) {
+			break
+		}
+
+		slog.InfoContext(ctx, "processing change-set", slog.String("tag", lockFileRevision.Tag))
+
+		migIdx := len(lockFileRevision.Migrations) - 1
+		for migIdx >= 0 {
+			migration := lockFileRevision.Migrations[migIdx]
+			migrationContent, err := utils.GetFileContent(path.Join(migDir, migration.Tag, strings.Replace(migration.Name, ".up.sql", ".down.sql", 1)))
+			if err != nil {
+				return err
+			}
+
+			isTxQuery := utils.IsTxQuery(string(migrationContent))
+
+			slog.InfoContext(ctx, "rolling back migration", slog.String("name", migration.Name))
+			if err := a.repo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {
+				return err
+			}
+
+			migIdx--
+		}
+
+		lockFileRevisions[idx] = nil
+
+		idx--
+
+		err := a.repo.DeleteDbChangeSet(ctx, lockFileRevision.Tag)
 		if err != nil {
 			return err
 		} else {
@@ -218,7 +246,57 @@ func (a *App) saveLockFileRevisions(mode string, lockFileRevisions datastruct.Mi
 	}
 }
 
-func (a *App) MigrateDown(ctx context.Context, v *viper.Viper) error {
-	// TODO @akalmyk
-	return nil
+func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *lint.Linter) (*PrepareMigrationResult, error) {
+	if err := a.CreateInitTable(ctx); err != nil {
+		return nil, err
+	}
+
+	mode, err := a.GetConfigByKey(datastruct.ModeFlag)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := a.Lint(ctx, v, linter); err != nil {
+		return nil, fmt.Errorf("on PrepareForMigration.Lint : %w", err)
+	}
+
+	dbRevisions, err := a.repo.GetMigraineRevisions(ctx)
+	if err != nil && !errors.Is(err, datastruct.ErrNoRows) {
+		return nil, fmt.Errorf("on PrepareForMigration.GetMigraineRevisions : %w", err)
+	}
+
+	var lockFileRevisions datastruct.MigraineRevisions
+	switch mode {
+	case datastruct.ModeChangeSet:
+		lockFileRevisions, err = lock.ParseLockFileChangeSets()
+	case datastruct.ModePlain:
+		lockFileRevisions, err = lock.ParseLockFilePlain()
+	default:
+		return nil, datastruct.ErrUnexpectedMode
+	}
+
+	if len(dbRevisions) == 0 && len(lockFileRevisions) > 0 {
+		return nil, fmt.Errorf("on PrepareForMigration : %w", datastruct.ErrDbEmptyLockNotEmpty)
+	}
+
+	if len(dbRevisions) != len(lockFileRevisions) {
+		return nil, fmt.Errorf("dbRevisions != lockFileRevisions : %w", datastruct.ErrRevisionDivergence)
+	}
+
+	for idx := range len(dbRevisions) {
+		if len(dbRevisions[idx].Migrations) != len(lockFileRevisions[idx].Migrations) {
+			return nil, fmt.Errorf("dbRevision.Migrations != lockFileRevisions.Migrations : %w", datastruct.ErrRevisionDivergence)
+		}
+
+		for migIdx := range dbRevisions[idx].Migrations {
+			if dbRevisions[idx].Migrations[migIdx].Checksum != lockFileRevisions[idx].Migrations[migIdx].Checksum {
+				return nil, fmt.Errorf("on PrepareForMigration : %w", datastruct.ErrUnexpectedChecksum)
+			}
+		}
+	}
+
+	return &PrepareMigrationResult{
+		mode:              mode,
+		lockFileRevisions: lockFileRevisions,
+	}, nil
 }

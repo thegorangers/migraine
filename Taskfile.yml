@@ -55,6 +55,10 @@ tasks:
     silent: true
     cmds:
       - go run ./... up {{.CLI_ARGS}}
+  run-down:
+    silent: true
+    cmds:
+      - go run ./... down {{.CLI_ARGS}}
   run-create:
     silent: true
     cmds:
