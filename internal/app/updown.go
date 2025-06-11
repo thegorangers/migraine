@@ -145,7 +145,8 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 			migrationChecksum := utils.CalcH1(migrationContent)
 			changeSet.Migrations[idx].Checksum = migrationChecksum
 
-			isTxQuery := utils.IsTxQuery(string(migrationContent))
+			// TODO линтер сделает пометку в changelog
+			isTxQuery := true
 
 			slog.InfoContext(ctx, "processing migration", slog.String("name", migration.Name))
 			if err := a.repo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {
@@ -221,7 +222,8 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 				return err
 			}
 
-			isTxQuery := utils.IsTxQuery(string(migrationContent))
+			// TODO линтер сделает пометку в changelog
+			isTxQuery := true
 
 			slog.InfoContext(ctx, "rolling back migration", slog.String("name", migration.Name))
 			if err := a.repo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {

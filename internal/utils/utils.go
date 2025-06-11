@@ -4,10 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"os"
-	"regexp"
-	"strings"
-
-	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 func ToPtr[T comparable](v T) *T {
@@ -38,24 +34,4 @@ func GetFileContent(path string) ([]byte, error) {
 	}
 
 	return data, nil
-}
-
-func IsTxQuery(input string) bool {
-	statements := strings.Split(input, ";")
-
-	for _, stmt := range statements {
-		stmt = strings.TrimSpace(strings.ToUpper(stmt))
-		if stmt == "" {
-			continue
-		}
-
-		for _, pattern := range datastruct.NonTxPatterns {
-			re := regexp.MustCompile(`^\s*` + pattern)
-			if re.MatchString(stmt) {
-				return false
-			}
-		}
-	}
-
-	return true
 }
