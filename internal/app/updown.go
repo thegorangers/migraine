@@ -18,7 +18,6 @@ import (
 )
 
 type PrepareMigrationResult struct {
-	stopperChangeSet  string
 	lockFileRevisions datastruct.MigraineRevisions
 	mode              string
 }
