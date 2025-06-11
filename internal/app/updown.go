@@ -50,7 +50,7 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 		}
 	}
 
-	migrations, err := migutils.GetMigrations(migDir, datastruct.ModeUp)
+	migrations, err := migutils.GetMigrations(migDir, datastruct.ModeUp, mode)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,13 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 		}
 
 		for _, migration := range changeSet.Migrations {
-			migrationPath := fmt.Sprintf("%s/%s/%s", datastruct.MigrationsStr, migration.Tag, migration.Name)
+			var migrationPath string
+			switch mode {
+			case datastruct.ModeChangeSet:
+				migrationPath = fmt.Sprintf("%s/%s/%s", migDir, migration.Tag, migration.Name)
+			case datastruct.ModePlain:
+				migrationPath = fmt.Sprintf("%s/%s", migDir, migration.Name)
+			}
 			migrationKey := fmt.Sprintf("%s %s", migration.Tag, migration.Name)
 
 			if !isMapComplete {
@@ -125,7 +131,15 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 	for _, changeSet := range changeSetsToGo {
 		slog.InfoContext(ctx, "processing change-set", slog.String("tag", changeSet.Tag))
 		for idx, migration := range changeSet.Migrations {
-			migrationContent, err := utils.GetFileContent(path.Join(migDir, migration.Tag, migration.Name))
+			var migrationPath string
+			switch mode {
+			case datastruct.ModeChangeSet:
+				migrationPath = fmt.Sprintf("%s/%s/%s", migDir, migration.Tag, migration.Name)
+			case datastruct.ModePlain:
+				migrationPath = fmt.Sprintf("%s/%s", migDir, migration.Name)
+			}
+
+			migrationContent, err := utils.GetFileContent(migrationPath)
 			if err != nil {
 				return err
 			}
@@ -196,7 +210,14 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 		migIdx := len(lockFileRevision.Migrations) - 1
 		for migIdx >= 0 {
 			migration := lockFileRevision.Migrations[migIdx]
-			migrationContent, err := utils.GetFileContent(path.Join(migDir, migration.Tag, strings.Replace(migration.Name, ".up.sql", ".down.sql", 1)))
+			var migrationPath string
+			switch mode {
+			case datastruct.ModeChangeSet:
+				migrationPath = path.Join(migDir, migration.Tag, strings.Replace(migration.Name, ".up.sql", ".down.sql", 1))
+			case datastruct.ModePlain:
+				migrationPath = path.Join(migDir, strings.Replace(migration.Name, ".up.sql", ".down.sql", 1))
+			}
+			migrationContent, err := utils.GetFileContent(migrationPath)
 			if err != nil {
 				return err
 			}

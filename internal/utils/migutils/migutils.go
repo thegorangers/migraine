@@ -10,10 +10,10 @@ import (
 	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
-func GetMigrations(dir, mode string) (datastruct.MigraineRevisions, error) {
+func GetMigrations(migrationsDirectory, direction, mode string) (datastruct.MigraineRevisions, error) {
 	var revs datastruct.MigraineRevisions
 
-	migrationsChangeLogFile, err := os.Open(path.Join(dir, datastruct.ChangeLogFileName))
+	migrationsChangeLogFile, err := os.Open(path.Join(migrationsDirectory, datastruct.ChangeLogFileName))
 	if err != nil {
 		return nil, fmt.Errorf("cannot open file: %w", err)
 	}
@@ -27,30 +27,42 @@ func GetMigrations(dir, mode string) (datastruct.MigraineRevisions, error) {
 			if len(parts) > 0 {
 				changeSetName := parts[len(parts)-1]
 
-				changeSetLogFile, err := os.Open(path.Join(dir, changeSetName, datastruct.ChangeLogFileName))
-				if err != nil {
-					return nil, fmt.Errorf("cannot open file: %w", err)
-				}
-
-				defer changeSetLogFile.Close()
-
 				cs := &datastruct.ChangeSet{
 					Tag:        changeSetName,
 					Migrations: make([]*datastruct.Migration, 0, 1),
 				}
 
-				changeSetLogFileScanner := bufio.NewScanner(changeSetLogFile)
-				for changeSetLogFileScanner.Scan() {
-					migrationLine := changeSetLogFileScanner.Text()
-					if migrationLine != datastruct.EmptyString {
-						migParts := strings.Fields(migrationLine)
-						migrationName := fmt.Sprintf("%s.%s.sql", migParts[len(parts)-1], mode)
-
-						cs.Migrations = append(cs.Migrations, &datastruct.Migration{
-							Tag:  changeSetName,
-							Name: migrationName,
-						})
+				if mode == datastruct.ModeChangeSet {
+					changeSetLogFile, err := os.Open(path.Join(migrationsDirectory, changeSetName, datastruct.ChangeLogFileName))
+					if err != nil {
+						return nil, fmt.Errorf("cannot open file: %w", err)
 					}
+
+					changeSetLogFileScanner := bufio.NewScanner(changeSetLogFile)
+					for changeSetLogFileScanner.Scan() {
+						migrationLine := changeSetLogFileScanner.Text()
+						if migrationLine != datastruct.EmptyString {
+							migParts := strings.Fields(migrationLine)
+							migrationName := fmt.Sprintf("%s.%s.sql", migParts[len(parts)-1], direction)
+
+							cs.Migrations = append(cs.Migrations, &datastruct.Migration{
+								Tag:  changeSetName,
+								Name: migrationName,
+							})
+						}
+					}
+
+					err = changeSetLogFile.Close()
+					if err != nil {
+						return nil, err
+					}
+				} else {
+					migrationName := fmt.Sprintf("%s.%s.sql", changeSetName, direction)
+
+					cs.Migrations = append(cs.Migrations, &datastruct.Migration{
+						Tag:  changeSetName,
+						Name: migrationName,
+					})
 				}
 
 				if len(cs.Migrations) > 0 {
