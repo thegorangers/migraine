@@ -33,8 +33,8 @@ type options struct {
 	logger    *slog.Logger
 }
 
-func defaultOptions() *options {
-	return &options{
+func defaultOptions() options {
+	return options{
 		mode:   datastruct.ModeChangeSet,
 		dir:    datastruct.DefaultMigrationDir,
 		fs:     afero.NewOsFs(),
@@ -45,7 +45,7 @@ func defaultOptions() *options {
 type FileManager struct {
 	name string
 
-	opts *options
+	opts options
 }
 
 func NewFileManager(name string, opts ...Option) *FileManager {
@@ -55,7 +55,7 @@ func NewFileManager(name string, opts ...Option) *FileManager {
 	}
 
 	for _, opt := range opts {
-		opt.apply(fm.opts)
+		opt.apply(&fm.opts)
 	}
 
 	return fm
