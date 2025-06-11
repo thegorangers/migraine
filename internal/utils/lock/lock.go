@@ -17,20 +17,31 @@ func ParseLockFilePlain() (datastruct.MigraineRevisions, error) {
 	}
 	defer file.Close()
 
-	var lines []string
+	var revs datastruct.MigraineRevisions
 
 	scanner := bufio.NewScanner(file)
 
 	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
+		line := strings.TrimSpace(scanner.Text())
+		parts := strings.Fields(line)
+
+		revs = append(revs, &datastruct.ChangeSet{
+			Tag: parts[0],
+			Migrations: []*datastruct.Migration{
+				{
+					Tag:      parts[0],
+					Name:     parts[1],
+					Checksum: parts[2],
+				},
+			},
+		})
 	}
 
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("error reading lockfile: %w", err)
 	}
 
-	// TODO build and return revisions
-	return nil, nil
+	return revs, nil
 }
 
 func ParseLockFileChangeSets() (datastruct.MigraineRevisions, error) {
