@@ -2,17 +2,18 @@ package app
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/spf13/afero"
 
 	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/utils/lock"
 )
 
 type Option interface {
@@ -66,15 +67,37 @@ func (c *FileManager) Create() error {
 		return datastruct.ErrEmptyName
 	}
 
+	var revisions datastruct.MigraineRevisions
 	var basePath string
+	var tag string
 
 	switch c.opts.mode {
 	case datastruct.ModePlain:
 		basePath = c.opts.dir
+
+		revs, err := lock.ParseLockFilePlain(c.opts.dir)
+		if err != nil && !errors.Is(err, afero.ErrFileNotFound) {
+			return fmt.Errorf("can't parse lockfile : %w", err)
+		}
+		revisions = revs
+
+		tag = c.name
 	case datastruct.ModeChangeSet:
 		basePath = filepath.Join(c.opts.dir, c.opts.changeSet)
+
+		revs, err := lock.ParseLockFileChangeSets(c.opts.dir)
+		if err != nil && !errors.Is(err, afero.ErrFileNotFound) {
+			return fmt.Errorf("can't parse lockfile: %w", err)
+		}
+		revisions = revs
+
+		tag = c.opts.changeSet
 	default:
 		return fmt.Errorf("unknown mode: %s", c.opts.mode)
+	}
+
+	if c.opts.mode == datastruct.ModeChangeSet && c.ifOldChangeSet(c.opts.changeSet, revisions) {
+		return datastruct.ErrOldChangeSet
 	}
 
 	if err := c.opts.fs.MkdirAll(basePath, os.ModePerm); err != nil {
@@ -88,7 +111,29 @@ func (c *FileManager) Create() error {
 		return err
 	}
 
-	return c.writeChangeLog()
+	changeSet := &datastruct.ChangeSet{
+		Tag: tag,
+		Migrations: []*datastruct.Migration{
+			{
+				Tag:      tag,
+				Name:     c.name,
+				Checksum: "-",
+			},
+		},
+	}
+
+	existingChangeSet := false
+	for idx, cs := range revisions {
+		if cs.Tag == tag {
+			existingChangeSet = true
+			revisions[idx].Migrations = append(revisions[idx].Migrations, changeSet.Migrations...)
+		}
+	}
+	if !existingChangeSet {
+		revisions = append(revisions, changeSet)
+	}
+
+	return c.writeChangeLog(revisions)
 }
 
 func (c *FileManager) createMigrationFile(files ...string) error {
@@ -108,30 +153,23 @@ func (c *FileManager) createMigrationFile(files ...string) error {
 	return nil
 }
 
-func (c *FileManager) writeChangeLog() error {
-	fs := &afero.Afero{Fs: c.opts.fs}
-
-	changeLogEntity := c.name
-	if c.opts.mode == datastruct.ModeChangeSet {
-		changeLogEntity = c.opts.changeSet
-	}
-
-	changeLogEntry := fmt.Sprintf("%s %s\n\n", time.Now().UTC().String(), changeLogEntity)
-
-	f, err := fs.OpenFile(filepath.Join(c.opts.dir, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		return fmt.Errorf("on writeChangeLog failed to write changelog: %w", err)
-	}
-	defer f.Close()
-
-	if noDoubles(f, changeLogEntity) {
-		if _, err = f.WriteString(changeLogEntry); err != nil {
-			return fmt.Errorf("on writeChangeLog failed to write changelog: %w", err)
+func (c *FileManager) ifOldChangeSet(changeSetInput string, revisions datastruct.MigraineRevisions) bool {
+	for _, changeSet := range revisions {
+		if strings.ToLower(changeSetInput) == strings.ToLower(changeSet.Tag) && changeSet.Done {
+			return true
 		}
 	}
 
+	return false
+}
+
+func (c *FileManager) writeChangeLog(revisions datastruct.MigraineRevisions) error {
+	fs := &afero.Afero{Fs: c.opts.fs}
+
+	lock.SaveLockFileRevisions(c.opts.mode, revisions, c.opts.dir)
+
 	if c.opts.mode == datastruct.ModeChangeSet {
-		changeLogEntry = fmt.Sprintf("%s %s\n\n", time.Now().UTC().String(), c.name)
+		changeLogEntry := fmt.Sprintf("%s\n\n", c.name)
 
 		f, err := fs.OpenFile(filepath.Join(c.opts.dir, c.opts.changeSet, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
 		if err != nil {

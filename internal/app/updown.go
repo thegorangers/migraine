@@ -39,87 +39,62 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 
 	stopperChangeSet, _ := a.GetConfigByKey(datastruct.ChangeSetFlag)
 
-	lfRevisionsMap := make(datastruct.LfRevisionsMap)
-	lfRevisionsChecksums := make(map[string]string)
-	for _, lfRevision := range lockFileRevisions {
-		for _, revisionMigration := range lfRevision.Migrations {
-			revisionKey := fmt.Sprintf("%s %s", revisionMigration.Tag, revisionMigration.Name)
-			lfRevisionsMap[revisionKey] = false
-			lfRevisionsChecksums[revisionKey] = revisionMigration.Checksum
-		}
-	}
-
-	migrations, err := migutils.GetMigrations(migDir, datastruct.ModeUp, mode)
-	if err != nil {
-		return err
-	}
-
 	changeSetsToGo := make(datastruct.MigraineRevisions, 0)
-	missedMigrations := make([]string, 0)
 
-	isMapComplete := lfRevisionsMap.IsComplete()
-	for _, changeSet := range migrations {
-		if isMapComplete {
+	for _, changeSet := range lockFileRevisions {
+		csHashSource := ""
+
+		if !changeSet.Done {
 			changeSetsToGo = append(changeSetsToGo, changeSet)
+		} else {
+			registeredMigrations := make([]string, 0, len(changeSet.Migrations))
 
-			if strings.ToLower(changeSet.Tag) == strings.ToLower(stopperChangeSet) {
-				break
-			}
-
-			continue
-		}
-
-		for _, migration := range changeSet.Migrations {
-			var migrationPath string
-			switch mode {
-			case datastruct.ModeChangeSet:
-				migrationPath = fmt.Sprintf("%s/%s/%s", migDir, migration.Tag, migration.Name)
-			case datastruct.ModePlain:
-				migrationPath = fmt.Sprintf("%s/%s", migDir, migration.Name)
-			}
-			migrationKey := fmt.Sprintf("%s %s", migration.Tag, migration.Name)
-
-			if !isMapComplete {
-				if _, ok := lfRevisionsMap[migrationKey]; !ok {
-					missedMigrations = append(missedMigrations, migrationPath)
-				} else {
-					migrationContent, err := utils.GetFileContent(migrationPath)
-					if err != nil {
-						return err
-					}
-					migrationChecksum := utils.CalcH1(migrationContent)
-
-					if lfRevisionsChecksums[migrationKey] != migrationChecksum {
-						return fmt.Errorf("%s : %w", migrationPath, datastruct.ErrUnexpectedChecksum)
-					}
-
-					lfRevisionsMap[migrationKey] = true
+			for _, migration := range changeSet.Migrations {
+				csHashSource += migration.Name
+				var migrationPath string
+				switch mode {
+				case datastruct.ModeChangeSet:
+					migrationPath = path.Join(migDir, migration.Tag, migration.Name+"."+datastruct.ModeUp+".sql")
+					registeredMigrations = append(registeredMigrations, migration.Name+"."+datastruct.ModeUp+".sql")
+				case datastruct.ModePlain:
+					migrationPath = path.Join(migDir, migration.Name+"."+datastruct.ModeUp+".sql")
 				}
-			} else {
-				changeSetsToGo = append(changeSetsToGo, &datastruct.ChangeSet{
-					Tag: migration.Tag,
-					Migrations: []*datastruct.Migration{
-						{
-							Tag:  migration.Tag,
-							Name: migration.Name,
-						},
-					},
-				})
+
+				migrationContent, err := utils.GetFileContent(migrationPath)
+				if err != nil {
+					return err
+				}
+				migrationChecksum := utils.CalcH1(migrationContent)
+
+				if migrationChecksum != migration.Checksum {
+					return fmt.Errorf("%s : %w", migrationPath, datastruct.ErrUnexpectedChecksum)
+				}
 			}
 
-			isMapComplete = lfRevisionsMap.IsComplete()
+			if mode == datastruct.ModeChangeSet {
+				if changeSet.Checksum != utils.CalcH1([]byte(csHashSource)) {
+					return fmt.Errorf("%s : %w", changeSet.Tag, datastruct.ErrUnexpectedChangeSetChecksum)
+				}
+
+				migrationFiles, err := migutils.DirectoryMigrationsList(path.Join(migDir, changeSet.Tag), datastruct.ModeUp)
+				if err != nil {
+					return err
+				}
+
+				diff := utils.SliceDiff(migrationFiles, registeredMigrations)
+				if len(diff) > 0 {
+					for _, missed := range diff {
+						slog.ErrorContext(ctx, "missed migration", slog.String("path", path.Join(migDir, changeSet.Tag, missed)))
+					}
+					return datastruct.ErrMissedMigrations
+				}
+			}
+
 		}
 
 		if strings.ToLower(changeSet.Tag) == strings.ToLower(stopperChangeSet) {
 			break
 		}
-	}
-
-	if len(missedMigrations) > 0 {
-		for _, missedMigration := range missedMigrations {
-			slog.ErrorContext(ctx, "missed migration", slog.String("path", missedMigration))
-		}
-		return datastruct.ErrMissedMigrations
 	}
 
 	if len(changeSetsToGo) == 0 {
@@ -133,9 +108,9 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 			var migrationPath string
 			switch mode {
 			case datastruct.ModeChangeSet:
-				migrationPath = fmt.Sprintf("%s/%s/%s", migDir, migration.Tag, migration.Name)
+				migrationPath = path.Join(migDir, migration.Tag, migration.Name+"."+datastruct.ModeUp+".sql")
 			case datastruct.ModePlain:
-				migrationPath = fmt.Sprintf("%s/%s", migDir, migration.Name)
+				migrationPath = path.Join(migDir, migration.Name+"."+datastruct.ModeUp+".sql")
 			}
 
 			migrationContent, err := utils.GetFileContent(migrationPath)
@@ -154,22 +129,13 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 			}
 		}
 
-		existingChangeSet := false
-		for idx, cs := range lockFileRevisions {
-			if cs.Tag == changeSet.Tag {
-				existingChangeSet = true
-				lockFileRevisions[idx].Migrations = append(lockFileRevisions[idx].Migrations, changeSet.Migrations...)
-			}
-		}
-		if !existingChangeSet {
-			lockFileRevisions = append(lockFileRevisions, changeSet)
-		}
+		changeSet.Done = true
 
 		err := a.repo.SaveDbChangeSet(ctx, changeSet)
 		if err != nil {
 			return err
 		} else {
-			a.saveLockFileRevisions(mode, lockFileRevisions)
+			lock.SaveLockFileRevisions(mode, lockFileRevisions, migDir)
 		}
 	}
 
@@ -201,6 +167,10 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 	idx := len(lockFileRevisions) - 1
 	for idx >= 0 {
 		lockFileRevision := lockFileRevisions[idx]
+		if !lockFileRevision.Done {
+			idx--
+			continue
+		}
 		if strings.ToLower(lockFileRevision.Tag) == strings.ToLower(stopperChangeSet) {
 			break
 		}
@@ -213,9 +183,9 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 			var migrationPath string
 			switch mode {
 			case datastruct.ModeChangeSet:
-				migrationPath = path.Join(migDir, migration.Tag, strings.Replace(migration.Name, ".up.sql", ".down.sql", 1))
+				migrationPath = path.Join(migDir, migration.Tag, migration.Name+".down.sql")
 			case datastruct.ModePlain:
-				migrationPath = path.Join(migDir, strings.Replace(migration.Name, ".up.sql", ".down.sql", 1))
+				migrationPath = path.Join(migDir, migration.Name+".down.sql")
 			}
 			migrationContent, err := utils.GetFileContent(migrationPath)
 			if err != nil {
@@ -233,7 +203,7 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 			migIdx--
 		}
 
-		lockFileRevisions[idx] = nil
+		lockFileRevisions[idx].Done = false
 
 		idx--
 
@@ -241,34 +211,19 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 		if err != nil {
 			return err
 		} else {
-			a.saveLockFileRevisions(mode, lockFileRevisions)
+			lock.SaveLockFileRevisions(mode, lockFileRevisions, migDir)
 		}
 	}
 
 	return nil
 }
 
-func (a *App) saveLockFileRevisions(mode string, lockFileRevisions datastruct.MigraineRevisions) {
-	var fileSaved bool
-	for !fileSaved {
-		switch mode {
-		case datastruct.ModePlain:
-			if err := lockFileRevisions.SavePlain(); err != nil {
-				slog.Error("error saving plain lock", slog.Any("err", err))
-				continue
-			}
-			fileSaved = true
-		case datastruct.ModeChangeSet:
-			if err := lockFileRevisions.SaveChangeSets(); err != nil {
-				slog.Error("error saving change-set lock", slog.Any("err", err))
-				continue
-			}
-			fileSaved = true
-		}
-	}
-}
-
 func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *lint.Linter) (*PrepareMigrationResult, error) {
+	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := a.CreateInitTable(ctx); err != nil {
 		return nil, err
 	}
@@ -290,18 +245,25 @@ func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *l
 	var lockFileRevisions datastruct.MigraineRevisions
 	switch mode {
 	case datastruct.ModeChangeSet:
-		lockFileRevisions, err = lock.ParseLockFileChangeSets()
+		lockFileRevisions, err = lock.ParseLockFileChangeSets(migDir)
 	case datastruct.ModePlain:
-		lockFileRevisions, err = lock.ParseLockFilePlain()
+		lockFileRevisions, err = lock.ParseLockFilePlain(migDir)
 	default:
 		return nil, datastruct.ErrUnexpectedMode
 	}
 
-	if len(dbRevisions) == 0 && len(lockFileRevisions) > 0 {
+	lenDoneChangeSets := 0
+	for _, lfcs := range lockFileRevisions {
+		if lfcs.Done {
+			lenDoneChangeSets++
+		}
+	}
+
+	if len(dbRevisions) == 0 && lenDoneChangeSets > 0 {
 		return nil, fmt.Errorf("on PrepareForMigration : %w", datastruct.ErrDbEmptyLockNotEmpty)
 	}
 
-	if len(dbRevisions) != len(lockFileRevisions) {
+	if len(dbRevisions) != lenDoneChangeSets {
 		return nil, fmt.Errorf("dbRevisions != lockFileRevisions : %w", datastruct.ErrRevisionDivergence)
 	}
 

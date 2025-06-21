@@ -4,14 +4,16 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
-func ParseLockFilePlain() (datastruct.MigraineRevisions, error) {
-	file, err := os.Open(datastruct.LockFile)
+func ParseLockFilePlain(migDir string) (datastruct.MigraineRevisions, error) {
+	file, err := os.Open(path.Join(migDir, datastruct.ChangeLogFileName))
 	if err != nil {
 		return nil, fmt.Errorf("couldn't open lockfile: %w", err)
 	}
@@ -26,12 +28,13 @@ func ParseLockFilePlain() (datastruct.MigraineRevisions, error) {
 		parts := strings.Fields(line)
 
 		revs = append(revs, &datastruct.ChangeSet{
-			Tag: parts[0],
+			Done: parts[0] == "+",
+			Tag:  parts[1],
 			Migrations: []*datastruct.Migration{
 				{
-					Tag:      parts[0],
-					Name:     parts[1],
-					Checksum: parts[2],
+					Tag:      parts[1],
+					Name:     parts[2],
+					Checksum: parts[3],
 				},
 			},
 		})
@@ -44,8 +47,8 @@ func ParseLockFilePlain() (datastruct.MigraineRevisions, error) {
 	return revs, nil
 }
 
-func ParseLockFileChangeSets() (datastruct.MigraineRevisions, error) {
-	file, err := os.Open(datastruct.LockFile)
+func ParseLockFileChangeSets(migDir string) (datastruct.MigraineRevisions, error) {
+	file, err := os.Open(path.Join(migDir, datastruct.ChangeLogFileName))
 	if err != nil {
 		return nil, fmt.Errorf("couldn't open lockfile: %w", err)
 	}
@@ -56,6 +59,10 @@ func ParseLockFileChangeSets() (datastruct.MigraineRevisions, error) {
 	var changeSets []*datastruct.ChangeSet
 
 	var currentMigrations []*datastruct.Migration
+
+	var currentChangeSetCheckSum string
+
+	var currentChangeSetDone bool
 
 	inChangeSet := false
 
@@ -81,22 +88,33 @@ func ParseLockFileChangeSets() (datastruct.MigraineRevisions, error) {
 
 			changeSets = append(changeSets, &datastruct.ChangeSet{
 				Tag:        currentMigrations[0].Tag,
+				Checksum:   currentChangeSetCheckSum,
+				Done:       currentChangeSetDone,
 				Migrations: currentMigrations,
 			})
 			inChangeSet = false
+			currentChangeSetDone = false
 		default:
 			if inChangeSet {
 				parts := strings.Fields(line)
-				if len(parts) != 3 {
+
+				switch len(parts) {
+				case 1:
+					if parts[0] == "+" {
+						currentChangeSetDone = true
+					}
+				case 2:
+					currentChangeSetCheckSum = parts[1]
+				case 3:
+					migration := &datastruct.Migration{
+						Tag:      parts[0],
+						Name:     parts[1],
+						Checksum: parts[2],
+					}
+					currentMigrations = append(currentMigrations, migration)
+				default:
 					return nil, fmt.Errorf("wrong line format: %s", line)
 				}
-
-				migration := &datastruct.Migration{
-					Tag:      parts[0],
-					Name:     parts[1],
-					Checksum: parts[2],
-				}
-				currentMigrations = append(currentMigrations, migration)
 			}
 		}
 	}
@@ -110,4 +128,24 @@ func ParseLockFileChangeSets() (datastruct.MigraineRevisions, error) {
 	}
 
 	return changeSets, nil
+}
+
+func SaveLockFileRevisions(mode string, lockFileRevisions datastruct.MigraineRevisions, migDir string) {
+	var fileSaved bool
+	for !fileSaved {
+		switch mode {
+		case datastruct.ModePlain:
+			if err := lockFileRevisions.SavePlain(migDir); err != nil {
+				slog.Error("error saving plain lock", slog.Any("err", err))
+				continue
+			}
+			fileSaved = true
+		case datastruct.ModeChangeSet:
+			if err := lockFileRevisions.SaveChangeSets(migDir); err != nil {
+				slog.Error("error saving change-set lock", slog.Any("err", err))
+				continue
+			}
+			fileSaved = true
+		}
+	}
 }

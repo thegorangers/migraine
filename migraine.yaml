@@ -1,5 +1,5 @@
 dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
-mode: plain
+mode: change-set
 source: file
 strategy: migraine
 migrations: migrations
@@ -12,3 +12,4 @@ linters:
 
 logger:
     handler: json
+    level: -4
