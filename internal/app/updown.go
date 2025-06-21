@@ -120,7 +120,7 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 			migrationChecksum := utils.CalcH1(migrationContent)
 			changeSet.Migrations[idx].Checksum = migrationChecksum
 
-			// TODO линтер сделает пометку в changelog
+			// TODO линтер сделает пометку в changelog @Apologiz
 			isTxQuery := true
 
 			slog.InfoContext(ctx, "processing migration", slog.String("name", migration.Name))
@@ -192,7 +192,7 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 				return err
 			}
 
-			// TODO линтер сделает пометку в changelog
+			// TODO линтер сделает пометку в changelog @Apologiz
 			isTxQuery := true
 
 			slog.InfoContext(ctx, "rolling back migration", slog.String("name", migration.Name))
