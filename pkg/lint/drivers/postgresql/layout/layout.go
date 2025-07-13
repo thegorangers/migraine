@@ -34,4 +34,5 @@ var (
 	ErrLineHasIndented       = errors.New("line should not be indented")
 	ErrExpectedTabIndent     = errors.New("expected indent of tab")
 	ErrBrokenIndents         = errors.New("indents of nested elements are broken")
+	ErrBlankLineAfterCTE     = errors.New("blank line expected but not found after CTE closing bracket")
 )
