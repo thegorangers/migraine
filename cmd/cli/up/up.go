@@ -28,7 +28,12 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	}
 
 	cmd.Flags().StringP(datastruct.DirFlag, "d", "migrations", "Directory containing migrations")
+	cmd.Flags().String(datastruct.ChangeSetFlag, "", "change-set to stop after")
+
 	if err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag)); err != nil {
+		return nil, err
+	}
+	if err := v.BindPFlag(datastruct.ChangeSetFlag, cmd.Flags().Lookup(datastruct.ChangeSetFlag)); err != nil {
 		return nil, err
 	}
 

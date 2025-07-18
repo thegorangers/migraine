@@ -116,7 +116,7 @@ func (d *Driver) Lint(ctx context.Context, path, input string) error {
 					return err
 				}
 
-				d.logger.InfoContext(ctx, "linter OK", slog.String("file", path), slog.String("name", key))
+				d.logger.DebugContext(ctx, "linter OK", slog.String("file", path), slog.String("name", key))
 
 				return nil
 			})

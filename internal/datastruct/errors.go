@@ -3,15 +3,19 @@ package datastruct
 import "errors"
 
 var (
-	ErrNoRows              = errors.New("no rows")
-	ErrDbEmptyLockNotEmpty = errors.New("db revisions empty, lockfile revisions not empty")
-	ErrRevisionDivergence  = errors.New("there is a divergence between db and lockfile revisions")
-	ErrConfigKeyNotFound   = errors.New("config key not found")
-	ErrUnexpectedMode      = errors.New("unexpected mode in config")
-	ErrMissedMigrations    = errors.New("missed migrations")
+	ErrNoRows                      = errors.New("no rows")
+	ErrDbEmptyLockNotEmpty         = errors.New("db revisions empty, lockfile revisions not empty")
+	ErrRevisionDivergence          = errors.New("there is a divergence between db and lockfile revisions")
+	ErrUnexpectedChecksum          = errors.New("unexpected migration checksum")
+	ErrUnexpectedMode              = errors.New("unexpected mode in config")
+	ErrMissedMigrations            = errors.New("missed migrations")
+	ErrUnexpectedChangeSetChecksum = errors.New("unexpected change-set checksum")
+	ErrOldChangeSet                = errors.New("can't create migrations in an old change-set")
+
+	ErrEmptyName = errors.New("filename cannot be empty")
 )
 
-// lockfile errors
+// lockfile errors.
 var (
 	ErrEmbeddedChangeSet      = errors.New("unexpected embedded change-set")
 	ErrUnexpectedChangeSetEnd = errors.New("unexpected change-set end")

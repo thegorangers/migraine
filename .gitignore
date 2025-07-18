@@ -36,3 +36,4 @@ internal/datasource/*
 !internal/datasource/*.sql
 tmp
 internal/pkg/antlr4
+migrations

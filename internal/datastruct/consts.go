@@ -7,7 +7,7 @@ const (
 	ModeChangeSet       = "change-set"
 	ModeFlag            = "mode"
 	DirFlag             = "dir"
-	LockFile            = "migraine.lock"
+	ChangeSetFlag       = "change-set"
 	EmptyString         = ""
 	MigrationsStr       = "migrations"
 	ChangeSetStart      = "// start change set"
@@ -16,4 +16,10 @@ const (
 	ModeDown            = "down"
 	LoggerHandlerJSON   = "json"
 	LoggerHandlerTEXT   = "text"
+
+	MigrationTemplate = `-- +migraine
+-- SQL in section is executed when this migration is applied.
+`
+
+	ChangeLogFileName = "changelog.lock"
 )
