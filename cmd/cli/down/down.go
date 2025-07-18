@@ -2,6 +2,7 @@ package down
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
@@ -10,6 +11,8 @@ import (
 	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/storages"
+	"github.com/thegorangers/migraine/pkg/lint"
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
 
 type ExecuteCommand func(cmd *cobra.Command, _ []string) error
@@ -24,6 +27,16 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 		RunE:  runE(v),
 	}
 
+	cmd.Flags().StringP(datastruct.DirFlag, "d", "migrations", "Directory containing migrations")
+	cmd.Flags().String(datastruct.ChangeSetFlag, "", "change-set to stop after")
+
+	if err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag)); err != nil {
+		return nil, err
+	}
+	if err := v.BindPFlag(datastruct.ChangeSetFlag, cmd.Flags().Lookup(datastruct.ChangeSetFlag)); err != nil {
+		return nil, err
+	}
+
 	return cmd, nil
 }
 
@@ -35,6 +48,17 @@ func runE(v *viper.Viper) ExecuteCommand {
 		}
 		defer pool.Close()
 
-		return app.NewApp(v, storages.NewRepo(pool)).MigrateDown(cmd.Context(), v)
+		var lintSettings map[string]map[string]any
+		if err := v.UnmarshalKey("linters", &lintSettings); err != nil {
+			return err
+		}
+
+		linter := lint.NewLinter(
+			lint.WithDirectory(v.GetString("dir")),
+			lint.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
+			lint.WithLogger(slog.Default()),
+		)
+
+		return app.NewApp(v, storages.NewRepo(pool)).MigrateDown(cmd.Context(), v, linter)
 	}
 }
