@@ -25,8 +25,9 @@ linters:
         ignore_comment_lines: false # Should lines that contain only whitespace and comments be ignored when linting line lengths? Must be one of true|false
     layout.functions: # LT06
     layout.cte_bracket: # LT07
-#    layout.cte_newline: # LT08
-#    layout.select_targets: # LT09
+    layout.cte_newline: # LT08
+    layout.select_targets: # LT09
+        wildcard_policy: single # single (default)|multiple
 #    layout.select_modifiers: # LT10
 #    layout.set_operators: # LT11
     layout.end_of_file: # LT12

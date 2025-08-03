@@ -87,6 +87,8 @@ func (i *LongLines) Lint(ctx context.Context, input string) error {
 }
 
 func (i *LongLines) getMaxLineLength() int {
+	const maxLineLengthDefault = 80
+
 	if v, ok := i.opts.settings[maxLineLengthKey].(int); ok {
 		return v
 	}

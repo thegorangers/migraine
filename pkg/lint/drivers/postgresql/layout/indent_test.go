@@ -2,8 +2,8 @@ package layout_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -60,10 +60,8 @@ func TestIndent_Lint(t *testing.T) {
 			linter: layout.NewIndent(layout.WithSettings(map[string]any{
 				"indent_unit": "space", "tab_space_size": 4,
 			})),
-			args: args{ctx: context.Background(), input: testLayoutIndentTwoSpaces},
-			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
-				return assert.ErrorContains(t, err, "expected indent of 4 spaces", i...)
-			},
+			args:    args{ctx: context.Background(), input: testLayoutIndentTwoSpaces},
+			wantErr: ErrorWrap(errors.New("expected indent of 4 spaces")),
 		},
 		{
 			name: "use two spaces correct",
@@ -78,10 +76,8 @@ func TestIndent_Lint(t *testing.T) {
 			linter: layout.NewIndent(layout.WithSettings(map[string]any{
 				"indent_unit": "space", "tab_space_size": 4,
 			})),
-			args: args{ctx: context.Background(), input: testLayoutIndentTabs},
-			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
-				return assert.ErrorContains(t, err, "expected indent of 4 spaces", i...)
-			},
+			args:    args{ctx: context.Background(), input: testLayoutIndentTabs},
+			wantErr: ErrorWrap(errors.New("expected indent of 4 spaces")),
 		},
 		{
 			name: "use four spaces correct",
@@ -97,22 +93,60 @@ func TestIndent_Lint(t *testing.T) {
 			args:    args{ctx: context.Background(), input: testLayoutIndentTabs},
 			wantErr: assert.NoError,
 		},
-		// TODO Покрыть кейс в реализации
 		{
-			name:   "use spaces. line with `(` should not be indented",
-			linter: layout.NewIndent(layout.WithSettings(map[string]any{"indent_unit": "space"})),
+			name:   "multiline function",
+			linter: layout.NewIndent(),
 			args: args{
-				ctx: context.Background(),
-				input: `WITH zoo AS (
-    SELECT a FROM foo
-    )
-
-SELECT * FROM zoo`,
+				ctx: context.Background(), input: `SELECT
+    SUM(
+        1 + SUM(
+            2 + 3
+        )
+    ) AS col
+FROM test_table;
+`,
 			},
-			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
-				slog.Default().Error(err.Error(), i...)
-				return assert.ErrorContains(t, err, layout.ErrLineHasIndented.Error(), i...)
+			wantErr: assert.NoError,
+		},
+		{
+			name:   "multiline function incorrect",
+			linter: layout.NewIndent(),
+			args: args{
+				ctx: context.Background(), input: `SELECT
+    SUM(
+        1 + SUM(
+            2 + 3
+        )
+) AS col
+FROM test_table;
+`,
 			},
+			wantErr: ErrorWrap(errors.New("expected indent of 4 spaces")),
+		},
+		{
+			name:   "multiline function single line",
+			linter: layout.NewIndent(),
+			args: args{
+				ctx: context.Background(), input: `SELECT SUM(1 + SUM(2 + 3)) AS col
+FROM test_table;
+`,
+			},
+			wantErr: assert.NoError,
+		},
+		{
+			name:   "multiline function incorrect",
+			linter: layout.NewIndent(),
+			args: args{
+				ctx: context.Background(), input: `SELECT
+    SUM(
+        1 + SUM(
+        2 + 3
+        )
+    ) AS col
+FROM test_table;
+`,
+			},
+			wantErr: ErrorWrap(errors.New("expected indent of")),
 		},
 	}
 	for _, tt := range tests {

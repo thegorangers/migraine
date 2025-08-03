@@ -50,6 +50,7 @@ func (r *Repo) GetMigraineRevisions(ctx context.Context) ([]*datastruct.DbRevisi
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, datastruct.ErrNoRows
 		}
+
 		return nil, err
 	}
 
@@ -61,7 +62,6 @@ func (r *Repo) GetMigraineRevisions(ctx context.Context) ([]*datastruct.DbRevisi
 			Tag:       dbRevision.Tag,
 			Name:      dbRevision.Name,
 			Checksum:  dbRevision.Checksum,
-			Version:   dbRevision.Version,
 			CreatedAt: dbRevision.CreatedAt.Time,
 			DeletedAt: dbRevision.DeletedAt.Time,
 		}

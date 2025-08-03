@@ -15,10 +15,10 @@ type CTENewline struct {
 	opts options
 }
 
-type CTEBlankLineChecker struct {
+type CTENewLineChecker struct {
+	ErrorChecker
 	*parser.BasePostgreSQLParserListener
 	tokens antlr.TokenStream
-	err    error
 }
 
 func NewCTENewline(opts ...Option) *CTENewline {
@@ -45,14 +45,14 @@ func (i *CTENewline) Lint(ctx context.Context, input string) error {
 	tree := p.Root()
 
 	walker := antlr.NewParseTreeWalker()
-	checker := &CTEBlankLineChecker{tokens: stream}
+	checker := &CTENewLineChecker{tokens: stream}
 	walker.Walk(checker, tree)
 
 	return checker.Error()
 }
 
 // ExitWith_clause override exit with_clause
-func (c *CTEBlankLineChecker) ExitWith_clause(ctx *parser.With_clauseContext) {
+func (c *CTENewLineChecker) ExitWith_clause(ctx *parser.With_clauseContext) {
 	const lintCode = "LT08"
 	newlines := 0
 
@@ -78,8 +78,4 @@ func (c *CTEBlankLineChecker) ExitWith_clause(ctx *parser.With_clauseContext) {
 			ErrBlankLineAfterCTE,
 		))
 	}
-}
-
-func (c *CTEBlankLineChecker) Error() error {
-	return c.err
 }

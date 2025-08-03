@@ -96,6 +96,40 @@ INNER JOIN boo ON hoo.y = boo.b
 			},
 			wantErr: assert.NoError,
 		},
+		{
+			name:   "multiple cte correct short",
+			linter: layout.NewCTEBracket(),
+			args: args{
+				ctx: context.Background(),
+				input: `WITH hoo AS (SELECT y FROM foo),
+
+boo AS (SELECT b FROM hoo)
+
+SELECT
+    hoo.y,
+    boo.b
+FROM hoo
+INNER JOIN boo ON hoo.y = boo.b
+`,
+			},
+			wantErr: assert.NoError,
+		},
+		{
+			name:   "no cte correct",
+			linter: layout.NewCTEBracket(),
+			args: args{
+				ctx: context.Background(),
+				input: `select
+    SUM(
+        1 + SUM(
+            2 + 3
+        )
+    ) as col
+from test_table;
+`,
+			},
+			wantErr: assert.NoError,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

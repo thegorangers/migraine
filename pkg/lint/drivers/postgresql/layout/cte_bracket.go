@@ -2,17 +2,21 @@ package layout
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"github.com/antlr4-go/antlr/v4"
-	"go.uber.org/multierr"
 
 	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
 )
 
 type CTEBracket struct {
 	opts options
+}
+
+type CTEBracketChecker struct {
+	ErrorChecker
+	*parser.BasePostgreSQLParserListener
+	tokens antlr.TokenStream
 }
 
 func NewCTEBracket(opts ...Option) *CTEBracket {
@@ -29,45 +33,39 @@ func NewCTEBracket(opts ...Option) *CTEBracket {
 
 // Lint ...
 func (i *CTEBracket) Lint(ctx context.Context, input string) error {
-	const lintCode = "LT07"
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	is := antlr.NewInputStream(input)
 	lexer := parser.NewPostgreSQLLexer(is)
 	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
-	stream.Fill()
 
-	var openParenIdx int
-	var stack []int
+	p := parser.NewPostgreSQLParser(stream)
+	p.AddErrorListener(NewErrorListener(i.opts.logger))
+	tree := p.Root()
 
-	var err error
-	tokens := stream.GetAllTokens()
+	walker := antlr.NewParseTreeWalker()
+	checker := &CTEBracketChecker{tokens: stream}
+	walker.Walk(checker, tree)
 
-	for key := range tokens {
-		switch tokens[key].GetTokenType() {
-		case parser.PostgreSQLParserOPEN_PAREN:
-			stack = append(stack, key)
-		case parser.PostgreSQLParserCLOSE_PAREN:
-			if len(stack) == 0 {
-				return ErrBracketsBalanceIsOff
-			}
+	return checker.Error()
+}
 
-			openParenIdx, stack = stack[len(stack)-1], stack[:len(stack)-1]
-			if tokens[openParenIdx].GetLine() == tokens[key].GetLine() {
-				continue
-			}
+func (c *CTEBracketChecker) ExitWith_clause(ctx *parser.With_clauseContext) {
+	const lintCode = "LT07"
 
-			if len(stack) == 0 && tokens[key].GetColumn() != 0 {
-				err = multierr.Append(err, fmt.Errorf(
-					errFormat,
-					tokens[key].GetLine(),
-					tokens[key].GetColumn()+1,
-					lintCode,
-					ErrExpectedLineBreak,
-				))
-			}
+	for _, el := range ctx.Cte_list().AllCommon_table_expr() {
+		if el.OPEN_PAREN().GetSymbol().GetLine() == el.CLOSE_PAREN().GetSymbol().GetLine() {
+			continue
+		}
+
+		if el.Preparablestmt().GetStop().GetLine() == el.CLOSE_PAREN().GetSymbol().GetLine() {
+			c.Add(
+				el.CLOSE_PAREN().GetSymbol().GetLine(),
+				el.CLOSE_PAREN().GetSymbol().GetColumn()+1,
+				lintCode,
+				ErrExpectedLineBreak,
+			)
+
 		}
 	}
-
-	return err
 }

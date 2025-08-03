@@ -18,9 +18,13 @@ const (
 
 	// LT05
 	maxLineLengthKey        = "max_line_length"
-	maxLineLengthDefault    = 80
 	ignoreCommentClausesKey = "ignore_comment_clauses"
 	ignoreCommentLinesKey   = "ignore_comment_lines"
+
+	// LT09
+	wildcardPolicyKey      = "wildcard_policy"
+	wildcardPolicySingle   = "single"
+	wildcardPolicyMultiple = "multiple"
 )
 
 var (
@@ -30,9 +34,6 @@ var (
 	ErrMissingNewline        = errors.New("files must end with a single trailing newline")
 	ErrHasSpaceAfterFunction = errors.New("function name not immediately followed by parenthesis")
 	ErrExpectedLineBreak     = errors.New("expected line break and no indent before ')'")
-	ErrBracketsBalanceIsOff  = errors.New("the balance of brackets is off")
-	ErrLineHasIndented       = errors.New("line should not be indented")
-	ErrExpectedTabIndent     = errors.New("expected indent of tab")
-	ErrBrokenIndents         = errors.New("indents of nested elements are broken")
 	ErrBlankLineAfterCTE     = errors.New("blank line expected but not found after CTE closing bracket")
+	ErrSelectTargetsNewline  = errors.New("select targets should be on a new line unless there is only one select target")
 )
