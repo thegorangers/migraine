@@ -41,4 +41,5 @@ var (
 	ErrBlankLineAfterCTE     = errors.New("blank line expected but not found after CTE closing bracket")
 	ErrSelectTargetsNewline  = errors.New("select targets should be on a new line unless there is only one select target")
 	ErrSelectModifierFormat  = errors.New("SELECT modifiers (e.g. DISTINCT) must be on the same line as SELECT")
+	ErrSetOperatorFormatting = errors.New("set operators should always have a line break both before and after")
 )
