@@ -2,7 +2,6 @@ package layout
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -11,9 +10,6 @@ import (
 
 	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
 )
-
-var ErrLeadingOperator = errors.New("expected only leading near line breaks")
-var ErrTrailingOperator = errors.New("expected only trailing near line breaks")
 
 type Operators struct {
 	opts options

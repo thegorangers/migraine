@@ -141,7 +141,7 @@ func (c *SelectTargetsChecker) prevDefaultToken(startIdx int) antlr.Token {
 
 func (c *SelectTargetsChecker) report(ctx antlr.ParserRuleContext) {
 	const lintCode = "LT09"
-	c.ErrorChecker.Add(ctx.GetStop().GetLine(), ctx.GetStop().GetColumn()+1, lintCode, ErrSelectTargetsNewline)
+	c.Add(ctx.GetStop().GetLine(), ctx.GetStop().GetColumn()+1, lintCode, ErrSelectTargetsNewline)
 }
 
 func isWildcard(tgt parser.ITarget_elContext) bool {

@@ -28,6 +28,10 @@ const (
 )
 
 var (
+	ErrTokenNotFound         = errors.New("token not found")
+	ErrLongLine              = errors.New("line is too long")
+	ErrLeadingOperator       = errors.New("expected only leading near line breaks")
+	ErrTrailingOperator      = errors.New("expected only trailing near line breaks")
 	ErrTooManySpaces         = errors.New("expected only single space before function name identifier")
 	ErrNeedSpaceAfterUsing   = errors.New("expected single whitespace between 'USING' keyword and start bracket '('")
 	ErrTrailingWhitespace    = errors.New("unnecessary trailing whitespace")
@@ -36,4 +40,5 @@ var (
 	ErrExpectedLineBreak     = errors.New("expected line break and no indent before ')'")
 	ErrBlankLineAfterCTE     = errors.New("blank line expected but not found after CTE closing bracket")
 	ErrSelectTargetsNewline  = errors.New("select targets should be on a new line unless there is only one select target")
+	ErrSelectModifierFormat  = errors.New("SELECT modifiers (e.g. DISTINCT) must be on the same line as SELECT")
 )

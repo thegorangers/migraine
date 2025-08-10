@@ -2,7 +2,6 @@ package layout
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -11,8 +10,6 @@ import (
 
 	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
 )
-
-var ErrLongLine = errors.New("line is too long")
 
 type LongLines struct {
 	opts options
