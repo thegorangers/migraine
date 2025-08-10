@@ -18,10 +18,10 @@ linters:
     layout.cte_newline: # LT08
     layout.select_targets: # LT09
         wildcard_policy: single
-#    layout.select_modifiers: # LT10
-#    layout.set_operators: # LT11
+    layout.select_modifiers: # LT10
+    layout.set_operators: # LT11
     layout.end_of_file: # LT12
-#    layout.start_of_file: # LT13
+    layout.start_of_file: # LT13
 #    layout.keyword_newline: # LT14
 #    layout.newlines: # LT15
 

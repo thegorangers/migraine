@@ -148,6 +148,17 @@ FROM test_table;
 			},
 			wantErr: ErrorWrap(errors.New("expected indent of")),
 		},
+		{
+			name:   "bad, indent of 3 spaces in FROM list",
+			linter: layout.NewIndent(),
+			args: args{
+				ctx: context.Background(), input: `SELECT a
+FROM
+   foo;
+`,
+			},
+			wantErr: ErrorWrap(errors.New("expected indent of")),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

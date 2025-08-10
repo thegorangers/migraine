@@ -79,6 +79,17 @@ func (c *IndentChecker) ExitTarget_list(ctx *parser.Target_listContext) {
 	}
 }
 
+func (c *IndentChecker) ExitFrom_list(ctx *parser.From_listContext) {
+	list := ctx.AllTable_ref()
+	if len(list) == 0 {
+		return
+	}
+
+	for _, el := range list {
+		c.err = multierr.Append(c.err, c.processingElement(el))
+	}
+}
+
 func (c *IndentChecker) processingElement(el antlr.ParserRuleContext) error {
 	const lintCode = "LT02"
 	const errPattern = "expected indent of %d %s, actual %d %s"
