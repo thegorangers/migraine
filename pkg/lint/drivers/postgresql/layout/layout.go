@@ -43,4 +43,5 @@ var (
 	ErrSelectModifierFormat  = errors.New("SELECT modifiers (e.g. DISTINCT) must be on the same line as SELECT")
 	ErrSetOperatorFormatting = errors.New("set operators should always have a line break both before and after")
 	ErrFileInitial           = errors.New("files must not begin with newlines or whitespace")
+	ErrKeywordNewLine        = errors.New("keyword should always start a new line")
 )
