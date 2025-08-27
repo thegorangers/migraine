@@ -8,7 +8,7 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"go.uber.org/multierr"
 
-	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
+	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
 type LongLines struct {
