@@ -53,7 +53,7 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 	//nolint:exhaustruct
 	opts := &slog.HandlerOptions{
 		AddSource: v.GetBool("logger.add_source"),
-		Level:     slog.Level(v.GetInt("logger.level")), // TODO уровень логирования из конфига
+		Level:     slog.Level(v.GetInt("logger.level")),
 	}
 
 	if v.GetString("logger.handler") == datastruct.LoggerHandlerJSON {

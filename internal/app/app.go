@@ -2,13 +2,13 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
-
 	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/pkg/lint"
 )
@@ -17,10 +17,11 @@ type Repository interface {
 	WithTx(ctx context.Context, f func(tx revisions.Querier) error, opts pgx.TxOptions) error
 
 	CreateMigraineRevisionsTable(ctx context.Context) error
-	GetMigraineRevisions(ctx context.Context) ([]*datastruct.DbRevision, error)
+	GetMigraineRevisions(ctx context.Context) (datastruct.MigraineRevisions, error)
 
-	ExecMigration(ctx context.Context, migration string) error
+	ExecMigration(ctx context.Context, migration string, isTxQuery bool) error
 	SaveDbChangeSet(ctx context.Context, changeSet *datastruct.ChangeSet) error
+	DeleteDbChangeSet(ctx context.Context, changeSet string) error
 }
 
 type App struct {
@@ -42,7 +43,7 @@ func (a *App) GetViper() *viper.Viper {
 func (a *App) GetConfigByKey(key string) (string, error) {
 	var val string
 	if val = a.viper.GetString(key); val == datastruct.EmptyString {
-		return val, datastruct.ErrConfigKeyNotFound
+		return val, fmt.Errorf("config key %s not found", key)
 	}
 
 	return val, nil
@@ -59,10 +60,5 @@ func (a *App) Lint(ctx context.Context, v *viper.Viper, linter *lint.Linter) err
 
 	slog.Default().InfoContext(ctx, "Lint complete successfully!")
 
-	return nil
-}
-
-func (a *App) MigrateDown(ctx context.Context, v *viper.Viper) error {
-	//TODO @akalmyk
 	return nil
 }

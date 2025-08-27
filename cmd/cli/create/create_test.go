@@ -1,7 +1,6 @@
 package create
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +19,7 @@ func TestRunCreate(t *testing.T) {
 		tmpDir := t.TempDir()
 		oldWd, _ := os.Getwd()
 		os.Chdir(tmpDir)
+
 		defer os.Chdir(oldWd)
 
 		name := "add_user_table"
@@ -30,6 +30,7 @@ func TestRunCreate(t *testing.T) {
 		if v == nil {
 			t.Log("app.Viper is nil")
 		}
+
 		migraineYaml := `
 logger:
   add_source: false
@@ -37,7 +38,7 @@ logger:
   handler: text
 `
 
-		err := os.WriteFile(filepath.Join(tmpDir, "migraine.yaml"), []byte(migraineYaml), 0644)
+		err := os.WriteFile(filepath.Join(tmpDir, "migraine.yaml"), []byte(migraineYaml), 0o644)
 		require.NoError(t, err)
 
 		v.Set("dsn", "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")
@@ -58,8 +59,8 @@ logger:
 		err = rootCmd.Execute()
 		assert.NoError(t, err)
 
-		expectedUp := filepath.Join(tmpDir, fmt.Sprintf("%s.up.sql", fullName))
-		expectedDown := filepath.Join(tmpDir, fmt.Sprintf("%s.down.sql", fullName))
+		expectedUp := filepath.Join(tmpDir, fullName+".up.sql")
+		expectedDown := filepath.Join(tmpDir, fullName+".down.sql")
 
 		checkDir(t, tmpDir)
 
@@ -73,6 +74,7 @@ logger:
 		tmpDir := t.TempDir()
 		oldWd, _ := os.Getwd()
 		os.Chdir(tmpDir)
+
 		defer os.Chdir(oldWd)
 
 		cs := "v0.0.1"
@@ -85,6 +87,7 @@ logger:
 		}
 
 		v.Set("dsn", "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")
+
 		migraineYaml := `
 logger:
   add_source: false
@@ -92,7 +95,7 @@ logger:
   handler: text
 `
 
-		err := os.WriteFile(filepath.Join(tmpDir, "migraine.yaml"), []byte(migraineYaml), 0644)
+		err := os.WriteFile(filepath.Join(tmpDir, "migraine.yaml"), []byte(migraineYaml), 0o644)
 		require.NoError(t, err)
 
 		rootCmd, err := root.NewCommand(v)
@@ -116,10 +119,11 @@ logger:
 
 		err = rootCmd.Execute()
 		assert.NoError(t, err)
+
 		base := filepath.Join(tmpDir, cs)
 
-		expectedUp := filepath.Join(base, fmt.Sprintf("%s.up.sql", name))
-		expectedDown := filepath.Join(base, fmt.Sprintf("%s.down.sql", name))
+		expectedUp := filepath.Join(base, name+".up.sql")
+		expectedDown := filepath.Join(base, name+".down.sql")
 
 		checkDir(t, base)
 
@@ -132,14 +136,19 @@ logger:
 
 func checkDir(t *testing.T, path string) {
 	t.Helper()
+
 	entries, err := os.ReadDir(path)
 	if err != nil {
 		t.Logf("could not read dir %s: %v", path, err)
+
 		return
 	}
+
 	t.Logf("Contents of %s:", path)
+
 	for _, e := range entries {
 		t.Logf("- %s", e.Name())
 	}
+
 	t.Logf("Total files: %d", len(entries))
 }
