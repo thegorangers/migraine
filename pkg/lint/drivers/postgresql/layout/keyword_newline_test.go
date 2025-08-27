@@ -18,13 +18,13 @@ func TestKeywordNewline_Lint(t *testing.T) {
 	}
 	tests := []struct {
 		name    string
-		linter  *layout.StartOfFile
+		linter  *layout.KeywordNewline
 		args    args
 		wantErr assert.ErrorAssertionFunc
 	}{
 		{
 			name:   "bad, keyword are not at the beginning of or alone on the line",
-			linter: layout.NewStartOfFile(),
+			linter: layout.NewKeywordNewline(),
 			args: args{
 				ctx:   context.Background(),
 				input: `SELECT 'a' AS col FROM tab WHERE x = 4 ORDER BY y LIMIT 5`,
@@ -33,7 +33,7 @@ func TestKeywordNewline_Lint(t *testing.T) {
 		},
 		{
 			name:   "good, each keyword is at the beginning of the line",
-			linter: layout.NewStartOfFile(),
+			linter: layout.NewKeywordNewline(),
 			args: args{
 				ctx: context.Background(),
 				input: `SELECT 'a' AS col
@@ -47,7 +47,7 @@ LIMIT 5
 		},
 		{
 			name:   "good, each keyword is at the beginning of the line with new line",
-			linter: layout.NewStartOfFile(),
+			linter: layout.NewKeywordNewline(),
 			args: args{
 				ctx: context.Background(),
 				input: `SELECT 'a' AS col
@@ -65,7 +65,7 @@ LIMIT
 		},
 		{
 			name:   "good, SELECT inside WITH",
-			linter: layout.NewStartOfFile(),
+			linter: layout.NewKeywordNewline(),
 			args: args{
 				ctx: context.Background(),
 				input: `WITH zoo AS (

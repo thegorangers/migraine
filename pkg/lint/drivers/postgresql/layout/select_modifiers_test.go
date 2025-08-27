@@ -3,9 +3,10 @@ package layout_test
 import (
 	"context"
 	"fmt"
+	"testing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
-	"testing"
 )
 
 func TestSelectModifiers_Lint(t *testing.T) {

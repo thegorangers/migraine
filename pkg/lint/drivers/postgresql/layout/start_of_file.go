@@ -42,7 +42,7 @@ func (i *StartOfFile) Lint(ctx context.Context, input string) error {
 	tree := p.Root()
 
 	walker := antlr.NewParseTreeWalker()
-	checker := &SetOperatorsChecker{
+	checker := &StartOfFileChecker{
 		tokens: stream,
 	}
 	walker.Walk(checker, tree)

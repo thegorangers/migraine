@@ -58,7 +58,8 @@ func TestIndent_Lint(t *testing.T) {
 		{
 			name: "use two spaces wrong",
 			linter: layout.NewIndent(layout.WithSettings(map[string]any{
-				"indent_unit": "space", "tab_space_size": 4,
+				"indent_unit":    "space",
+				"tab_space_size": 4,
 			})),
 			args:    args{ctx: context.Background(), input: testLayoutIndentTwoSpaces},
 			wantErr: ErrorWrap(errors.New("expected indent of 4 spaces")),

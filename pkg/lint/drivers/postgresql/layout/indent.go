@@ -107,7 +107,8 @@ func (c *IndentChecker) processingElement(el antlr.ParserRuleContext) error {
 		indentWidth = 1
 	}
 
-	for i := el.GetStart().GetTokenIndex(); i <= el.GetStop().GetTokenIndex(); i++ {
+	firstToken := c.getFirstToken(el.GetStart().GetTokenIndex())
+	for i := firstToken.GetTokenIndex(); i <= el.GetStop().GetTokenIndex(); i++ {
 		tok := c.tokens.Get(i)
 
 		switch tok.GetTokenType() {
@@ -192,4 +193,16 @@ func (i *Indent) getUnitKey() string {
 	}
 
 	return identUnitSpace
+}
+
+func (c *IndentChecker) getFirstToken(idx int) antlr.Token {
+	line := c.tokens.Get(idx).GetLine()
+	for j := idx - 1; j >= 0; j-- {
+		t := c.tokens.Get(j)
+		if t != nil && t.GetColumn() == 0 && line == t.GetLine() {
+			return t
+		}
+	}
+
+	return nil
 }

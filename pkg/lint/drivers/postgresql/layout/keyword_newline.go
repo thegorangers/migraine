@@ -48,11 +48,7 @@ func (i *KeywordNewline) Lint(ctx context.Context, input string) error {
 	}
 	walker.Walk(checker, tree)
 
-	if err := checker.Error(); err != nil {
-		return err
-	}
-
-	return nil
+	return checker.Error()
 }
 
 func (c *KeywordNewlineChecker) ExitStmt(ctx *parser.StmtContext) {

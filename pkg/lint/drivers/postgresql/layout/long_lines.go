@@ -65,7 +65,7 @@ func (i *LongLines) Lint(ctx context.Context, input string) error {
 			continue
 		}
 
-		if length > i.getMaxLineLength() {
+		if i.getMaxLineLength() > 0 && length > i.getMaxLineLength() {
 			if ignoreCommentClauses && hasDefault[line] && length-commentLength[line] <= i.getMaxLineLength() {
 				continue
 			}
