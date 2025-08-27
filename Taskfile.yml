@@ -77,7 +77,7 @@ tasks:
       - wget https://raw.githubusercontent.com/antlr/grammars-v4/refs/heads/master/sql/postgresql/Go/transformGrammar.py
       - python3 transformGrammar.py
       - wget https://www.antlr.org/download/antlr-4.13.2-complete.jar
-      - java -Xmx500M -cp "./antlr-4.13.2-complete.jar:$CLASSPATH" org.antlr.v4.Tool -Dlanguage=Go -visitor -no-listener -package parser parser/*.g4
+      - java -Xmx500M -cp "./antlr-4.13.2-complete.jar:$CLASSPATH" org.antlr.v4.Tool -Dlanguage=Go -no-visitor -package parser parser/*.g4
       - task antlr-move-artefacts
   antlr-move-artefacts:
     silent: true
