@@ -5,7 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/antlr4-go/antlr/v4"
-	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
+	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
 type StartOfFile struct {
