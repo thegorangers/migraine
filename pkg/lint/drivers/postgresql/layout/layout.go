@@ -25,6 +25,10 @@ const (
 	wildcardPolicyKey      = "wildcard_policy"
 	wildcardPolicySingle   = "single"
 	wildcardPolicyMultiple = "multiple"
+
+	// LT15
+	maxEmptyBetweenKey = "maximum_empty_lines_between_statements"
+	maxEmptyInsideKey  = "maximum_empty_lines_inside_statements"
 )
 
 var (
@@ -44,4 +48,5 @@ var (
 	ErrSetOperatorFormatting = errors.New("set operators should always have a line break both before and after")
 	ErrFileInitial           = errors.New("files must not begin with newlines or whitespace")
 	ErrKeywordNewLine        = errors.New("keyword should always start a new line")
+	ErrTooManyBlankLines     = errors.New("too many consecutive blank lines")
 )

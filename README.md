@@ -32,8 +32,8 @@ linters:
     layout.set_operators: # LT11
     layout.end_of_file: # LT12
     layout.start_of_file: # LT13
-#    layout.keyword_newline: # LT14
-#    layout.newlines: # LT15
+    layout.keyword_newline: # LT14
+    layout.newlines: # LT15
 ```
 
 ## cli 

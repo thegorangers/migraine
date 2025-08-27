@@ -2,9 +2,10 @@ package layout
 
 import (
 	"context"
+	"log/slog"
+
 	"github.com/antlr4-go/antlr/v4"
 	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
-	"log/slog"
 )
 
 type StartOfFile struct {
@@ -49,7 +50,7 @@ func (i *StartOfFile) Lint(ctx context.Context, input string) error {
 	return checker.Error()
 }
 
-func (c *SetOperatorsChecker) ExitRoot(ctx *parser.RootContext) {
+func (c *StartOfFileChecker) ExitRoot(ctx *parser.RootContext) {
 	const lintCode = "LT13"
 
 	stmtBlockIndex := ctx.Stmtblock().GetStart().GetTokenIndex()

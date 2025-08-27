@@ -3,9 +3,10 @@ package layout
 import (
 	"context"
 	"fmt"
+	"log/slog"
+
 	"github.com/antlr4-go/antlr/v4"
 	parser "github.com/thegorangers/migraine/internal/pkg/antlr4/sql/postgresql"
-	"log/slog"
 )
 
 type KeywordNewline struct {
@@ -47,14 +48,24 @@ func (i *KeywordNewline) Lint(ctx context.Context, input string) error {
 	}
 	walker.Walk(checker, tree)
 
-	return checker.Error()
+	if err := checker.Error(); err != nil {
+		return err
+	}
+
+	return nil
 }
 
-func (c *SetOperatorsChecker) ExitStmt(ctx *parser.StmtContext) {
+func (c *KeywordNewlineChecker) ExitStmt(ctx *parser.StmtContext) {
 	const lintCode = "LT14"
+
+	var lastKeywordLine int
 
 	for i := ctx.GetStart().GetTokenIndex(); i <= ctx.GetStop().GetTokenIndex(); i++ {
 		token := c.tokens.Get(i)
+		if token == nil || token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+
 		switch token.GetTokenType() {
 		case
 			parser.PostgreSQLParserINSERT,
@@ -65,7 +76,8 @@ func (c *SetOperatorsChecker) ExitStmt(ctx *parser.StmtContext) {
 			parser.PostgreSQLParserWHERE,
 			parser.PostgreSQLParserLIMIT,
 			parser.PostgreSQLParserOFFSET:
-			if token.GetColumn() != 0 {
+
+			if token.GetLine() == lastKeywordLine {
 				c.Add(
 					token.GetLine(),
 					token.GetColumn()+1,
@@ -73,6 +85,8 @@ func (c *SetOperatorsChecker) ExitStmt(ctx *parser.StmtContext) {
 					fmt.Errorf("the %s %w", token.GetText(), ErrKeywordNewLine),
 				)
 			}
+
+			lastKeywordLine = token.GetLine()
 		}
 
 	}

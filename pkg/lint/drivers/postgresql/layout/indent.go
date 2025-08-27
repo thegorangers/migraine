@@ -3,8 +3,9 @@ package layout
 import (
 	"context"
 	"fmt"
-	"go.uber.org/multierr"
 	"log/slog"
+
+	"go.uber.org/multierr"
 
 	"github.com/antlr4-go/antlr/v4"
 
@@ -106,7 +107,7 @@ func (c *IndentChecker) processingElement(el antlr.ParserRuleContext) error {
 		indentWidth = 1
 	}
 
-	for i := el.GetStart().GetTokenIndex() - 1; i <= el.GetStop().GetTokenIndex(); i++ {
+	for i := el.GetStart().GetTokenIndex(); i <= el.GetStop().GetTokenIndex(); i++ {
 		tok := c.tokens.Get(i)
 
 		switch tok.GetTokenType() {

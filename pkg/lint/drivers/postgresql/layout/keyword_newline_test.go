@@ -3,9 +3,10 @@ package layout_test
 import (
 	"context"
 	"fmt"
+	"testing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
-	"testing"
 )
 
 func TestKeywordNewline_Lint(t *testing.T) {
@@ -58,6 +59,19 @@ ORDER BY
     y
 LIMIT
     5
+`,
+			},
+			wantErr: assert.NoError,
+		},
+		{
+			name:   "good, SELECT inside WITH",
+			linter: layout.NewStartOfFile(),
+			args: args{
+				ctx: context.Background(),
+				input: `WITH zoo AS (
+    SELECT a 
+	FROM foo
+);
 `,
 			},
 			wantErr: assert.NoError,

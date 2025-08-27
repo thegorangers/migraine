@@ -31,6 +31,7 @@ const (
 	layoutEndOfFile       = "layout.end_of_file"      // LT12
 	layoutStartOfFile     = "layout.start_of_file"    // LT13
 	layoutKeywordNewline  = "layout.keyword_newline"  // LT14
+	layoutNewlines        = "layout.newlines"         // LT15
 )
 
 type Driver struct {
@@ -100,6 +101,10 @@ func NewDriver(settings map[string]map[string]any, logger *slog.Logger) *Driver 
 				layout.WithLogger(logger.With("linter", layoutKeywordNewline)),
 				layout.WithSettings(settings[layoutKeywordNewline]),
 			),
+			layoutNewlines: layout.NewNewlines(
+				layout.WithLogger(logger.With("linter", layoutNewlines)),
+				layout.WithSettings(settings[layoutNewlines]),
+			),
 		},
 	}
 }
@@ -109,32 +114,34 @@ func (d *Driver) Lint(ctx context.Context, path, input string) error {
 	group, ctx = errgroup.WithContext(ctx)
 
 	for key := range d.enabled {
-		if lint, ok := d.linters[key]; ok {
-			group.Go(func() error {
-				if err := lint.Lint(ctx, input); err != nil {
-					errs := multierr.Errors(err)
-					for i := range errs {
-						d.logger.ErrorContext(ctx,
-							errs[i].Error(),
-							slog.String("file", path),
-							slog.String("linter", key),
-						)
-					}
+		lint, ok := d.linters[key]
+		if !ok {
+			d.logger.WarnContext(ctx, "linter unsupported or not implemented yet", slog.String("name", key))
+			continue
+		}
 
-					return err
+		group.Go(func() error {
+			if err := lint.Lint(ctx, input); err != nil {
+				errs := multierr.Errors(err)
+				for i := range errs {
+					d.logger.ErrorContext(ctx,
+						errs[i].Error(),
+						slog.String("file", path),
+						slog.String("linter", key),
+					)
 				}
 
-				d.logger.InfoContext(ctx,
-					"linter OK",
-					slog.String("file", path),
-					slog.String("linter", key),
-				)
+				return err
+			}
 
-				return nil
-			})
-		} else {
-			d.logger.WarnContext(ctx, "linter unsupported or not implemented yet", slog.String("name", key))
-		}
+			d.logger.InfoContext(ctx,
+				"linter OK",
+				slog.String("file", path),
+				slog.String("linter", key),
+			)
+
+			return nil
+		})
 	}
 
 	return group.Wait()

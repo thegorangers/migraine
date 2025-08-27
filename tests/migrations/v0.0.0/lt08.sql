@@ -1,5 +1,7 @@
 WITH plop AS (
-    SELECT * FROM foo
+    SELECT *
+    FROM foo
 )
 
-SELECT a FROM plop
+SELECT a
+FROM plop

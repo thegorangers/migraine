@@ -1,6 +1,12 @@
-WITH hoo AS (SELECT y FROM foo),
+WITH hoo AS (
+    SELECT y
+    FROM foo
+),
 
-boo AS (SELECT b FROM hoo)
+boo AS (
+    SELECT b
+    FROM hoo
+)
 
 SELECT
     hoo.y,
@@ -9,7 +15,9 @@ FROM hoo
 INNER JOIN boo ON hoo.y = boo.b;
 
 WITH zoo AS (
-    SELECT a FROM foo
+    SELECT a
+    FROM foo
 )
 
-SELECT * FROM zoo
+SELECT *
+FROM zoo
