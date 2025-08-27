@@ -11,22 +11,29 @@ source: <schema>://<path> # file|s3|etc...
 mode: change-set plain|change-set
 
 linters:
-  layout.spacing: # LT01
-  layout.indent: # LT02
-    indent_unit: space
-    tab_space_size: 4
-  layout.end_of_file: # LT12
-#  layout.operators: #LT03
-#  layout.commas: # LT04
-#  layout.long_lines: # LT05
-#  layout.functions: # LT06
-#  layout.cte_bracket: # LT07
-#  layout.cte_newline: # LT08
-#  layout.select_targets: #LT09
-#  layout.select_modifiers: #LT10
-#  layout.set_operators: # LT11
-#  layout.start_of_file: # LT13
-#  layout.keyword_newline: # LT14
+    layout.spacing: # LT01
+    layout.indent: # LT02
+        indent_unit: space
+        tab_space_size: 4
+    layout.operators: # LT03
+        line_position: leading # leading (default)|trailing
+    layout.commas: # LT04
+        line_position: trailing # trailing (default)|leading
+    layout.long_lines: # LT05
+        max_line_length: 80
+        ignore_comment_clauses: false # Should comment clauses (e.g. column comments) be ignored when linting line lengths? Must be one of true|false
+        ignore_comment_lines: false # Should lines that contain only whitespace and comments be ignored when linting line lengths? Must be one of true|false
+    layout.functions: # LT06
+    layout.cte_bracket: # LT07
+    layout.cte_newline: # LT08
+    layout.select_targets: # LT09
+        wildcard_policy: single # single (default)|multiple
+    layout.select_modifiers: # LT10
+    layout.set_operators: # LT11
+    layout.end_of_file: # LT12
+    layout.start_of_file: # LT13
+    layout.keyword_newline: # LT14
+    layout.newlines: # LT15
 ```
 
 ## cli 
@@ -189,5 +196,4 @@ migrations
 
 @see: https://atlasgo.io/blog/2024/11/14/the-hard-truth-about-gitops-and-db-rollbacks#how-are-rollbacks-even-possible
 
-
-lint reules: https://docs.sqlfluff.com/en/stable/reference/rules.html
+lint rules: https://docs.sqlfluff.com/en/stable/reference/rules.html
