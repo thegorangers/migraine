@@ -7,6 +7,8 @@ import (
 	"os"
 	"path"
 
+	"github.com/spf13/afero"
+
 	"github.com/thegorangers/migraine/internal/utils"
 )
 
@@ -91,14 +93,31 @@ func (mr MigraineRevisions) List() {
 	}
 }
 
-type LfRevisionsMap map[string]bool
+type GooseRevision struct {
+	ID        int32
+	VersionID int64
+	IsApplied bool
+}
 
-func (lfrm LfRevisionsMap) IsComplete() bool {
-	for _, val := range lfrm {
-		if !val {
-			return false
-		}
-	}
+type ParsedGooseMigration struct {
+	Content string
+	IsTx    bool
+	Done    bool
+	Name    string
+}
 
-	return true
+type WriteChangeLogParams struct {
+	Fs        *afero.Afero
+	Mode      string
+	Dir       string
+	Name      string
+	Changeset string
+	OnCreate  bool
+}
+
+type ParseGooseMigrationFileParams struct {
+	RevisionVersionID string
+	FileName          string
+	Done              bool
+	MigDir            string
 }

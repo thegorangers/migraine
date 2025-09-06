@@ -17,9 +17,17 @@ const (
 	LoggerHandlerJSON   = "json"
 	LoggerHandlerTEXT   = "text"
 
-	MigrationTemplate = `-- +migraine
--- SQL in section is executed when this migration is applied.
-`
+	MigrationTemplate     = "-- +tx\n"
+	MigrationTemplateNoTx = "-- -tx\n"
 
 	ChangeLogFileName = "changelog.lock"
+
+	GooseUpMark             = "-- +goose Up"
+	GooseDownMark           = "-- +goose Down"
+	GooseStatementBeginMark = "-- +goose StatementBegin"
+	GooseStatementEndMark   = "-- +goose StatementEnd"
+	GooseNoTransactionMark  = "-- +goose NO TRANSACTION"
+	GooseUP                 = "UP"
+	GooseDOWN               = "DOWN"
+	GooseMovedDirName       = "goose_migrations"
 )
