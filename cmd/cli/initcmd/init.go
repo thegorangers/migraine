@@ -43,7 +43,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 		}
 		defer pool.Close()
 
-		return app.NewApp(v, storages.NewRepo(pool)).CreateInitTable(cmd.Context())
+		return app.NewApp(v, storages.NewRepo(pool), nil).CreateInitTable(cmd.Context())
 	}
 }
 

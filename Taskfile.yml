@@ -63,6 +63,10 @@ tasks:
     silent: true
     cmds:
       - go run ./... create {{.CLI_ARGS}}
+  run-migrate:
+    silent: true
+    cmds:
+      - go run ./... migrate {{.CLI_ARGS}}
   antlr:
     silent: true
     dir: tmp

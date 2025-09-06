@@ -120,18 +120,20 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 			migrationChecksum := utils.CalcH1(migrationContent)
 			changeSet.Migrations[idx].Checksum = migrationChecksum
 
-			// TODO линтер сделает пометку в changelog @Apologiz
-			isTxQuery := true
+			var isTxQuery bool
+			if strings.HasPrefix(string(migrationContent), datastruct.MigrationTemplate) {
+				isTxQuery = true
+			}
 
 			slog.InfoContext(ctx, "processing migration", slog.String("name", migration.Name))
-			if err := a.repo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {
+			if err := a.migraineRepo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {
 				return err
 			}
 		}
 
 		changeSet.Done = true
 
-		err := a.repo.SaveDbChangeSet(ctx, changeSet)
+		err := a.migraineRepo.SaveDbChangeSet(ctx, changeSet)
 		if err != nil {
 			return err
 		} else {
@@ -196,7 +198,7 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 			isTxQuery := true
 
 			slog.InfoContext(ctx, "rolling back migration", slog.String("name", migration.Name))
-			if err := a.repo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {
+			if err := a.migraineRepo.ExecMigration(ctx, string(migrationContent), isTxQuery); err != nil {
 				return err
 			}
 
@@ -207,7 +209,7 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 
 		idx--
 
-		err := a.repo.DeleteDbChangeSet(ctx, lockFileRevision.Tag)
+		err := a.migraineRepo.DeleteDbChangeSet(ctx, lockFileRevision.Tag)
 		if err != nil {
 			return err
 		} else {
@@ -237,7 +239,7 @@ func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *l
 		return nil, fmt.Errorf("on PrepareForMigration.Lint : %w", err)
 	}
 
-	dbRevisions, err := a.repo.GetMigraineRevisions(ctx)
+	dbRevisions, err := a.migraineRepo.GetMigraineRevisions(ctx)
 	if err != nil && !errors.Is(err, datastruct.ErrNoRows) {
 		return nil, fmt.Errorf("on PrepareForMigration.GetMigraineRevisions : %w", err)
 	}

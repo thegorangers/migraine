@@ -57,6 +57,6 @@ func runE(v *viper.Viper) ExecuteCommand {
 			lint.WithLogger(slog.Default()),
 		)
 
-		return app.NewApp(v, nil).Lint(cmd.Context(), v, linter)
+		return app.NewApp(v, nil, nil).Lint(cmd.Context(), v, linter)
 	}
 }

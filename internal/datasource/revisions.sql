@@ -6,7 +6,7 @@ create table if not exists migraine_revisions (
     id uuid not null default uuid_generate_v4() primary key,
     tag varchar not null,
     name varchar not null,
-    checksum varchar not null,
+    checksum varchar unique not null,
     created_at timestamptz not null default now(),
     deleted_at timestamptz
 );
