@@ -3,15 +3,13 @@
 [Documentation]: docs/installation.md
 [Support]: https://github.com/thegorangers/migraine/issues
 [Contributing]: CONTRIBUTING.md
-[BrainStorming]: docs/brainStorming.md
+[BrainStorming]: docs/brain_storming.md
 
 # migraine
 
 <img src="static/images/migraine-logo.webp?sanitize=true" alt="Hugo" width="565">
 
 The best medicine for migraine with migrations
-
-Secure
 
 ---
 
