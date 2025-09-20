@@ -1,28 +1,4 @@
-# Install
-```shell
-go install github.com/thegorangers/migraine@latest
-```
-
-# Build from source
-
-Prerequisites to build Migraine from source:
-- Go 1.24.0 or later
-- Docker 28.4.0 or later
-
-### Install [Task](https://github.com/go-task/task)
-```shell
-go install github.com/go-task/task/v3/cmd/task@latest
-```
-
-### Install [sqlc: A SQL Compiler](https://github.com/sqlc-dev/sqlc)
-```shell
-go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
-```
-
-### Install [golangci-lint](https://github.com/golangci/golangci-lint)
-```shell
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.4.0
-```
+# Quick Start
 
 ### Generate clients and models
 ```shell
@@ -71,7 +47,42 @@ logger:
 task docker-up
 ```
 
+### Run version command
+> See your migraine version
+```shell
+task run -- version
+```
+
 ### Run init command
 ```shell
 task run -- init
+```
+
+### Run lint command
+> This is a note containing important information.
+```shell
+task run -- lint -d migrations
+```
+
+### Run create command
+> Create new migration file
+```shell
+task run -- create -d migrations -n filename
+```
+
+### Run lint command
+```shell
+task run -- lint -d migrations
+```
+
+### Run up command
+> Run migration
+```shell
+task run -- up -d migrations
+```
+
+### Run down command
+> Rollback migration
+```shell
+task run -- down -d migrations
 ```
