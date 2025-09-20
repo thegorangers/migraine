@@ -1,40 +1,33 @@
+[Installation]: docs/Installation.md
+[Documentation]: docs/Installation.md
+[Support]: https://github.com/thegorangers/migraine/issues
+[Contributing]: CONTRIBUTING.md
+
 # migraine
+
+<img src="static/images/migraine-logo.webp?sanitize=true" alt="Hugo" width="565">
+
 The best medicine for migraine with migrations
 
 Secure
 
-## migraine.yaml
-```
-strategy: migraine #golang-migrate|goose|etc
-dsn: {{connect}}
-source: <schema>://<path> # file|s3|etc...
-mode: change-set plain|change-set
+---
 
-linters:
-    layout.spacing: # LT01
-    layout.indent: # LT02
-        indent_unit: space
-        tab_space_size: 4
-    layout.operators: # LT03
-        line_position: leading # leading (default)|trailing
-    layout.commas: # LT04
-        line_position: trailing # trailing (default)|leading
-    layout.long_lines: # LT05
-        max_line_length: 80
-        ignore_comment_clauses: false # Should comment clauses (e.g. column comments) be ignored when linting line lengths? Must be one of true|false
-        ignore_comment_lines: false # Should lines that contain only whitespace and comments be ignored when linting line lengths? Must be one of true|false
-    layout.functions: # LT06
-    layout.cte_bracket: # LT07
-    layout.cte_newline: # LT08
-    layout.select_targets: # LT09
-        wildcard_policy: single # single (default)|multiple
-    layout.select_modifiers: # LT10
-    layout.set_operators: # LT11
-    layout.end_of_file: # LT12
-    layout.start_of_file: # LT13
-    layout.keyword_newline: # LT14
-    layout.newlines: # LT15
-```
+[![GoDoc](https://godoc.org/github.com/thegorangers/migraine?status.svg)](https://godoc.org/github.com/thegorangers/migraine)
+[![Tests on Linux, MacOS and Windows](https://github.com/thegorangers/migraine/workflows/Test/badge.svg)](https://github.com/thegorangers/migraine/actions?query=workflow%3ATest)
+[![Go Report Card](https://goreportcard.com/badge/github.com/thegorangers/migraine)](https://goreportcard.com/report/github.com/thegorangers/migraine)
+
+[Installation] | [Documentation] | [Support] | [Contributing]
+
+## Star History
+
+<a href="https://www.star-history.com/#thegorangers/migraine&Timeline">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=thegorangers/migraine&type=Timeline&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=thegorangers/migraine&type=Timeline" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=thegorangers/migraine&type=Timeline" />
+ </picture>
+</a>
 
 ## cli 
 * init - Создание конфига, флаги которые описаны выше. Создаём системную таблицу migraine IF NOT EXISTS
