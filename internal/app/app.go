@@ -40,13 +40,17 @@ func (a *App) GetViper() *viper.Viper {
 	return a.viper
 }
 
-func (a *App) GetConfigByKey(key string) (string, error) {
+func (a *App) GetStringConfigByKey(key string) (string, error) {
 	var val string
 	if val = a.viper.GetString(key); val == datastruct.EmptyString {
 		return val, fmt.Errorf("config key %s not found", key)
 	}
 
 	return val, nil
+}
+
+func (a *App) GetBoolConfigByKey(key string) bool {
+	return a.viper.GetBool(key)
 }
 
 func (a *App) CreateInitTable(ctx context.Context) error {
