@@ -13,6 +13,8 @@ var (
 	ErrOldChangeSet                = errors.New("can't create migrations in an old change-set")
 
 	ErrEmptyName = errors.New("filename cannot be empty")
+
+	ErrGooseRevisionFileMissing = errors.New("missing file for goose revision")
 )
 
 // lockfile errors.

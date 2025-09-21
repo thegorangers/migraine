@@ -8,12 +8,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/spf13/viper"
 
+	"github.com/thegorangers/migraine/internal/datasource/goose_revisions"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/pkg/lint"
 )
 
-type Repository interface {
+type MigraineRepository interface {
 	WithTx(ctx context.Context, f func(tx revisions.Querier) error, opts pgx.TxOptions) error
 
 	CreateMigraineRevisionsTable(ctx context.Context) error
@@ -24,15 +25,23 @@ type Repository interface {
 	DeleteDbChangeSet(ctx context.Context, changeSet string) error
 }
 
-type App struct {
-	viper *viper.Viper
-	repo  Repository
+type GooseRepository interface {
+	WithTx(ctx context.Context, f func(tx goose_revisions.Querier) error, opts pgx.TxOptions) error
+
+	GetGooseRevisions(ctx context.Context) ([]*datastruct.GooseRevision, error)
 }
 
-func NewApp(v *viper.Viper, repo Repository) *App {
+type App struct {
+	viper        *viper.Viper
+	migraineRepo MigraineRepository
+	gooseRepo    GooseRepository
+}
+
+func NewApp(v *viper.Viper, migraineRepo MigraineRepository, gooseRepo GooseRepository) *App {
 	return &App{
-		viper: v,
-		repo:  repo,
+		viper:        v,
+		migraineRepo: migraineRepo,
+		gooseRepo:    gooseRepo,
 	}
 }
 
@@ -50,7 +59,7 @@ func (a *App) GetConfigByKey(key string) (string, error) {
 }
 
 func (a *App) CreateInitTable(ctx context.Context) error {
-	return a.repo.CreateMigraineRevisionsTable(ctx)
+	return a.migraineRepo.CreateMigraineRevisionsTable(ctx)
 }
 
 func (a *App) Lint(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {

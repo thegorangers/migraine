@@ -30,6 +30,9 @@ go.work.sum
 # migraine lockfile
 migraine.lock
 
+# damn DS_Store
+.DS_Store
+
 bin
 vendor
 internal/datasource/*
