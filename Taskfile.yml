@@ -17,6 +17,8 @@ tasks:
       - docker compose -f deployments/docker-compose.yml down
   run:
     silent: true
+    env:
+      CGO_ENABLED: 1
     cmds:
       - go run -race ./... {{.CLI_ARGS}}
   lint:
@@ -41,7 +43,7 @@ tasks:
   sqlc:
     silent: true
     cmds:
-      - sqlc version 2>/dev/null | grep -q v1.26.0 || go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.26.0
+      - sqlc version 2>/dev/null | grep -q v1.30.0 || go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
       - sqlc generate
   run-init:
     silent: true

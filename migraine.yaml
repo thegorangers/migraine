@@ -4,7 +4,7 @@ source: file
 strategy: migraine
 migrations: migrations
 linters:
-    #layout.spacing: # LT01
+#    layout.spacing: # LT01 # TODO на доработку
     layout.indent: # LT02
         indent_unit: space
         tab_space_size: 4
