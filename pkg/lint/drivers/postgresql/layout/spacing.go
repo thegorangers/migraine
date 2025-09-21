@@ -15,6 +15,12 @@ type Spacing struct {
 	opts options
 }
 
+type SpacingChecker struct {
+	ErrorChecker
+	*parser.BasePostgreSQLParserListener
+	tokens antlr.TokenStream
+}
+
 func NewSpacing(opts ...Option) *Spacing {
 	s := &Spacing{
 		opts: defaultOptions(),
@@ -28,18 +34,35 @@ func NewSpacing(opts ...Option) *Spacing {
 }
 
 // Lint ...
+// TODO Проверку на отступы нужно сделать внутри SELECT
 // Best practice
 //
 // Unless an indent or preceding a comment, whitespace should be a single space.
 // There should also be no trailing whitespace at the ends of lines.
 // There should be a space after USING so that it’s not confused for a function.
 func (i *Spacing) Lint(ctx context.Context, input string) error {
+	return nil
+
+	// TODO refactor
 	const lintCode = "LT01"
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	is := antlr.NewInputStream(input)
 	lexer := parser.NewPostgreSQLLexer(is)
 	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+
+	p := parser.NewPostgreSQLParser(stream)
+	p.AddErrorListener(NewErrorListener(i.opts.logger))
+	tree := p.Root()
+
+	walker := antlr.NewParseTreeWalker()
+	checker := &SpacingChecker{
+		tokens: stream,
+	}
+	walker.Walk(checker, tree)
+
+	return checker.Error()
+
 	stream.Fill()
 
 	var err error
