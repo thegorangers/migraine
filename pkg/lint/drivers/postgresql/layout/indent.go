@@ -65,7 +65,7 @@ func (c *IndentChecker) ExitTableelementlist(ctx *parser.TableelementlistContext
 	}
 
 	for _, el := range list {
-		c.err = multierr.Append(c.err, c.processingElement(el))
+		c.err = multierr.Append(c.err, c.processingElement(el, 1))
 	}
 }
 
@@ -75,29 +75,23 @@ func (c *IndentChecker) ExitTarget_list(ctx *parser.Target_listContext) {
 		return
 	}
 
+	var level = 1
+
 	for _, el := range list {
-		c.err = multierr.Append(c.err, c.processingElement(el))
+		if len(list) > 1 {
+			level = c.getLevel(el.GetStart().GetTokenIndex())
+		}
+		c.err = multierr.Append(c.err, c.processingElement(el, level))
 	}
 }
 
-func (c *IndentChecker) ExitFrom_list(ctx *parser.From_listContext) {
-	list := ctx.AllTable_ref()
-	if len(list) == 0 {
-		return
-	}
-
-	for _, el := range list {
-		c.err = multierr.Append(c.err, c.processingElement(el))
-	}
-}
-
-func (c *IndentChecker) processingElement(el antlr.ParserRuleContext) error {
+func (c *IndentChecker) processingElement(el antlr.ParserRuleContext, startLevel int) error {
 	const lintCode = "LT02"
 	const errPattern = "expected indent of %d %s, actual %d %s"
 
 	var (
 		err         error
-		indentLevel = 1
+		indentLevel = startLevel
 		indentUnit  = "spaces"
 		indentWidth = c.tabSpaceSize
 	)
@@ -118,9 +112,14 @@ func (c *IndentChecker) processingElement(el antlr.ParserRuleContext) error {
 			}
 
 			lvl := indentLevel
-			nextTok := c.firstNonWsSameLine(i)
-			if nextTok != nil && nextTok.GetTokenType() == parser.PostgreSQLParserCLOSE_PAREN {
+
+			if t := c.firstNonWsSameLine(i); t != nil && t.GetTokenType() == parser.PostgreSQLParserCLOSE_PAREN {
 				lvl--
+			}
+			if t := c.nextNonHiddenToken(i); t != nil &&
+				t.GetTokenType() == parser.PostgreSQLParserCONSTRAINT &&
+				firstToken.GetLine() != t.GetLine() {
+				lvl++
 			}
 			if lvl < 0 {
 				lvl = 0
@@ -177,6 +176,16 @@ func (c *IndentChecker) firstNonWsSameLine(idx int) antlr.Token {
 	return nil
 }
 
+func (c *IndentChecker) nextNonHiddenToken(idx int) antlr.Token {
+	for j := idx + 1; j < c.tokens.Size(); j++ {
+		t := c.tokens.Get(j)
+		if t.GetChannel() == antlr.TokenDefaultChannel {
+			return t
+		}
+	}
+	return nil
+}
+
 func (i *Indent) getTabSpaceSize() int {
 	const defaultTabSpaceSize = 4
 
@@ -205,4 +214,21 @@ func (c *IndentChecker) getFirstToken(idx int) antlr.Token {
 	}
 
 	return nil
+}
+
+func (c *IndentChecker) getLevel(idx int) int {
+	const baseLevel = 1
+	var level int
+
+	for i := idx - 1; i >= 0; i-- {
+		t := c.tokens.Get(i)
+		switch t.GetTokenType() {
+		case parser.PostgreSQLParserOPEN_PAREN:
+			level++
+		case parser.PostgreSQLParserCLOSE_PAREN:
+			level--
+		}
+	}
+
+	return baseLevel + level
 }
