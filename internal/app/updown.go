@@ -32,12 +32,12 @@ func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter
 }
 
 func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions) error {
-	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
+	migDir, err := a.GetStringConfigByKey(datastruct.MigrationsStr)
 	if err != nil {
 		return err
 	}
 
-	stopperChangeSet, _ := a.GetConfigByKey(datastruct.ChangeSetFlag)
+	stopperChangeSet, _ := a.GetStringConfigByKey(datastruct.ChangeSetFlag)
 
 	changeSetsToGo := make(datastruct.MigraineRevisions, 0)
 
@@ -154,12 +154,12 @@ func (a *App) MigrateDown(ctx context.Context, v *viper.Viper, linter *lint.Lint
 }
 
 func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions) error {
-	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
+	migDir, err := a.GetStringConfigByKey(datastruct.MigrationsStr)
 	if err != nil {
 		return err
 	}
 
-	stopperChangeSet, _ := a.GetConfigByKey(datastruct.ChangeSetFlag)
+	stopperChangeSet, _ := a.GetStringConfigByKey(datastruct.ChangeSetFlag)
 
 	if len(lockFileRevisions) == 0 {
 		slog.InfoContext(ctx, "no migrations to rollback")
@@ -221,7 +221,7 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 }
 
 func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *lint.Linter) (*PrepareMigrationResult, error) {
-	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
+	migDir, err := a.GetStringConfigByKey(datastruct.MigrationsStr)
 	if err != nil {
 		return nil, err
 	}
@@ -230,13 +230,15 @@ func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *l
 		return nil, err
 	}
 
-	mode, err := a.GetConfigByKey(datastruct.ModeFlag)
+	mode, err := a.GetStringConfigByKey(datastruct.ModeFlag)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := a.Lint(ctx, v, linter); err != nil {
-		return nil, fmt.Errorf("on PrepareForMigration.Lint : %w", err)
+	if a.GetBoolConfigByKey(datastruct.StrictFlag) {
+		if err := a.Lint(ctx, v, linter); err != nil {
+			return nil, fmt.Errorf("on PrepareForMigration.Lint : %w", err)
+		}
 	}
 
 	dbRevisions, err := a.migraineRepo.GetMigraineRevisions(ctx)

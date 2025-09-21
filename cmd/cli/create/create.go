@@ -42,7 +42,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 			return err
 		}
 
-		slog.Default().InfoContext(cmd.Context(), "Lint complete successfully!")
+		slog.Default().InfoContext(cmd.Context(), "Create complete successfully!")
 
 		return nil
 	}
