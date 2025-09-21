@@ -12,17 +12,21 @@ create table if not exists migraine_revisions (
 );
 
 -- name: GetMigraineRevisions :many
-select id, tag, name, checksum, created_at, migraine_revisions.deleted_at
+select id, tag, name, checksum, created_at, deleted_at
 from migraine_revisions
 where deleted_at is null
 order by created_at;
 
 -- name: InsertRevision :exec
 insert into migraine_revisions (tag, name, checksum)
-values(@tag, @name, @checksum);
+values (@tag, @name, @checksum);
 
 -- name: CheckDuplicateMigration :one
-select id from migraine_revisions where checksum = @checksum;
+select id
+from migraine_revisions
+where checksum = @checksum;
 
 -- name: DeleteChangeSet :exec
-update migraine_revisions set deleted_at = now() where tag = @tag;
+update migraine_revisions
+set deleted_at = now()
+where tag = @tag;

@@ -9,8 +9,6 @@ import (
 	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
-const lintCode = "LT15"
-
 type Newlines struct {
 	opts options
 }
@@ -58,6 +56,8 @@ func (i *Newlines) Lint(ctx context.Context, input string) error {
 }
 
 func (c *NewlinesChecker) ExitStmtmulti(ctx *parser.StmtmultiContext) {
+	const lintCode = "LT15"
+
 	var start, stop, prevStop int
 	for i := range ctx.AllStmt() {
 		stmt := ctx.Stmt(i)
@@ -81,6 +81,8 @@ func (c *NewlinesChecker) ExitStmtmulti(ctx *parser.StmtmultiContext) {
 }
 
 func (c *NewlinesChecker) ExitStmt(ctx *parser.StmtContext) {
+	const lintCode = "LT15"
+
 	var newLines []antlr.Token
 
 	for i := ctx.GetStart().GetTokenIndex(); i <= ctx.GetStop().GetTokenIndex(); i++ {

@@ -76,6 +76,25 @@ LIMIT
 			},
 			wantErr: assert.NoError,
 		},
+		{
+			name:   "good, UPDATE with subquery",
+			linter: layout.NewKeywordNewline(),
+			args: args{
+				ctx: context.Background(),
+				input: `UPDATE stocks
+SET vendor_origin_id = cars.vendor_origin::uuid
+FROM (
+	SELECT
+	    c.origin_id as vendor_origin,
+	    a.origin_id as accessories_id
+	FROM cars as c
+	JOIN accessories as a ON c.id = a.vendor_id
+) as cars
+WHERE cars.product_origin::uuid = stocks.product_origin_id;
+`,
+			},
+			wantErr: assert.NoError,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

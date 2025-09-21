@@ -35,7 +35,6 @@ func NewOperators(opts ...Option) *Operators {
 }
 
 func (i *Operators) Lint(ctx context.Context, input string) error {
-	const lintCode = "LT03"
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	is := antlr.NewInputStream(input)
@@ -68,6 +67,8 @@ func (c *OperatorsChecker) ExitTarget_list(ctx *parser.Target_listContext) {
 }
 
 func (c *OperatorsChecker) processingElement(el parser.ITarget_elContext) error {
+	const lintCode = "LT03"
+
 	var err error
 
 	startIdx := el.GetStart().GetTokenIndex()
