@@ -1,10 +1,8 @@
 package app
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -100,7 +98,7 @@ func (c *FileManager) Create() error {
 		return datastruct.ErrOldChangeSet
 	}
 
-	if err := c.opts.fs.MkdirAll(basePath, os.ModePerm); err != nil {
+	if err := lock.CreateDir(basePath); err != nil {
 		return fmt.Errorf("on FileManager.Create.MkdirAll failed to create dir: %w", err)
 	}
 
@@ -133,7 +131,14 @@ func (c *FileManager) Create() error {
 		revisions = append(revisions, changeSet)
 	}
 
-	return c.writeChangeLog(revisions)
+	return lock.WriteChangeLog(revisions, datastruct.WriteChangeLogParams{
+		Fs:        &afero.Afero{Fs: c.opts.fs},
+		Mode:      c.opts.mode,
+		Dir:       c.opts.dir,
+		Name:      c.name,
+		Changeset: c.opts.changeSet,
+		OnCreate:  true,
+	})
 }
 
 func (c *FileManager) createMigrationFile(files ...string) error {
@@ -161,45 +166,6 @@ func (c *FileManager) ifOldChangeSet(changeSetInput string, revisions datastruct
 	}
 
 	return false
-}
-
-func (c *FileManager) writeChangeLog(revisions datastruct.MigraineRevisions) error {
-	fs := &afero.Afero{Fs: c.opts.fs}
-
-	lock.SaveLockFileRevisions(c.opts.mode, revisions, c.opts.dir)
-
-	if c.opts.mode == datastruct.ModeChangeSet {
-		changeLogEntry := fmt.Sprintf("%s\n\n", c.name)
-
-		f, err := fs.OpenFile(filepath.Join(c.opts.dir, c.opts.changeSet, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
-		if err != nil {
-			log.Fatal(err)
-		}
-		defer f.Close()
-
-		if noDoubles(f, c.name) {
-			if _, err = f.WriteString(changeLogEntry); err != nil {
-				return fmt.Errorf("on writeChangeLog failed to write changelog: %w", err)
-			}
-		}
-	}
-
-	return nil
-}
-
-func noDoubles(f afero.File, needle string) bool {
-	scanner := bufio.NewScanner(f)
-
-	for scanner.Scan() {
-		line := scanner.Text()
-
-		lineParts := strings.Split(line, " ")
-		if strings.EqualFold(needle, lineParts[len(lineParts)-1]) {
-			return false
-		}
-	}
-
-	return true
 }
 
 func WithDirectory(dir string) Option {

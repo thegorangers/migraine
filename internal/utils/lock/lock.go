@@ -4,10 +4,14 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
+
+	"github.com/spf13/afero"
 
 	"github.com/thegorangers/migraine/internal/datastruct"
 )
@@ -148,4 +152,54 @@ func SaveLockFileRevisions(mode string, lockFileRevisions datastruct.MigraineRev
 			fileSaved = true
 		}
 	}
+}
+
+func WriteChangeLog(revisions datastruct.MigraineRevisions, params datastruct.WriteChangeLogParams) error {
+	fs := &afero.Afero{Fs: params.Fs}
+
+	if params.OnCreate {
+		SaveLockFileRevisions(params.Mode, revisions, params.Dir)
+	}
+
+	if params.Mode == datastruct.ModeChangeSet {
+		changeLogEntry := fmt.Sprintf("%s\n\n", params.Name)
+
+		f, err := fs.OpenFile(filepath.Join(params.Dir, params.Changeset, datastruct.ChangeLogFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer f.Close()
+
+		if noDoubles(f, params.Name) {
+			if _, err = f.WriteString(changeLogEntry); err != nil {
+				return fmt.Errorf("on writeChangeLog failed to write changelog: %w", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+func noDoubles(f afero.File, needle string) bool {
+	scanner := bufio.NewScanner(f)
+
+	for scanner.Scan() {
+		line := scanner.Text()
+
+		lineParts := strings.Split(line, " ")
+		if strings.EqualFold(needle, lineParts[len(lineParts)-1]) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func CreateDir(path string) error {
+	fs := afero.NewOsFs()
+	if err := fs.MkdirAll(path, os.ModePerm); err != nil {
+		return fmt.Errorf("on lock.CreateDir failed to create dir: %w", err)
+	}
+
+	return nil
 }

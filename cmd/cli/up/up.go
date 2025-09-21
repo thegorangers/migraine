@@ -59,6 +59,6 @@ func runE(v *viper.Viper) ExecuteCommand {
 			lint.WithLogger(slog.Default()),
 		)
 
-		return app.NewApp(v, storages.NewRepo(pool)).MigrateUp(cmd.Context(), v, linter)
+		return app.NewApp(v, storages.NewRepo(pool), nil).MigrateUp(cmd.Context(), v, linter)
 	}
 }

@@ -21,8 +21,7 @@ type Database interface {
 }
 
 type Repo struct {
-	conn ConnectionPool
-
+	conn   ConnectionPool
 	source Database
 }
 
