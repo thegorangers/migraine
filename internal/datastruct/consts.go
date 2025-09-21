@@ -8,6 +8,7 @@ const (
 	ModeFlag            = "mode"
 	DirFlag             = "dir"
 	ChangeSetFlag       = "change-set"
+	StrictFlag          = "strict"
 	EmptyString         = ""
 	MigrationsStr       = "migrations"
 	ChangeSetStart      = "// start change set"
