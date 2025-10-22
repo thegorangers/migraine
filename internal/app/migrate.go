@@ -24,12 +24,12 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 
 	fs := afero.NewOsFs()
 
-	migDir, err := a.GetConfigByKey(datastruct.MigrationsStr)
+	migDir, err := a.GetStringConfigByKey(datastruct.MigrationsStr)
 	if err != nil {
 		return err
 	}
 
-	mode, err := a.GetConfigByKey(datastruct.ModeFlag)
+	mode, err := a.GetStringConfigByKey(datastruct.ModeFlag)
 	if err != nil {
 		return err
 	}
