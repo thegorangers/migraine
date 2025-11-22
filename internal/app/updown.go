@@ -19,7 +19,7 @@ import (
 
 type PrepareMigrationResult struct {
 	lockFileRevisions datastruct.MigraineRevisions
-	mode              string
+	mode              datastruct.Mode
 }
 
 func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter) error {
@@ -31,8 +31,8 @@ func (a *App) MigrateUp(ctx context.Context, v *viper.Viper, linter *lint.Linter
 	return a.processUp(ctx, pmr.mode, pmr.lockFileRevisions)
 }
 
-func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions) error {
-	migDir, err := a.GetStringConfigByKey(datastruct.MigrationsStr)
+func (a *App) processUp(ctx context.Context, mode datastruct.Mode, lockFileRevisions datastruct.MigraineRevisions) error {
+	migDir, err := a.GetStringConfigByKey(datastruct.DefaultMigrationDir)
 	if err != nil {
 		return err
 	}
@@ -137,7 +137,7 @@ func (a *App) processUp(ctx context.Context, mode string, lockFileRevisions data
 		if err != nil {
 			return err
 		} else {
-			lock.SaveLockFileRevisions(mode, lockFileRevisions, migDir)
+			lock.SaveLockFileRevisions(datastruct.Mode(mode), lockFileRevisions, migDir)
 		}
 	}
 
@@ -150,11 +150,11 @@ func (a *App) MigrateDown(ctx context.Context, v *viper.Viper, linter *lint.Lint
 		return err
 	}
 
-	return a.processDown(ctx, pmr.mode, pmr.lockFileRevisions)
+	return a.processDown(ctx, datastruct.Mode(pmr.mode), pmr.lockFileRevisions)
 }
 
-func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions datastruct.MigraineRevisions) error {
-	migDir, err := a.GetStringConfigByKey(datastruct.MigrationsStr)
+func (a *App) processDown(ctx context.Context, mode datastruct.Mode, lockFileRevisions datastruct.MigraineRevisions) error {
+	migDir, err := a.GetStringConfigByKey(datastruct.DefaultMigrationDir)
 	if err != nil {
 		return err
 	}
@@ -221,7 +221,7 @@ func (a *App) processDown(ctx context.Context, mode string, lockFileRevisions da
 }
 
 func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *lint.Linter) (*PrepareMigrationResult, error) {
-	migDir, err := a.GetStringConfigByKey(datastruct.MigrationsStr)
+	migDir, err := a.GetStringConfigByKey(datastruct.DefaultMigrationDir)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +247,7 @@ func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *l
 	}
 
 	var lockFileRevisions datastruct.MigraineRevisions
-	switch mode {
+	switch datastruct.Mode(mode) {
 	case datastruct.ModeChangeSet:
 		lockFileRevisions, err = lock.ParseLockFileChangeSets(migDir)
 	case datastruct.ModePlain:
@@ -284,7 +284,7 @@ func (a *App) PrepareForMigration(ctx context.Context, v *viper.Viper, linter *l
 	}
 
 	return &PrepareMigrationResult{
-		mode:              mode,
+		mode:              datastruct.Mode(mode),
 		lockFileRevisions: lockFileRevisions,
 	}, nil
 }

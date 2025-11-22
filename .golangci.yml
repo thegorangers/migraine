@@ -33,6 +33,9 @@ linters:
             - github.com/spf13/cobra
             - github.com/spf13/viper
             - github.com/stretchr/testify
+            - github.com/samber/lo
+            - gopkg.in/yaml.v3
+            - go.uber.org/goleak
   exclusions:
     generated: lax
     presets:

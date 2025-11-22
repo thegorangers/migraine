@@ -25,7 +25,7 @@ func (f optionFunc) apply(o *options) {
 }
 
 type options struct {
-	mode      string
+	mode      datastruct.Mode
 	dir       string
 	changeSet string
 	fs        afero.Fs
@@ -174,7 +174,7 @@ func WithDirectory(dir string) Option {
 	})
 }
 
-func WithMode(mode string) Option {
+func WithMode(mode datastruct.Mode) Option {
 	return optionFunc(func(o *options) {
 		o.mode = mode
 	})

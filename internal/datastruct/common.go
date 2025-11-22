@@ -108,7 +108,7 @@ type ParsedGooseMigration struct {
 
 type WriteChangeLogParams struct {
 	Fs        *afero.Afero
-	Mode      string
+	Mode      Mode
 	Dir       string
 	Name      string
 	Changeset string

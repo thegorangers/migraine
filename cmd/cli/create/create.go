@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"github.com/thegorangers/migraine/internal/datastruct"
 
 	"github.com/thegorangers/migraine/internal/app"
 )
@@ -33,7 +34,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 		fm := app.NewFileManager(
 			v.GetString("name"),
 			app.WithDirectory(v.GetString("dir")),
-			app.WithMode(v.GetString("mode")),
+			app.WithMode(datastruct.Mode(v.GetString("mode"))),
 			app.WithChangeSet(v.GetString("change-set")),
 			app.WithLogger(slog.Default()),
 		)

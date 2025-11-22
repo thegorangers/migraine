@@ -162,4 +162,29 @@ migrations
 
 lint rules: https://docs.sqlfluff.com/en/stable/reference/rules.html
 
+## Source
+AS IS: source: file
+TO BE: source: file://migrations
 
+## Problems
+### UP
+* Если создать файлы миграций не через `create`, то в `changelog.lock` они не попадут и не выполнятся, это может быть не очевидно
+* command failed: ERROR: duplicate key value violates unique constraint \"migraine_revisions_checksum_key\" (SQLSTATE 23505)
+* Если пользователь забудет обновить хэши файлов и запушит, то при применении миграций, хэши в changelog и в бд будут отличаться. Можно добавить рекомендацию на добавление pre-commit hook для обновления хэшей миграций
+
+## Questions
+* Нужно ли считать хэш down миграций и как-то реагировать на их изменения, в том числе, запрещать rollback?
+
+## Ideas
+* В `lint` добавить проверку хэшей из changelog на файлах миграций. Можно будет запускать в pipeline
+* Добавить cmd `diff`, которую можно будет запустить в pipeline передав dsn и сравнить хэши в changelog и БД
+* Transactional: Включена по умолчанию для up и down. Можно отключив указав
+  * none - без транзакций
+  * up - транзакция только для up запроса
+  * down - транзакция только для down запроса
+
+### create
+* Добавить cmd `changeSet`, которая возьмет при помощи пакета semver вычислит последний тег в changelog и создаст новый
+
+### calc
+* Команда для рассчета хэшей по локальным файлам 
