@@ -134,7 +134,7 @@ func ParseLockFileChangeSets(migDir string) (datastruct.MigraineRevisions, error
 	return changeSets, nil
 }
 
-func SaveLockFileRevisions(mode string, lockFileRevisions datastruct.MigraineRevisions, migDir string) {
+func SaveLockFileRevisions(mode datastruct.Mode, lockFileRevisions datastruct.MigraineRevisions, migDir string) {
 	var fileSaved bool
 	for !fileSaved {
 		switch mode {

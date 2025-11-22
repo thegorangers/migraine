@@ -91,7 +91,7 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	v.SetDefault(StrategyFlag, "migraine")
 	v.SetDefault(DSNFlag, "")
 	v.SetDefault(SourceFlag, "file")
-	v.SetDefault(ModeFlag, "change-set")
+	v.SetDefault(ModeFlag, datastruct.ModeChangeSet)
 
 	v.AddConfigPath(".")
 	v.SetConfigName("migraine")
