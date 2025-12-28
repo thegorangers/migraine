@@ -35,3 +35,8 @@ where checksum = @checksum;
 update migraine_revisions
 set deleted_at = now()
 where tag = @tag;
+
+-- name: DeleteRevision :exec
+update migraine_revisions
+set deleted_at = now()
+where tag = @tag and name = @name and deleted_at is null;

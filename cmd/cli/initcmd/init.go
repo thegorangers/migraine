@@ -11,7 +11,7 @@ import (
 
 	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/datastruct"
-	"github.com/thegorangers/migraine/internal/storages"
+	"github.com/thegorangers/migraine/internal/repositories/migraine"
 )
 
 type ExecuteCommand func(cmd *cobra.Command, _ []string) error
@@ -39,11 +39,11 @@ func runE(v *viper.Viper) ExecuteCommand {
 
 		pool, err := pgxpool.New(cmd.Context(), v.GetString(datastruct.DSNFlag))
 		if err != nil {
-			return fmt.Errorf("couldn't connect to database: %w", err)
+			return fmt.Errorf("couldn't connect to changelog_to_db: %w", err)
 		}
 		defer pool.Close()
 
-		return app.NewApp(v, storages.NewRepo(pool), nil).CreateInitTable(cmd.Context())
+		return app.NewApp(v, migraine.NewRepo(pool), nil).CreateInitTable(cmd.Context())
 	}
 }
 

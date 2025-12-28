@@ -20,7 +20,7 @@ import (
 )
 
 func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Linter) error {
-	slog.Info("Migrate from goose")
+	slog.InfoContext(ctx, "Migrate from goose")
 
 	fs := afero.NewOsFs()
 
@@ -111,7 +111,9 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 	return nil
 }
 
-func createMigraineMigrationFroomGoose(idx int, parsedGooseMigration map[string]datastruct.ParsedGooseMigration, migDir string, mode datastruct.Mode) (*datastruct.ChangeSet, error) {
+func createMigraineMigrationFroomGoose(idx int, parsedGooseMigration map[string]datastruct.ParsedGooseMigration, migDir string, mode datastruct.Mode) (
+	*datastruct.ChangeSet, error,
+) {
 	fs := afero.NewOsFs()
 
 	migName := strconv.Itoa(idx) + "_" + parsedGooseMigration[datastruct.GooseUP].Name

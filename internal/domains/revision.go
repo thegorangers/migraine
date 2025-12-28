@@ -1,6 +1,10 @@
 package domains
 
-import "github.com/samber/lo"
+import (
+	"context"
+
+	"github.com/samber/lo"
+)
 
 type Revisions []*Revision
 
@@ -26,7 +30,7 @@ func (r *Revisions) Add(changeSet string, mig *Migration) Revisions {
 	return *r
 }
 
-func (r *Revision) Difference(second *Revision) *Revision {
+func (r *Revision) Difference(ctx context.Context, second *Revision) *Revision {
 	switch {
 	case r == nil:
 		return second
@@ -45,7 +49,7 @@ func (r *Revision) Difference(second *Revision) *Revision {
 
 	for i := range second.Migrations {
 		if v, ok := seen[second.Migrations[i].Name]; ok {
-			if revision := second.Migrations[i].Difference(v); revision != nil {
+			if revision := second.Migrations[i].Difference(ctx, v); revision != nil {
 				result.Migrations = append(result.Migrations, revision)
 			}
 		} else {

@@ -1,4 +1,5 @@
 [Installation]: docs/installation.md
+[User Guide]: docs/user_guide.md
 [Quick Start]: docs/quick_start.md
 [Documentation]: docs/installation.md
 [Support]: https://github.com/thegorangers/migraine/issues
@@ -17,7 +18,7 @@ The best medicine for migraine with migrations
 [![Tests on Linux, MacOS and Windows](https://github.com/thegorangers/migraine/workflows/Test/badge.svg)](https://github.com/thegorangers/migraine/actions?query=workflow%3ATest)
 [![Go Report Card](https://goreportcard.com/badge/github.com/thegorangers/migraine)](https://goreportcard.com/report/github.com/thegorangers/migraine)
 
-[Installation] | [Quick Start] | [Documentation] | [Support] | [Contributing]| [BrainStorming]
+[Installation] | [User Guide] | [Quick Start] | [Documentation] | [Support] | [Contributing] | [BrainStorming]
 
 ## Star History
 

@@ -86,3 +86,25 @@ task run -- up -d migrations
 ```shell
 task run -- down -d migrations
 ```
+
+
+```yaml
+  revisions:
+    - tag: v0.0.1
+      migrations:
+        - type: sql
+          name: create_users_table
+          # transactional не указан - используется default (both)
+
+        - type: sql
+          name: create_large_table
+          transactional: none  # Без транзакций (для больших DDL и CONCURRENTLY операций)
+
+        - type: sql
+          name: add_index
+          transactional: up    # Только UP в транзакции
+
+        - type: sql
+          name: migrate_data
+          transactional: down  # Только DOWN в транзакции
+```
