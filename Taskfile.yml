@@ -64,7 +64,19 @@ tasks:
     silent: true
     cmds:
       - go run ./... create {{.CLI_ARGS}}
+  run-diff:
+    silent: true
+    cmds:
+      - go run ./... diff {{.CLI_ARGS}}
   run-migrate:
     silent: true
     cmds:
       - go run ./... migrate {{.CLI_ARGS}}
+  run-apply:
+    silent: true
+    cmds:
+      - go run ./... apply {{.CLI_ARGS}}
+  run-rollout-undo:
+    silent: true
+    cmds:
+      - go run ./... rollout undo {{.CLI_ARGS}}

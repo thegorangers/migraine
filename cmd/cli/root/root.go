@@ -56,11 +56,12 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 		Level:     slog.Level(v.GetInt("logger.level")),
 	}
 
-	if v.GetString("logger.handler") == datastruct.LoggerHandlerJSON {
+	switch v.GetString("logger.handler") {
+	case datastruct.LoggerHandlerJSON:
 		return slog.NewJSONHandler(os.Stdout, opts)
+	default:
+		return slog.NewTextHandler(os.Stdout, opts)
 	}
-
-	return slog.NewTextHandler(os.Stdout, opts)
 }
 
 func setConfig(cmd *cobra.Command, v *viper.Viper) error {

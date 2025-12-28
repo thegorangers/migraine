@@ -1,27 +1,42 @@
 package datastruct
 
 const (
-	DSNFlag             = "dsn"
-	DefaultMigrationDir = "migrations"
-	ModeFlag            = "mode"
-	DirFlag             = "dir"
-	ChangeSetFlag       = "change-set"
-	StrictFlag          = "strict"
+	CodeGeneralError     = 1
+	CodeCommandNotFound  = 127
+	CodeScriptTerminated = 130
 )
 
 const (
-	EmptyString       = ""
-	ChangeSetStart    = "// start change set"
-	ChangeSetEnd      = "// end change set"
-	ModeUp            = "up"
-	ModeDown          = "down"
-	LoggerHandlerJSON = "json"
-	LoggerHandlerTEXT = "text"
+	EnvPrefix = "MIGRAINE"
+)
+
+const (
+	DSNFlag       = "dsn"
+	ModeFlag      = "mode"
+	DirFlag       = "dir"
+	NameFlag      = "name"
+	ChangeSetFlag = "change-set"
+	StrictFlag    = "strict"
+	StrategyFlag  = "strategy"
+	SourceFlag    = "source"
+	ConfigFlag    = "config"
+)
+
+const (
+	DefaultMigrationDir = "migrations"
+	DefaultChangeSet    = "none"
+	EmptyString         = ""
+	ChangeSetStart      = "// start change set"
+	ChangeSetEnd        = "// end change set"
+	ModeUp              = "up"
+	ModeDown            = "down"
+	LoggerHandlerJSON   = "json"
+	LoggerHandlerTEXT   = "text"
 
 	MigrationTemplate     = "-- +tx\n"
 	MigrationTemplateNoTx = "-- -tx\n"
 
-	ChangeLogFileName = "changelog.lock"
+	ChangeLogFileName = "changelog.yml"
 
 	GooseUpMark             = "-- +goose Up"
 	GooseDownMark           = "-- +goose Down"

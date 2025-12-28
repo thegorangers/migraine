@@ -2,7 +2,7 @@
 
 version: "2"
 run:
-  go: "1.23"
+  go: "1.24"
   relative-path-mode: gomod
   modules-download-mode: mod
   issues-exit-code: 1
@@ -26,9 +26,10 @@ linters:
         main:
           allow:
             - $gostd
-            - golang.org/x/sync/errgroup
+            - golang.org/x
             - github.com/thegorangers/migraine
             - github.com/jackc/pgx/v5
+            - github.com/rogpeppe/go-internal/semver
             - github.com/spf13/afero
             - github.com/spf13/cobra
             - github.com/spf13/viper
@@ -36,6 +37,10 @@ linters:
             - github.com/samber/lo
             - gopkg.in/yaml.v3
             - go.uber.org/goleak
+    godot:
+      scope: toplevel
+      period: false
+      capital: true
   exclusions:
     generated: lax
     presets:

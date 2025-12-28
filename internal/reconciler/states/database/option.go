@@ -1,11 +1,10 @@
-package local
+package database
 
 import (
 	"log/slog"
-
-	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
+// Option configures the Apply use case.
 type Option interface {
 	apply(o *options)
 }
@@ -17,26 +16,18 @@ func (f optionFunc) apply(o *options) {
 }
 
 type options struct {
-	dirPath string
-	logger  *slog.Logger
+	logger *slog.Logger
 }
 
 func defaultOptions() options {
 	return options{
-		dirPath: datastruct.DefaultMigrationDir,
-		//nolint:exhaustruct
 		logger: slog.Default(),
 	}
 }
 
+// WithLogger sets the logger.
 func WithLogger(logger *slog.Logger) Option {
 	return optionFunc(func(o *options) {
 		o.logger = logger
-	})
-}
-
-func WithDirPath(dp string) Option {
-	return optionFunc(func(o *options) {
-		o.dirPath = dp
 	})
 }
