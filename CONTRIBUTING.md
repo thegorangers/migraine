@@ -6,7 +6,7 @@ Thank you for your interest in contributing to Migraine! We appreciate your help
 
 - **Check existing issues and PRs** to avoid duplicating work
 - **For significant changes**, create an issue first to discuss your idea and approach
-- **Follow our Code of Conduct** (see `CODE_OF_CONDUCT.md`)
+- **Follow our Code of Conduct** (see [CODE_OF_CONDUCT](CODE_OF_CONDUCT.md))
 
 ## Development Environment
 
@@ -177,7 +177,7 @@ If CI fails, review the logs and fix the issues.
 
 - Use sqlc for type-safe database access
 - Write both `up` and `down` migrations
-- Include transaction headers (`-- +tx` or `-- -tx`) in migration files
+- Configure transaction behavior in `changelog.yml` (not in migration files)
 - Test migrations both up and down
 
 ## Reporting Security Issues
@@ -185,7 +185,7 @@ If CI fails, review the logs and fix the issues.
 **Do not report security vulnerabilities publicly.**
 
 - Use GitHub Security Advisories (if enabled)
-- Or contact maintainers privately at: [to be specified - add security email]
+- Or contact maintainers privately at: [devs@gorangers.dev](mailto:devs+github@gorangers.dev)
 - Provide detailed information to help us reproduce and fix the issue
 
 ## Getting Help
