@@ -47,7 +47,7 @@ FROM t;
 		},
 		{
 			name: "custom_limit_120_under_ok",
-			linter: layout.NewLongLines(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewLongLines(layout.WithSettings(map[string]any{
 				"max_line_length": 120,
 			})),
 			args: args{
@@ -59,7 +59,7 @@ FROM t;
 		},
 		{
 			name: "custom_limit_120_over_fails",
-			linter: layout.NewLongLines(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewLongLines(layout.WithSettings(map[string]any{
 				"max_line_length": 120,
 			})),
 			args: args{
@@ -71,7 +71,7 @@ FROM t;
 		},
 		{
 			name: "disabled_by_zero_max_ok",
-			linter: layout.NewLongLines(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewLongLines(layout.WithSettings(map[string]any{
 				"max_line_length": 0,
 			})),
 			args: args{
@@ -83,7 +83,7 @@ FROM t;
 		},
 		{
 			name: "long_comment_line_ignored_when_flag_set",
-			linter: layout.NewLongLines(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewLongLines(layout.WithSettings(map[string]any{
 				"ignore_comment_lines": true,
 			})),
 			args: args{

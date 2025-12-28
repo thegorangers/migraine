@@ -36,7 +36,8 @@ const (
 	MigrationTemplate     = "-- +tx\n"
 	MigrationTemplateNoTx = "-- -tx\n"
 
-	ChangeLogFileName = "changelog.yml"
+	MigraineConfigFileName = "migraine.yaml"
+	ChangeLogFileName      = "changelog.yml"
 
 	GooseUpMark             = "-- +goose Up"
 	GooseDownMark           = "-- +goose Down"

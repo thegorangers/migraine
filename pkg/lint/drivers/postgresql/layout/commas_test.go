@@ -24,7 +24,7 @@ func TestCommas_Lint(t *testing.T) {
 	}{
 		{
 			name: "success leading commas",
-			linter: layout.NewCommas(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewCommas(layout.WithSettings(map[string]any{
 				"line_position": "leading",
 			})),
 			args: args{

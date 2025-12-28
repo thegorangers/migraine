@@ -262,7 +262,7 @@ Without database connection, only Phase 1 executes (local → changelog sync).
 
 ```yaml
 dsn: "postgres://user:pass@localhost:5432/db"
-migrations: "./migrations"
+dir: "./migrations"
 ```
 
 ## Behavior Details
