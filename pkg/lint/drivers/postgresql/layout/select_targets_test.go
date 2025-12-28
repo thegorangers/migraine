@@ -88,7 +88,7 @@ FROM foo;
 		},
 		{
 			name: "bad, wildcard on single line when use setting wildcard_policy",
-			linter: layout.NewSelectTargets(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewSelectTargets(layout.WithSettings(map[string]any{
 				"wildcard_policy": "multiple",
 			})),
 			args: args{
@@ -102,7 +102,7 @@ FROM foo;
 		},
 		{
 			name: "good, wildcard on new line when use setting wildcard_policy",
-			linter: layout.NewSelectTargets(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewSelectTargets(layout.WithSettings(map[string]any{
 				"wildcard_policy": "multiple",
 			})),
 			args: args{

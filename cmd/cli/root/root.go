@@ -67,7 +67,7 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	var cfgFile string
 
-	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", "migraine.yaml", "config file")
+	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", datastruct.MigraineConfigFileName, "config file")
 	cmd.PersistentFlags().String(StrategyFlag, "", "Migration strategy. migraine|golang-migrate|goose|etc")
 	cmd.PersistentFlags().String(DSNFlag, "", "DSN string for your db")
 	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type. file|s3|etc")

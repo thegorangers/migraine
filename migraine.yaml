@@ -1,9 +1,8 @@
-
 dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
 mode: change-set
 source: file
 strategy: migraine
-migrations: migrations
+dir: migrations
 linters:
 #    layout.spacing: # LT01 # TODO на доработку
     layout.indent: # LT02

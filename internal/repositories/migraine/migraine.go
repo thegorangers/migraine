@@ -208,15 +208,15 @@ func (r *Repo) DeleteMigration(ctx context.Context, tag, name string) error {
 }
 
 // DBTX interface implementation - delegate to conn
-func (r *Repo) Exec(ctx context.Context, sql string, args ...interface{}) (pgconn.CommandTag, error) {
+func (r *Repo) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	return r.conn.Exec(ctx, sql, args...)
 }
 
-func (r *Repo) Query(ctx context.Context, sql string, args ...interface{}) (pgx.Rows, error) {
+func (r *Repo) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	return r.conn.Query(ctx, sql, args...)
 }
 
-func (r *Repo) QueryRow(ctx context.Context, sql string, args ...interface{}) pgx.Row {
+func (r *Repo) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	return r.conn.QueryRow(ctx, sql, args...)
 }
 

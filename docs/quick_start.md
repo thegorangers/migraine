@@ -11,7 +11,7 @@ dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
 mode: change-set # or plain
 source: file
 strategy: migraine
-migrations: migrations # directory with migration files
+dir: migrations # directory with migration files
 linters:
 #    layout.spacing: # LT01 # TODO refactoring
     layout.indent: # LT02

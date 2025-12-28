@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/app"
+	"github.com/thegorangers/migraine/internal/config"
 	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 )
@@ -48,10 +50,20 @@ func runE(v *viper.Viper) ExecuteCommand {
 }
 
 func postRunE(v *viper.Viper) ExecuteCommand {
-	return func(_ *cobra.Command, _ []string) error {
+	return func(cmd *cobra.Command, _ []string) error {
 		if err := v.ReadInConfig(); errors.Is(err, fs.ErrNotExist) {
-			// TODO сейчас в конфиг попадают лишние параметры
-			return v.WriteConfig()
+			// Use Builder pattern to create and write config
+			configFile := v.ConfigFileUsed()
+			if configFile == "" {
+				configFile = datastruct.MigraineConfigFileName
+			}
+
+			return config.NewBuilder(
+				config.WithViper(v),
+				config.WithFileName(configFile),
+				config.WithLogger(slog.Default()),
+				config.WithOutputWriter(cmd.OutOrStdout()),
+			).Build(cmd.Context())
 		}
 
 		return nil

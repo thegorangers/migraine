@@ -39,7 +39,7 @@ func TestFunctions_Lint(t *testing.T) {
 				ctx:   context.Background(),
 				input: "SELECT count (*) FROM table",
 			},
-			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
+			wantErr: func(t assert.TestingT, err error, i ...any) bool {
 				return assert.ErrorContains(t, err, layout.ErrHasSpaceAfterFunction.Error(), i...)
 			},
 		},

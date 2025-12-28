@@ -70,7 +70,7 @@ FROM zoo
 		},
 		{
 			name: "good, a * b. trailing",
-			linter: layout.NewOperators(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewOperators(layout.WithSettings(map[string]any{
 				"line_position": "trailing",
 			})),
 			args: args{
