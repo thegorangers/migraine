@@ -36,6 +36,10 @@ source: file
 strategy: migraine
 dir: migrations # directory with migration files
 linters:
+  layout.spacing: # LT01 - Inappropriate spacing
+    align_types: false         # Allow multi-space alignment of column types
+    align_default: false       # Allow multi-space alignment of DEFAULT clauses
+    align_nullabilities: false # Allow multi-space alignment of NOT NULL/NULL keywords
   layout.indent: # LT02
     indent_unit: space
     tab_space_size: 4
@@ -320,6 +324,7 @@ migraine lint -d migrations
 ```
 
 **Available linting rules:**
+- LT01: Inappropriate spacing
 - LT02: Indentation (spaces/tabs, size)
 - LT03: Operator positioning (leading/trailing)
 - LT04: Comma positioning (leading/trailing)
