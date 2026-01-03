@@ -179,6 +179,12 @@ func (b *Builder) getLinterComment(linterName string) string {
 // getLinterDefaults returns default values for a specific linter
 func (b *Builder) getLinterDefaults(linterName string) map[string]any {
 	switch linterName {
+	case "layout.spacing":
+		return map[string]any{
+			"align_types":         false,
+			"align_default":       false,
+			"align_nullabilities": false,
+		}
 	case "layout.indent":
 		return map[string]any{
 			"indent_unit":    "space",

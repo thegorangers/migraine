@@ -158,6 +158,51 @@ func TestBuilder_Build(t *testing.T) {
 			wantErr: assert.NoError,
 		},
 		{
+			name: "config with spacing linter enabled",
+			viperConfig: map[string]any{
+				"mode": "change-set",
+				"linters": map[string]any{
+					"layout.spacing": map[string]any{
+						"align_types":         true,
+						"align_default":       true,
+						"align_nullabilities": true,
+					},
+				},
+			},
+			wantContains: []string{
+				"linters:",
+				"layout.spacing: # LT01",
+				"align_types: true",
+				"align_default: true",
+				"align_nullabilities: true",
+			},
+			wantNotContain: []string{
+				"# layout.spacing:",
+			},
+			wantErr: assert.NoError,
+		},
+		{
+			name: "config with spacing linter partial settings",
+			viperConfig: map[string]any{
+				"mode": "change-set",
+				"linters": map[string]any{
+					"layout.spacing": map[string]any{
+						"align_types": true,
+					},
+				},
+			},
+			wantContains: []string{
+				"linters:",
+				"layout.spacing: # LT01",
+				"align_types: true",
+			},
+			wantNotContain: []string{
+				"align_default:",
+				"align_nullabilities:",
+			},
+			wantErr: assert.NoError,
+		},
+		{
 			name: "config with strict mode",
 			viperConfig: map[string]any{
 				"mode":   "change-set",
@@ -250,7 +295,11 @@ func TestBuilder_Build_AllLintersEnabled(t *testing.T) {
 
 	// Enable all linters
 	allLinters := map[string]any{
-		"layout.spacing":          map[string]any{},
+		"layout.spacing": map[string]any{
+			"align_types":         false,
+			"align_default":       false,
+			"align_nullabilities": false,
+		},
 		"layout.indent":           map[string]any{"indent_unit": "space", "tab_space_size": 4},
 		"layout.operators":        map[string]any{"line_position": "leading"},
 		"layout.commas":           map[string]any{"line_position": "trailing"},
@@ -551,4 +600,113 @@ func TestBuilder_Build_NestedLinterSettings(t *testing.T) {
 	assert.Contains(t, configStr, "nested:")
 	assert.Contains(t, configStr, "deep:")
 	assert.Contains(t, configStr, "value: test")
+}
+
+func TestBuilder_Build_SpacingLinterDefaults(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		viperConfig  map[string]any
+		wantContains []string
+	}{
+		{
+			name: "spacing linter disabled shows commented defaults",
+			viperConfig: map[string]any{
+				"mode": "change-set",
+			},
+			wantContains: []string{
+				"# layout.spacing: # LT01 - Inappropriate spacing",
+				"#     align_types: false",
+				"#     align_default: false",
+				"#     align_nullabilities: false",
+			},
+		},
+		{
+			name: "spacing linter enabled with defaults",
+			viperConfig: map[string]any{
+				"mode": "change-set",
+				"linters": map[string]any{
+					"layout.spacing": map[string]any{
+						"align_types":         false,
+						"align_default":       false,
+						"align_nullabilities": false,
+					},
+				},
+			},
+			wantContains: []string{
+				"layout.spacing: # LT01 - Inappropriate spacing",
+				"align_types: false",
+				"align_default: false",
+				"align_nullabilities: false",
+			},
+		},
+		{
+			name: "spacing linter enabled with all true",
+			viperConfig: map[string]any{
+				"mode": "change-set",
+				"linters": map[string]any{
+					"layout.spacing": map[string]any{
+						"align_types":         true,
+						"align_default":       true,
+						"align_nullabilities": true,
+					},
+				},
+			},
+			wantContains: []string{
+				"layout.spacing: # LT01 - Inappropriate spacing",
+				"align_types: true",
+				"align_default: true",
+				"align_nullabilities: true",
+			},
+		},
+		{
+			name: "spacing linter with mixed settings",
+			viperConfig: map[string]any{
+				"mode": "change-set",
+				"linters": map[string]any{
+					"layout.spacing": map[string]any{
+						"align_types":   true,
+						"align_default": false,
+					},
+				},
+			},
+			wantContains: []string{
+				"layout.spacing: # LT01 - Inappropriate spacing",
+				"align_types: true",
+				"align_default: false",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tmpDir := t.TempDir()
+			configFile := filepath.Join(tmpDir, "migraine.yaml")
+
+			v := viper.New()
+			for key, value := range tt.viperConfig {
+				v.Set(key, value)
+			}
+
+			builder := config.NewBuilder(
+				config.WithViper(v),
+				config.WithFileName(configFile),
+			)
+
+			err := builder.Build(context.Background())
+			require.NoError(t, err)
+
+			content, err := os.ReadFile(configFile)
+			require.NoError(t, err)
+
+			configStr := string(content)
+
+			for _, want := range tt.wantContains {
+				assert.Contains(t, configStr, want, "config should contain: %s", want)
+			}
+		})
+	}
 }

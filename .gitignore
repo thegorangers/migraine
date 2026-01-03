@@ -40,3 +40,4 @@ internal/datasource/*
 tmp
 internal/pkg/antlr4
 migrations
+migraine.yaml
