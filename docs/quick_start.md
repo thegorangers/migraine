@@ -13,7 +13,10 @@ source: file
 strategy: migraine
 dir: migrations # directory with migration files
 linters:
-#    layout.spacing: # LT01 # TODO refactoring
+    layout.spacing: # LT01 - Inappropriate spacing
+        align_types: false         # Allow multi-space alignment of column types (CREATE TABLE, ALTER TABLE ADD COLUMN)
+        align_default: false       # Allow multi-space alignment of DEFAULT clauses
+        align_nullabilities: false # Allow multi-space alignment of NOT NULL/NULL keywords
     layout.indent: # LT02
         indent_unit: space
         tab_space_size: 4

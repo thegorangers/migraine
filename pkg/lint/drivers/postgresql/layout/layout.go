@@ -5,6 +5,11 @@ import "errors"
 const errFormat = "L:\t%d | P:\t%d | C:\t%s | %w"
 
 const (
+	// LT01
+	alignTypesKey         = "align_types"
+	alignDefaultKey       = "align_default"
+	alignNullabilitiesKey = "align_nullabilities"
+
 	// LT02
 	indentUnitKey   = "indent_unit"
 	tabSpaceSizeKey = "tab_space_size"
@@ -37,6 +42,9 @@ var (
 	ErrLeadingOperator       = errors.New("expected only leading near line breaks")
 	ErrTrailingOperator      = errors.New("expected only trailing near line breaks")
 	ErrTooManySpaces         = errors.New("expected only single space before function name identifier")
+	ErrTypesNotAligned       = errors.New("column types are not aligned")
+	ErrDefaultNotAligned     = errors.New("DEFAULT clauses are not aligned")
+	ErrNullabilityNotAligned = errors.New("nullability constraints are not aligned")
 	ErrNeedSpaceAfterUsing   = errors.New("expected single whitespace between 'USING' keyword and start bracket '('")
 	ErrTrailingWhitespace    = errors.New("unnecessary trailing whitespace")
 	ErrMissingNewline        = errors.New("files must end with a single trailing newline")
