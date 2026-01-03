@@ -10,7 +10,7 @@ import (
 
 	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/datastruct"
-	"github.com/thegorangers/migraine/internal/storages"
+	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	"github.com/thegorangers/migraine/pkg/lint"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
@@ -46,9 +46,13 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 func runE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
+		if v.GetBool("v2") {
+			// TODO: implement v2 migrations using usecases.RunMigrations
+			return nil
+		}
 		pool, err := pgxpool.New(cmd.Context(), v.GetString(datastruct.DSNFlag))
 		if err != nil {
-			return fmt.Errorf("couldn't connect to database: %w", err)
+			return fmt.Errorf("couldn't connect to changelog_to_db: %w", err)
 		}
 		defer pool.Close()
 
@@ -63,6 +67,6 @@ func runE(v *viper.Viper) ExecuteCommand {
 			lint.WithLogger(slog.Default()),
 		)
 
-		return app.NewApp(v, storages.NewRepo(pool), nil).MigrateUp(cmd.Context(), v, linter)
+		return app.NewApp(v, migraine.NewRepo(pool), nil).MigrateUp(cmd.Context(), v, linter)
 	}
 }

@@ -22,7 +22,7 @@ func TestMain(m *testing.M) {
 }
 
 func ErrorWrap(e error) assert.ErrorAssertionFunc {
-	return func(t assert.TestingT, err error, i ...interface{}) bool {
+	return func(t assert.TestingT, err error, i ...any) bool {
 		return assert.ErrorContains(t, err, e.Error(), i...)
 	}
 }

@@ -1,0 +1,101 @@
+package apply
+
+import (
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+
+	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/repositories/migraine"
+	applyuc "github.com/thegorangers/migraine/internal/usecases/apply"
+	"github.com/thegorangers/migraine/internal/utils/prompt"
+)
+
+const (
+	changelogFileFlag = "changelog"
+	changeSetFlag     = "change-set"
+)
+
+// NewCommand creates the apply command.
+func NewCommand(v *viper.Viper) (*cobra.Command, error) {
+	//nolint:exhaustruct
+	cmd := &cobra.Command{
+		Use:   "apply",
+		Short: "Apply migration changes to synchronize local_to_changelog files, changelog, and changelog_to_db",
+		Long: `Apply performs reconciliation between three states:
+  1. Local migration files (source of truth for new migrations)
+  2. changelog.yml (tracked state)
+  3. Database (applied migrations)
+
+The apply command will:
+  - Auto-update changelog.yml with new local_to_changelog files
+  - Show migration plan for changelog_to_db changes
+  - Apply migrations after user confirmation
+
+This command is similar to 'kubectl apply' in Kubernetes.`,
+		RunE: runE(v),
+	}
+
+	cmd.Flags().StringP(datastruct.DirFlag, "d", datastruct.DefaultMigrationDir, "Directory containing migrations")
+	cmd.Flags().String(changelogFileFlag, datastruct.ChangeLogFileName, "Changelog file name")
+	cmd.Flags().String(changeSetFlag, "", "Target change-set version (e.g., v0.0.2)")
+
+	err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag))
+	if err != nil {
+		return nil, err
+	}
+
+	err = v.BindPFlag(changelogFileFlag, cmd.Flags().Lookup(changelogFileFlag))
+	if err != nil {
+		return nil, err
+	}
+
+	err = v.BindPFlag(changeSetFlag, cmd.Flags().Lookup(changeSetFlag))
+	if err != nil {
+		return nil, err
+	}
+
+	return cmd, nil
+}
+
+func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
+	return func(cmd *cobra.Command, _ []string) error {
+		ctx := cmd.Context()
+		logger := slog.Default()
+
+		migrationDir := v.GetString(datastruct.DirFlag)
+		changelogFile := v.GetString(changelogFileFlag)
+		targetChangeSet := v.GetString(changeSetFlag)
+
+		pool, err := pgxpool.New(ctx, v.GetString(datastruct.DSNFlag))
+		if err != nil {
+			return fmt.Errorf("failed to connect to database: %w", err)
+		}
+		defer pool.Close()
+
+		repo := migraine.NewRepo(pool)
+
+		confirmPrompt := prompt.New(
+			prompt.WithMessage[bool]("Do you want to apply these migrations? [y/N]: "),
+			prompt.WithChallenge(func(s string) bool {
+				return slices.Contains([]string{"y", "yes"}, strings.TrimSpace(strings.ToLower(s)))
+			}),
+		)
+
+		uc := applyuc.New(
+			applyuc.WithRepo(repo),
+			applyuc.WithMigrationDir(migrationDir),
+			applyuc.WithChangelogFile(changelogFile),
+			applyuc.WithTargetChangeSet(targetChangeSet),
+			applyuc.WithConfirmFunc(confirmPrompt.Prompt),
+			applyuc.WithLogger(logger),
+		)
+
+		return uc.Execute(ctx)
+	}
+}

@@ -56,17 +56,18 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 		Level:     slog.Level(v.GetInt("logger.level")),
 	}
 
-	if v.GetString("logger.handler") == datastruct.LoggerHandlerJSON {
+	switch v.GetString("logger.handler") {
+	case datastruct.LoggerHandlerJSON:
 		return slog.NewJSONHandler(os.Stdout, opts)
+	default:
+		return slog.NewTextHandler(os.Stdout, opts)
 	}
-
-	return slog.NewTextHandler(os.Stdout, opts)
 }
 
 func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	var cfgFile string
 
-	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", "migraine.yaml", "config file")
+	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", datastruct.MigraineConfigFileName, "config file")
 	cmd.PersistentFlags().String(StrategyFlag, "", "Migration strategy. migraine|golang-migrate|goose|etc")
 	cmd.PersistentFlags().String(DSNFlag, "", "DSN string for your db")
 	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type. file|s3|etc")
@@ -91,7 +92,7 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	v.SetDefault(StrategyFlag, "migraine")
 	v.SetDefault(DSNFlag, "")
 	v.SetDefault(SourceFlag, "file")
-	v.SetDefault(ModeFlag, "change-set")
+	v.SetDefault(ModeFlag, datastruct.ModeChangeSet)
 
 	v.AddConfigPath(".")
 	v.SetConfigName("migraine")

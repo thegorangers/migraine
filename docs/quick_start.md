@@ -11,9 +11,12 @@ dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
 mode: change-set # or plain
 source: file
 strategy: migraine
-migrations: migrations # directory with migration files
+dir: migrations # directory with migration files
 linters:
-#    layout.spacing: # LT01 # TODO refactoring
+    layout.spacing: # LT01 - Inappropriate spacing
+        align_types: false         # Allow multi-space alignment of column types (CREATE TABLE, ALTER TABLE ADD COLUMN)
+        align_default: false       # Allow multi-space alignment of DEFAULT clauses
+        align_nullabilities: false # Allow multi-space alignment of NOT NULL/NULL keywords
     layout.indent: # LT02
         indent_unit: space
         tab_space_size: 4
@@ -85,4 +88,26 @@ task run -- up -d migrations
 > Rollback migration
 ```shell
 task run -- down -d migrations
+```
+
+
+```yaml
+  revisions:
+    - tag: v0.0.1
+      migrations:
+        - type: sql
+          name: create_users_table
+          # transactional не указан - используется default (both)
+
+        - type: sql
+          name: create_large_table
+          transactional: none  # Без транзакций (для больших DDL и CONCURRENTLY операций)
+
+        - type: sql
+          name: add_index
+          transactional: up    # Только UP в транзакции
+
+        - type: sql
+          name: migrate_data
+          transactional: down  # Только DOWN в транзакции
 ```

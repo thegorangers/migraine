@@ -1,0 +1,119 @@
+package database
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+
+	"github.com/thegorangers/migraine/internal/datasource/revisions"
+	"github.com/thegorangers/migraine/internal/domains"
+)
+
+// RevisionRepository interface for getting revisions from database
+type RevisionRepository interface {
+	revisions.DBTX
+	GetRevisions(ctx context.Context) (*domains.Changelog, error)
+	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
+	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
+}
+
+// StateProvider provides state from database (migraine_revisions table)
+type StateProvider struct {
+	repo         RevisionRepository
+	migrationDir string
+	logger       *slog.Logger
+	opts         options
+}
+
+// NewStateProvider creates provider for database state
+func NewStateProvider(
+	repo RevisionRepository,
+	migrationDir string,
+	logger *slog.Logger,
+	opts ...Option,
+) *StateProvider {
+	o := defaultOptions()
+	for _, opt := range opts {
+		opt.apply(&o)
+	}
+
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	return &StateProvider{
+		repo:         repo,
+		migrationDir: migrationDir,
+		logger:       logger,
+		opts:         o,
+	}
+}
+
+// GetState retrieves migration state from database
+func (p *StateProvider) GetState(ctx context.Context) (*domains.Changelog, error) {
+	return p.repo.GetRevisions(ctx)
+}
+
+// WriteState applies changes to database by comparing with current state
+func (p *StateProvider) WriteState(ctx context.Context, desired *domains.Changelog) error {
+	// This would require a full reconciliation logic
+	// For now, this is a placeholder that should not be used directly
+	// The actual write operations happen through ApplyMigration/RollbackMigration
+	return fmt.Errorf("WriteState not implemented - use ApplyMigration/RollbackMigration instead")
+}
+
+// ApplyMigration reads and executes .up.sql file
+// This implements reconciler.MigrationExecutor interface
+func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
+	p.logger.DebugContext(ctx, "Reading migration file", "tag", tag, "name", migration.Name, "type", "up")
+
+	// Build file path
+	fileName := fmt.Sprintf("%s.up.%s", migration.Name, migration.Type.String())
+	filePath := filepath.Join(p.migrationDir, tag, fileName)
+
+	// Read SQL content
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return fmt.Errorf("failed to read migration file %s: %w", filePath, err)
+	}
+
+	p.logger.DebugContext(ctx, "Executing migration", "tag", tag, "name", migration.Name)
+
+	// Delegate to repository
+	if err := p.repo.ApplyMigrationFromFile(ctx, tag, migration, string(content)); err != nil {
+		return fmt.Errorf("failed to apply migration: %w", err)
+	}
+
+	p.logger.InfoContext(ctx, "Migration applied successfully", "tag", tag, "name", migration.Name)
+
+	return nil
+}
+
+// RollbackMigration reads and executes .down.sql file
+// This implements reconciler.MigrationExecutor interface
+func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
+	p.logger.DebugContext(ctx, "Reading rollback migration file", "tag", tag, "name", migration.Name, "type", "down")
+
+	// Build file path
+	fileName := fmt.Sprintf("%s.down.%s", migration.Name, migration.Type.String())
+	filePath := filepath.Join(p.migrationDir, tag, fileName)
+
+	// Read SQL content
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return fmt.Errorf("failed to read migration file %s: %w", filePath, err)
+	}
+
+	p.logger.DebugContext(ctx, "Executing rollback migration", "tag", tag, "name", migration.Name)
+
+	// Delegate to repository
+	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, string(content)); err != nil {
+		return fmt.Errorf("failed to rollback migration: %w", err)
+	}
+
+	p.logger.InfoContext(ctx, "Migration rolled back successfully", "tag", tag, "name", migration.Name)
+
+	return nil
+}

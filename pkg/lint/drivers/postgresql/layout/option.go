@@ -35,6 +35,8 @@ func WithLogger(logger *slog.Logger) Option {
 
 func WithSettings(settings map[string]any) Option {
 	return optionFunc(func(o *options) {
-		o.settings = settings
+		if settings != nil {
+			o.settings = settings
+		}
 	})
 }

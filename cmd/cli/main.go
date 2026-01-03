@@ -12,14 +12,18 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/thegorangers/migraine/cmd/cli/apply"
 	"github.com/thegorangers/migraine/cmd/cli/create"
+	"github.com/thegorangers/migraine/cmd/cli/diff"
 	"github.com/thegorangers/migraine/cmd/cli/down"
 	"github.com/thegorangers/migraine/cmd/cli/initcmd"
 	"github.com/thegorangers/migraine/cmd/cli/lint"
 	"github.com/thegorangers/migraine/cmd/cli/migrate"
+	"github.com/thegorangers/migraine/cmd/cli/rollout"
 	"github.com/thegorangers/migraine/cmd/cli/root"
 	"github.com/thegorangers/migraine/cmd/cli/up"
 	"github.com/thegorangers/migraine/cmd/cli/version"
+	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 type ExecuteCommand func(*viper.Viper) (*cobra.Command, error)
@@ -31,13 +35,13 @@ func main() {
 	v := viper.New()
 
 	if err := execute(ctx, v); err != nil {
-		code := 1
+		code := datastruct.CodeGeneralError
 
 		switch {
 		case errors.Is(err, context.Canceled):
-			code = 130
+			code = datastruct.CodeScriptTerminated
 		case strings.Contains(err.Error(), "unknown command"):
-			code = 127
+			code = datastruct.CodeCommandNotFound
 		}
 
 		slog.Default().ErrorContext(ctx, "Application failure", slog.Any("error", err), slog.Int("code", code))
@@ -54,6 +58,9 @@ func execute(ctx context.Context, v *viper.Viper) error {
 		up.NewCommand,
 		down.NewCommand,
 		migrate.NewCommand,
+		apply.NewCommand,
+		rollout.NewCommand,
+		diff.NewCommand,
 	}
 
 	rootCmd, err := root.NewCommand(v)

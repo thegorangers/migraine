@@ -20,11 +20,11 @@ import (
 )
 
 func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Linter) error {
-	slog.Info("Migrate from goose")
+	slog.InfoContext(ctx, "Migrate from goose")
 
 	fs := afero.NewOsFs()
 
-	migDir, err := a.GetStringConfigByKey(datastruct.MigrationsStr)
+	migDir, err := a.GetStringConfigByKey(datastruct.DefaultMigrationDir)
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 	css := make(datastruct.MigraineRevisions, 0, 100)
 
 	for idx, parsedGooseMigration := range parsedGooseMigrations {
-		cs, err := createMigraineMigrationFroomGoose(idx, parsedGooseMigration, migDir, mode)
+		cs, err := createMigraineMigrationFroomGoose(idx, parsedGooseMigration, migDir, datastruct.Mode(mode))
 		if err != nil {
 			return fmt.Errorf("on migrate : on createMigraineMigrationFroomGoose : %w", err)
 		}
@@ -95,7 +95,7 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 		}
 	}
 
-	switch mode {
+	switch datastruct.Mode(mode) {
 	case datastruct.ModeChangeSet:
 		if err := css.SaveChangeSets(migDir); err != nil {
 			return fmt.Errorf("on migrate : on SaveChangeSets : %w", err)
@@ -111,7 +111,9 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 	return nil
 }
 
-func createMigraineMigrationFroomGoose(idx int, parsedGooseMigration map[string]datastruct.ParsedGooseMigration, migDir, mode string) (*datastruct.ChangeSet, error) {
+func createMigraineMigrationFroomGoose(idx int, parsedGooseMigration map[string]datastruct.ParsedGooseMigration, migDir string, mode datastruct.Mode) (
+	*datastruct.ChangeSet, error,
+) {
 	fs := afero.NewOsFs()
 
 	migName := strconv.Itoa(idx) + "_" + parsedGooseMigration[datastruct.GooseUP].Name
