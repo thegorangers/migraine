@@ -2,6 +2,7 @@ package datastruct
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -81,15 +82,15 @@ func (mr MigraineRevisions) SaveChangeSets(migDir string) error {
 	return os.WriteFile(lockFile, buf.Bytes(), 0o644)
 }
 
-func (mr MigraineRevisions) List() {
+func (mr MigraineRevisions) List(ctx context.Context) {
 	for _, cs := range mr {
-		slog.Info("change set start", slog.String("tag", cs.Tag))
+		slog.InfoContext(ctx, "change set start", slog.String("tag", cs.Tag))
 
 		for _, mig := range cs.Migrations {
-			slog.Info("migration", slog.Any("", fmt.Sprintf("%+v", mig)))
+			slog.InfoContext(ctx, "migration", slog.Any("", fmt.Sprintf("%+v", mig)))
 		}
 
-		slog.Info("change set end", slog.String("tag", cs.Tag))
+		slog.InfoContext(ctx, "change set end", slog.String("tag", cs.Tag))
 	}
 }
 
@@ -108,7 +109,7 @@ type ParsedGooseMigration struct {
 
 type WriteChangeLogParams struct {
 	Fs        *afero.Afero
-	Mode      string
+	Mode      Mode
 	Dir       string
 	Name      string
 	Changeset string

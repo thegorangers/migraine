@@ -55,7 +55,7 @@ LIMIT 5
 		},
 		{
 			name: "good. 2 newline inside statements",
-			linter: layout.NewNewlines(layout.WithSettings(map[string]interface{}{
+			linter: layout.NewNewlines(layout.WithSettings(map[string]any{
 				"maximum_empty_lines_inside_statements": 2,
 			})),
 			args: args{

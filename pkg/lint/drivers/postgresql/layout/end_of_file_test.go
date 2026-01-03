@@ -48,7 +48,7 @@ func TestEndOfFile_Lint(t *testing.T) {
 				ctx:   context.Background(),
 				input: testLayoutEndOfFile,
 			},
-			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
+			wantErr: func(t assert.TestingT, err error, i ...any) bool {
 				slog.Default().Error(err.Error(), i...)
 				return assert.ErrorContains(t, err, layout.ErrMissingNewline.Error(), i...)
 			},
@@ -98,7 +98,7 @@ func TestEndOfFile_Lint(t *testing.T) {
 				ctx:   context.Background(),
 				input: " ",
 			},
-			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
+			wantErr: func(t assert.TestingT, err error, i ...any) bool {
 				slog.Default().Error(err.Error(), i...)
 				return assert.ErrorContains(t, err, layout.ErrMissingNewline.Error(), i...)
 			},

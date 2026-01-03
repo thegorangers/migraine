@@ -34,7 +34,7 @@ func TestCTENewline_Lint(t *testing.T) {
 SELECT a FROM plop
 `,
 			},
-			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
+			wantErr: func(t assert.TestingT, err error, i ...any) bool {
 				return assert.ErrorContains(t, err, layout.ErrBlankLineAfterCTE.Error(), i...)
 			},
 		},
@@ -52,7 +52,7 @@ SELECT a FROM plop
 JOIN glop ON plop.id == glop.glop_id
 `,
 			},
-			wantErr: func(t assert.TestingT, err error, i ...interface{}) bool {
+			wantErr: func(t assert.TestingT, err error, i ...any) bool {
 				return assert.ErrorContains(t, err, layout.ErrBlankLineAfterCTE.Error(), i...)
 			},
 		},

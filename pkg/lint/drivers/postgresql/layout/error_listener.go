@@ -18,7 +18,7 @@ func NewErrorListener(logger *slog.Logger) *ErrorListener {
 }
 
 func (e *ErrorListener) SyntaxError(
-	_ antlr.Recognizer, _ interface{}, line, column int, msg string, _ antlr.RecognitionException,
+	_ antlr.Recognizer, _ any, line, column int, msg string, _ antlr.RecognitionException,
 ) {
 	const lintCode = "CMN"
 	e.logger.Error(fmt.Errorf(
