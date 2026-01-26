@@ -1,6 +1,6 @@
 # Install
 ```shell
-go install github.com/thegorangers/migraine@latest
+go install github.com/thegorangers/migraine/cmd/cli@latest
 ```
 
 # Build from source
