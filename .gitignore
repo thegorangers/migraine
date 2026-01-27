@@ -38,6 +38,12 @@ vendor
 internal/datasource/*
 !internal/datasource/*.sql
 tmp
+dist
 internal/pkg/antlr4
 migrations
 migraine.yaml
+
+#
+.ai
+.claude
+CLAUDE.md
