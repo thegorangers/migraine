@@ -78,16 +78,16 @@ task run -- create -d migrations -n filename
 task run -- lint -d migrations
 ```
 
-### Run up command
-> Run migration
+### Run apply command
+> Apply migrations
 ```shell
-task run -- up -d migrations
+task run -- apply -d migrations
 ```
 
-### Run down command
-> Rollback migration
+### Run rollout undo command
+> Rollback migrations
 ```shell
-task run -- down -d migrations
+task run -- rollout undo -d migrations
 ```
 
 

@@ -58,54 +58,44 @@ Configuration precedence: CLI flags > environment variables (MIGRAINE_ prefix) >
 
 ## Non-Interactive Mode
 
-For automation and CI/CD pipelines, you can use non-interactive mode to bypass user prompts. This is useful when you need to run commands in scripts or automated environments.
+For automation and CI/CD pipelines, use the `--yes` (`-y`) flag to bypass confirmation prompts.
 
-**Using echo to provide input:**
+**Using --yes flag (recommended):**
 
 ```bash
 # Auto-confirm apply command
-echo 'y' | migraine apply --change-set v0.0.3
+migraine apply --yes
 
 # Auto-confirm rollout undo
-echo 'y' | migraine rollout undo
+migraine rollout undo --yes
 
-# Provide migration name for create command
-echo 'create_users_table' | migraine create --change-set v1.0.0
-```
-
-**Using printf for multiple inputs:**
-
-```bash
-# Provide multiple answers (migration name, directory, version)
-printf "create_users_table\nmigrations\nv1.0.0\n" | migraine create
-
-# Provide DSN for diff command
-echo 'postgres://user:pass@localhost:5432/mydb' | migraine diff
-```
-
-**Using yes command:**
-
-```bash
-# Auto-confirm with 'yes' (sends 'y' repeatedly)
-yes | migraine apply
-
-# More explicit - send specific number of confirmations
-yes | head -n 1 | migraine rollout undo
+# Short form
+migraine apply -y
+migraine rollout undo -y
 ```
 
 **Recommended for CI/CD:**
-
-For production CI/CD pipelines, it's better to use explicit flags and environment variables instead of piping input:
 
 ```bash
 # Set DSN via environment variable
 export MIGRAINE_DSN="postgres://user:pass@localhost:5432/mydb"
 
-# Use flags for explicit values
-migraine create -n create_users_table -d migrations --change-set v1.0.0
+# Apply migrations without prompts
+migraine apply -d migrations --yes
 
-# For commands requiring confirmation, use echo
-echo 'y' | migraine apply --change-set v1.0.0
+# Rollback without prompts
+migraine rollout undo -d migrations --yes
+
+# Create migration (no confirmation needed)
+migraine create -n create_users_table -d migrations --change-set v1.0.0
+```
+
+**Legacy: Using echo (alternative):**
+
+```bash
+# If --yes is not available, use echo
+echo 'y' | migraine apply
+echo 'y' | migraine rollout undo
 ```
 
 ## Command Reference
@@ -247,6 +237,7 @@ The apply command will:
 - `--changelog` - Changelog file name (default: changelog.yml)
 - `--change-set` - Target change-set version to apply (e.g., v0.0.2)
 - `--dsn` - Database connection string
+- `-y, --yes` - Automatic yes to prompts (for CI/CD)
 
 **Example:**
 ```bash
@@ -259,15 +250,13 @@ migraine apply --change-set v1.0.0
 # With explicit directory and DSN
 migraine apply -d migrations --dsn "postgres://user:pass@localhost:5432/mydb"
 
-# Non-interactive mode (auto-confirm)
-echo 'y' | migraine apply --change-set v0.0.3
-
-# Using yes for automation
-yes | migraine apply
+# Non-interactive mode (CI/CD)
+migraine apply --yes
+migraine apply -y --change-set v0.0.3
 ```
 
 **Interactive confirmation:**
-The command will show a migration plan and ask for confirmation before applying:
+Without `--yes` flag, the command will show a migration plan and ask for confirmation:
 ```
 Do you want to apply these migrations? [y/N]:
 ```
@@ -287,16 +276,16 @@ This command performs a complete rollback of all migrations by executing down mi
 **Flags:**
 - `-d, --dir` - Directory containing migrations (default: migrations)
 - `--dsn` - Database connection string
+- `-y, --yes` - Automatic yes to prompts (for CI/CD)
 
 **Example:**
 ```bash
+# Rollback all migrations
 migraine rollout undo -d migrations
 
-# Non-interactive mode (auto-confirm)
-echo 'y' | migraine rollout undo
-
-# Using yes for automation
-yes | head -n 1 | migraine rollout undo -d migrations
+# Non-interactive mode (CI/CD)
+migraine rollout undo --yes
+migraine rollout undo -y -d migrations
 ```
 
 **Interactive confirmation:**
@@ -499,22 +488,41 @@ migraine apply
 
 ### CI/CD Integration
 
-Example GitHub Actions workflow with non-interactive mode:
+Example GitHub Actions workflow with Docker:
 
 ```yaml
-- name: Install migraine
-  run: go install github.com/thegorangers/migraine@latest
+migrate:
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
 
-- name: Lint migrations
-  run: migraine lint -d migrations
+    - name: Run migrations
+      run: |
+        docker run --rm \
+          -v ${{ github.workspace }}/migrations:/work/migrations \
+          -e MIGRAINE_DSN="${{ secrets.DATABASE_URL }}" \
+          ghcr.io/thegorangers/migraine:latest apply -d /work/migrations --yes
+```
 
-- name: Check migration diff
-  run: migraine diff --dsn "${{ secrets.DATABASE_URL }}"
+Example GitHub Actions workflow with binary:
 
-- name: Apply migrations (non-interactive)
-  run: echo 'y' | migraine apply --dsn "${{ secrets.DATABASE_URL }}"
-  env:
-    MIGRAINE_DSN: ${{ secrets.DATABASE_URL }}
+```yaml
+migrate:
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+
+    - name: Install migraine
+      run: |
+        curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s -- -b /usr/local/bin
+
+    - name: Lint migrations
+      run: migraine lint -d migrations
+
+    - name: Apply migrations
+      run: migraine apply -d migrations --yes
+      env:
+        MIGRAINE_DSN: ${{ secrets.DATABASE_URL }}
 ```
 
 Example GitLab CI workflow:
@@ -522,12 +530,10 @@ Example GitLab CI workflow:
 ```yaml
 migrate:
   stage: deploy
+  image: ghcr.io/thegorangers/migraine:latest
   script:
-    - go install github.com/thegorangers/migraine@latest
-    - migraine lint
-    - echo 'y' | migraine apply --change-set ${CI_COMMIT_TAG}
-  environment:
-    name: production
+    - migraine lint -d migrations
+    - migraine apply -d migrations --yes
   variables:
     MIGRAINE_DSN: ${DATABASE_URL}
   only:
