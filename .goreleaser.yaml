@@ -1,0 +1,105 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+    - go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
+    - sqlc generate
+
+builds:
+  - id: migraine
+    main: ./cmd/cli
+    binary: migraine
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X github.com/thegorangers/migraine/cmd/cli/version.version={{.Version}}
+      - -X github.com/thegorangers/migraine/cmd/cli/version.commit={{.ShortCommit}}
+      - -X github.com/thegorangers/migraine/cmd/cli/version.date={{.Date}}
+
+archives:
+  - id: migraine
+    ids:
+      - migraine
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - none*
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^ci:"
+      - "^chore:"
+      - Merge pull request
+      - Merge branch
+
+release:
+  github:
+    owner: thegorangers
+    name: migraine
+  draft: false
+  prerelease: auto
+  name_template: "v{{.Version}}"
+
+# Linux packages (.deb, .rpm)
+nfpms:
+  - id: migraine
+    package_name: migraine
+    vendor: thegorangers
+    homepage: "https://github.com/thegorangers/migraine"
+    maintainer: "thegorangers <thegorangers@users.noreply.github.com>"
+    description: "Database migration tool for PostgreSQL with change-set management and SQL linting"
+    license: MIT
+    formats:
+      - deb
+      - rpm
+    bindir: /usr/bin
+
+# macOS Homebrew
+homebrew_casks:
+  - name: migraine
+    repository:
+      owner: thegorangers
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: "https://github.com/thegorangers/migraine"
+    description: "Database migration tool for PostgreSQL with change-set management and SQL linting"
+    ids:
+      - migraine
+
+# Windows Scoop
+scoops:
+  - name: migraine
+    repository:
+      owner: thegorangers
+      name: scoop-bucket
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    homepage: "https://github.com/thegorangers/migraine"
+    description: "Database migration tool for PostgreSQL with change-set management and SQL linting"
+    license: MIT
