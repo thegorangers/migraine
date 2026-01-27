@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	applyuc "github.com/thegorangers/migraine/internal/usecases/apply"
 	"github.com/thegorangers/migraine/internal/utils/prompt"
@@ -19,6 +21,7 @@ import (
 const (
 	changelogFileFlag = "changelog"
 	changeSetFlag     = "change-set"
+	yesFlag           = "yes"
 )
 
 // NewCommand creates the apply command.
@@ -44,6 +47,7 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 	cmd.Flags().StringP(datastruct.DirFlag, "d", datastruct.DefaultMigrationDir, "Directory containing migrations")
 	cmd.Flags().String(changelogFileFlag, datastruct.ChangeLogFileName, "Changelog file name")
 	cmd.Flags().String(changeSetFlag, "", "Target change-set version (e.g., v0.0.2)")
+	cmd.Flags().BoolP(yesFlag, "y", false, "Automatic yes to prompts; assume \"yes\" as answer")
 
 	err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag))
 	if err != nil {
@@ -60,6 +64,11 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 		return nil, err
 	}
 
+	err = v.BindPFlag(yesFlag, cmd.Flags().Lookup(yesFlag))
+	if err != nil {
+		return nil, err
+	}
+
 	return cmd, nil
 }
 
@@ -71,6 +80,7 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 		migrationDir := v.GetString(datastruct.DirFlag)
 		changelogFile := v.GetString(changelogFileFlag)
 		targetChangeSet := v.GetString(changeSetFlag)
+		autoYes := v.GetBool(yesFlag)
 
 		pool, err := pgxpool.New(ctx, v.GetString(datastruct.DSNFlag))
 		if err != nil {
@@ -80,19 +90,25 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 
 		repo := migraine.NewRepo(pool)
 
-		confirmPrompt := prompt.New(
-			prompt.WithMessage[bool]("Do you want to apply these migrations? [y/N]: "),
-			prompt.WithChallenge(func(s string) bool {
-				return slices.Contains([]string{"y", "yes"}, strings.TrimSpace(strings.ToLower(s)))
-			}),
-		)
+		var confirmFunc changelogtodb.PromptFunc[bool]
+		if autoYes {
+			confirmFunc = func(_ context.Context) bool { return true }
+		} else {
+			confirmPrompt := prompt.New(
+				prompt.WithMessage[bool]("Do you want to apply these migrations? [y/N]: "),
+				prompt.WithChallenge(func(s string) bool {
+					return slices.Contains([]string{"y", "yes"}, strings.TrimSpace(strings.ToLower(s)))
+				}),
+			)
+			confirmFunc = confirmPrompt.Prompt
+		}
 
 		uc := applyuc.New(
 			applyuc.WithRepo(repo),
 			applyuc.WithMigrationDir(migrationDir),
 			applyuc.WithChangelogFile(changelogFile),
 			applyuc.WithTargetChangeSet(targetChangeSet),
-			applyuc.WithConfirmFunc(confirmPrompt.Prompt),
+			applyuc.WithConfirmFunc(confirmFunc),
 			applyuc.WithLogger(logger),
 		)
 

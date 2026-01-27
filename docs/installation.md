@@ -49,15 +49,75 @@ curl -LO "https://github.com/thegorangers/migraine/releases/latest/download/migr
 sudo rpm -i migraine_*.rpm
 ```
 
+## Docker
+
+```shell
+# Apply migrations
+docker run --rm \
+  -v $(pwd)/migrations:/work/migrations \
+  -e MIGRAINE_DSN="postgres://user:pass@host:5432/db?sslmode=disable" \
+  ghcr.io/thegorangers/migraine:latest apply
+
+# Rollback migrations
+docker run --rm \
+  -v $(pwd)/migrations:/work/migrations \
+  -e MIGRAINE_DSN="postgres://user:pass@host:5432/db?sslmode=disable" \
+  ghcr.io/thegorangers/migraine:latest rollout undo
+
+# With config file
+docker run --rm \
+  -v $(pwd)/migrations:/work/migrations \
+  -v $(pwd)/migraine.yaml:/work/migraine.yaml \
+  ghcr.io/thegorangers/migraine:latest apply
+```
+
+**Available tags:**
+- `latest`, `v0.1.0` — Chainguard static (minimal, CVE-less)
+- `alpine`, `v0.1.0-alpine` — Alpine Linux (has shell for debugging)
+
+**CI/CD Examples:**
+
+```yaml
+# GitHub Actions (with Docker)
+- name: Run migrations
+  run: |
+    docker run --rm \
+      -v ${{ github.workspace }}/migrations:/work/migrations \
+      -e MIGRAINE_DSN="${{ secrets.DATABASE_URL }}" \
+      ghcr.io/thegorangers/migraine:latest apply -d /work/migrations --yes
+```
+
+```yaml
+# GitHub Actions (with binary)
+- name: Install migraine
+  run: |
+    curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s -- -b /usr/local/bin
+
+- name: Run migrations
+  run: migraine apply -d migrations --yes
+  env:
+    MIGRAINE_DSN: ${{ secrets.DATABASE_URL }}
+```
+
+```yaml
+# GitLab CI
+migrate:
+  image: ghcr.io/thegorangers/migraine:latest
+  script:
+    - migraine apply -d migrations --yes
+  variables:
+    MIGRAINE_DSN: $DATABASE_URL
+```
+
 ## Download binary
 
 Download from [GitHub Releases](https://github.com/thegorangers/migraine/releases/latest).
 
 | Platform | Architecture | Format |
 |----------|--------------|--------|
-| Linux | amd64, arm64 | `.tar.gz`, `.deb`, `.rpm` |
-| macOS | amd64, arm64 | `.tar.gz` |
-| Windows | amd64, arm64 | `.zip` |
+| Linux    | amd64, arm64 | `.tar.gz`, `.deb`, `.rpm` |
+| macOS    | amd64, arm64 | `.tar.gz` |
+| Windows  | amd64, arm64 | `.zip` |
 
 # Build from source
 

@@ -22,9 +22,10 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 	//nolint:exhaustruct
 	cmd := &cobra.Command{
-		Use:   commandName,
-		Short: "Migrate UP",
-		RunE:  runE(v),
+		Use:        commandName,
+		Short:      "Migrate UP",
+		Deprecated: "use 'apply' instead",
+		RunE:       runE(v),
 	}
 
 	cmd.Flags().StringP(datastruct.DirFlag, "d", "migrations", "Directory containing migrations")
