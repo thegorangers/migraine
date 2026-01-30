@@ -90,6 +90,10 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 
 		repo := migraine.NewRepo(pool)
 
+		if err = repo.CreateMigraineRevisionsTable(ctx); err != nil {
+			return fmt.Errorf("failed to ensure revisions table exists: %w", err)
+		}
+
 		var confirmFunc changelogtodb.PromptFunc[bool]
 		if autoYes {
 			confirmFunc = func(_ context.Context) bool { return true }
