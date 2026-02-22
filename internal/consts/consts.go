@@ -12,7 +12,6 @@ const (
 
 const (
 	DSNFlag  = "dsn"
-	ModeFlag = "mode"
 	DirFlag  = "dir"
 	NameFlag = "name"
 )

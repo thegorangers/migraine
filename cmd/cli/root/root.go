@@ -15,7 +15,6 @@ import (
 const (
 	DSNFlag    = "dsn"
 	SourceFlag = "source"
-	ModeFlag   = "mode"
 	ConfigFlag = "config"
 
 	EnvPrefix = "MIGRAINE"
@@ -69,7 +68,6 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", consts.MigraineConfigFileName, "config file")
 	cmd.PersistentFlags().String(DSNFlag, "", "DSN string for your db")
 	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type. file|s3|etc")
-	cmd.PersistentFlags().StringP(ModeFlag, "m", "", "Migration mode. change-set|plain")
 
 	if err := v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag)); err != nil {
 		return err
@@ -79,13 +77,8 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 		return err
 	}
 
-	if err := v.BindPFlag(ModeFlag, cmd.PersistentFlags().Lookup(ModeFlag)); err != nil {
-		return err
-	}
-
 	v.SetDefault(DSNFlag, "")
 	v.SetDefault(SourceFlag, "file")
-	v.SetDefault(ModeFlag, "change-set")
 
 	v.AddConfigPath(".")
 	v.SetConfigName("migraine")

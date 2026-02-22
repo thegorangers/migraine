@@ -22,24 +22,12 @@ func (f optionFunc) apply(o *options) {
 }
 
 // MigraineRepo defines the interface for migration repository operations.
-//
-//nolint:interfacebloat // cohesive migration repo interface — all methods relate to revision management
 type MigraineRepo interface {
-	// Implements database.RevisionRepository
 	revisions.DBTX
 	GetRevisions(ctx context.Context) (*domains.Changelog, error)
 	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
 	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
-
-	// Migration execution
-	ExecMigration(ctx context.Context, migration string, isTxQuery bool) error
-
-	// Revision management
-	InsertRevision(ctx context.Context, params *revisions.InsertRevisionParams) error
-	DeleteRevision(ctx context.Context, params *revisions.DeleteRevisionParams) error
-
-	// Implements changelogtodb.SQLExecutor interface
 	ExecSQL(ctx context.Context, sql string, inTransaction bool) error
 	RecordMigration(ctx context.Context, tag, name, checksum string) error
 	DeleteMigration(ctx context.Context, tag, name string) error

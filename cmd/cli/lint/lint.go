@@ -6,7 +6,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/pkg/lint"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
@@ -57,6 +56,12 @@ func runE(v *viper.Viper) ExecuteCommand {
 			lint.WithLogger(slog.Default()),
 		)
 
-		return app.NewApp(v, nil, nil).Lint(cmd.Context(), v, linter)
+		if err := linter.Lint(cmd.Context()); err != nil {
+			return err
+		}
+
+		slog.Default().InfoContext(cmd.Context(), "Lint complete successfully!")
+
+		return nil
 	}
 }

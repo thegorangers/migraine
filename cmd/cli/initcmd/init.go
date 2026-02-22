@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/config"
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
@@ -45,7 +44,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 		}
 		defer pool.Close()
 
-		return app.NewApp(v, migraine.NewRepo(pool), nil).CreateInitTable(cmd.Context())
+		return migraine.NewRepo(pool).CreateMigraineRevisionsTable(cmd.Context())
 	}
 }
 
