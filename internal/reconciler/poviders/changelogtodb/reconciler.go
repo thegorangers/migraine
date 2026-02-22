@@ -56,6 +56,7 @@ func (r *Reconciler) applyPending(
 	for _, entry := range diff.Added {
 		result.Actions = append(result.Actions, &reconciler.Action{
 			Type:      reconciler.ActionTypeApplyMigration,
+			Tag:       r.opts.tag,
 			Migration: entry.Migration,
 		})
 	}
@@ -102,6 +103,7 @@ func (r *Reconciler) Rollback(ctx context.Context, databaseState *domains.Change
 
 		result.Actions = append(result.Actions, &reconciler.Action{
 			Type:      reconciler.ActionTypeRollbackMigration,
+			Tag:       r.opts.tag,
 			Migration: mig,
 		})
 	}
@@ -141,12 +143,12 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 	for _, action := range result.Actions {
 		switch action.Type {
 		case reconciler.ActionTypeApplyMigration:
-			if err := executor.ApplyMigration(ctx, action.Migration); err != nil {
+			if err := executor.ApplyMigration(ctx, action.Tag, action.Migration); err != nil {
 				return fmt.Errorf("failed to apply migration %s: %w", action.Migration.Name, err)
 			}
 
 		case reconciler.ActionTypeRollbackMigration:
-			if err := executor.RollbackMigration(ctx, action.Migration); err != nil {
+			if err := executor.RollbackMigration(ctx, action.Tag, action.Migration); err != nil {
 				return fmt.Errorf("failed to rollback migration %s: %w", action.Migration.Name, err)
 			}
 

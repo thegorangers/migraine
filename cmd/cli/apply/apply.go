@@ -20,6 +20,7 @@ import (
 
 const (
 	changelogFileFlag = "changelog"
+	tagFlag           = "tag"
 	yesFlag           = "yes"
 )
 
@@ -45,6 +46,7 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 
 	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Directory containing migrations")
 	cmd.Flags().String(changelogFileFlag, consts.ChangeLogFileName, "Changelog file name")
+	cmd.Flags().String(tagFlag, "", "Deploy tag for this migration run (e.g., v1.1.2)")
 	cmd.Flags().BoolP(yesFlag, "y", false, "Automatic yes to prompts; assume \"yes\" as answer")
 
 	err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag))
@@ -53,6 +55,11 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 	}
 
 	err = v.BindPFlag(changelogFileFlag, cmd.Flags().Lookup(changelogFileFlag))
+	if err != nil {
+		return nil, err
+	}
+
+	err = v.BindPFlag(tagFlag, cmd.Flags().Lookup(tagFlag))
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +79,7 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 
 		migrationDir := v.GetString(consts.DirFlag)
 		changelogFile := v.GetString(changelogFileFlag)
+		tag := v.GetString(tagFlag)
 		autoYes := v.GetBool(yesFlag)
 
 		pool, err := pgxpool.New(ctx, v.GetString(consts.DSNFlag))
@@ -103,6 +111,7 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 			applyuc.WithRepo(repo),
 			applyuc.WithMigrationDir(migrationDir),
 			applyuc.WithChangelogFile(changelogFile),
+			applyuc.WithTag(tag),
 			applyuc.WithConfirmFunc(confirmFunc),
 			applyuc.WithLogger(logger),
 		)

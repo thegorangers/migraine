@@ -46,11 +46,11 @@ type StateWriter interface {
 
 // MigrationExecutor executes migrations against the changelog_to_db
 type MigrationExecutor interface {
-	// ApplyMigration applies a single migration
-	ApplyMigration(ctx context.Context, migration *domains.Migration) error
+	// ApplyMigration applies a single migration with an optional deploy tag
+	ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error
 
-	// RollbackMigration rolls back a single migration
-	RollbackMigration(ctx context.Context, migration *domains.Migration) error
+	// RollbackMigration rolls back a single migration with an optional deploy tag
+	RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error
 }
 
 // DiffResult represents difference between two states

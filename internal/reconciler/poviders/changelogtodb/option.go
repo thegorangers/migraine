@@ -24,6 +24,7 @@ type options struct {
 	database     reconciler.StateWriter
 	executor     reconciler.MigrationExecutor
 	migrationDir string
+	tag          string // deploy-time tag
 	logger       *slog.Logger
 	confirmFunc  PromptFunc[bool]
 	outputWriter io.Writer
@@ -61,6 +62,13 @@ func WithExecutor(executor reconciler.MigrationExecutor) Option {
 func WithMigrationDir(dir string) Option {
 	return optionFunc(func(o *options) {
 		o.migrationDir = dir
+	})
+}
+
+// WithTag sets the deploy-time tag for migration recording.
+func WithTag(tag string) Option {
+	return optionFunc(func(o *options) {
+		o.tag = tag
 	})
 }
 

@@ -66,7 +66,7 @@ func (p *StateProvider) WriteState(ctx context.Context, desired *domains.Changel
 
 // ApplyMigration reads and executes .up.sql file
 // This implements reconciler.MigrationExecutor interface
-func (p *StateProvider) ApplyMigration(ctx context.Context, migration *domains.Migration) error {
+func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	p.logger.DebugContext(ctx, "Reading migration file", "name", migration.Name, "type", "up")
 
 	// Find the migration file by walking the directory
@@ -85,8 +85,8 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, migration *domains.M
 
 	p.logger.DebugContext(ctx, "Executing migration", "name", migration.Name)
 
-	// Delegate to repository (pass empty tag for now; tags will be added in Phase 3)
-	if err := p.repo.ApplyMigrationFromFile(ctx, "", migration, string(content)); err != nil {
+	// Delegate to repository with deploy tag
+	if err := p.repo.ApplyMigrationFromFile(ctx, tag, migration, string(content)); err != nil {
 		return fmt.Errorf("failed to apply migration: %w", err)
 	}
 
@@ -97,7 +97,7 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, migration *domains.M
 
 // RollbackMigration reads and executes .down.sql file
 // This implements reconciler.MigrationExecutor interface
-func (p *StateProvider) RollbackMigration(ctx context.Context, migration *domains.Migration) error {
+func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	p.logger.DebugContext(ctx, "Reading rollback migration file", "name", migration.Name, "type", "down")
 
 	// Find the migration file by walking the directory
@@ -116,8 +116,8 @@ func (p *StateProvider) RollbackMigration(ctx context.Context, migration *domain
 
 	p.logger.DebugContext(ctx, "Executing rollback migration", "name", migration.Name)
 
-	// Delegate to repository (pass empty tag for now; tags will be added in Phase 3)
-	if err := p.repo.RollbackMigrationFromFile(ctx, "", migration, string(content)); err != nil {
+	// Delegate to repository with deploy tag
+	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, string(content)); err != nil {
 		return fmt.Errorf("failed to rollback migration: %w", err)
 	}
 
