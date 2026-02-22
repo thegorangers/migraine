@@ -102,7 +102,6 @@ func (c *Changelog) Add(dir, filePath string) error {
 	}
 
 	c.Revisions = c.Revisions.Add(changeSet, &Migration{
-		Type: MigrationType(fileExt),
 		Name: fileName,
 		Hash: &MigrationHash{
 			Up:   upHash,
