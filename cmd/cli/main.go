@@ -37,13 +37,17 @@ func main() {
 		switch {
 		case errors.Is(err, context.Canceled):
 			code = consts.CodeScriptTerminated
-		case strings.Contains(err.Error(), "unknown command"):
+		case isUnknownCommandError(err):
 			code = consts.CodeCommandNotFound
 		}
 
 		slog.Default().ErrorContext(ctx, "Application failure", slog.Any("error", err), slog.Int("code", code))
 		os.Exit(code)
 	}
+}
+
+func isUnknownCommandError(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "unknown command")
 }
 
 func execute(ctx context.Context, v *viper.Viper) error {

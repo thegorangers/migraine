@@ -15,6 +15,7 @@ import (
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	applyuc "github.com/thegorangers/migraine/internal/usecases/apply"
+	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/internal/utils/prompt"
 )
 
@@ -49,23 +50,7 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 	cmd.Flags().String(tagFlag, "", "Deploy tag for this migration run (e.g., v1.1.2)")
 	cmd.Flags().BoolP(yesFlag, "y", false, "Automatic yes to prompts; assume \"yes\" as answer")
 
-	err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag))
-	if err != nil {
-		return nil, err
-	}
-
-	err = v.BindPFlag(changelogFileFlag, cmd.Flags().Lookup(changelogFileFlag))
-	if err != nil {
-		return nil, err
-	}
-
-	err = v.BindPFlag(tagFlag, cmd.Flags().Lookup(tagFlag))
-	if err != nil {
-		return nil, err
-	}
-
-	err = v.BindPFlag(yesFlag, cmd.Flags().Lookup(yesFlag))
-	if err != nil {
+	if err := utils.BindFlags(v, cmd, consts.DirFlag, changelogFileFlag, tagFlag, yesFlag); err != nil {
 		return nil, err
 	}
 

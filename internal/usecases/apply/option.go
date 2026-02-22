@@ -28,9 +28,6 @@ type MigraineRepo interface {
 	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
 	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
-	ExecSQL(ctx context.Context, sql string, inTransaction bool) error
-	RecordMigration(ctx context.Context, tag, name, checksum string) error
-	DeleteMigration(ctx context.Context, tag, name string) error
 }
 
 type options struct {

@@ -85,9 +85,7 @@ func (i *Spacing) Lint(ctx context.Context, input string) error {
 	const lintCode = "LT01"
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
-	is := antlr.NewInputStream(input)
-	lexer := parser.NewPostgreSQLLexer(is)
-	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+	stream := newTokenStream(input)
 
 	// Run AST-based alignment check first to build allowed ranges
 	allowedRanges := i.checkTableAlignment(ctx, input, stream)

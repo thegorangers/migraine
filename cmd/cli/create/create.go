@@ -1,18 +1,14 @@
 package create
 
 import (
-	"context"
 	"log/slog"
-	"os"
-	"os/signal"
-	"strings"
-	"syscall"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/usecases/create"
+	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/internal/utils/prompt"
 )
 
@@ -38,19 +34,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	cmd.Flags().String(changelogFileFlag, "changelog.yml", "Changelog file name")
 	cmd.Flags().String(folderFlag, "", "Subfolder within migrations directory for visual organization")
 
-	if err := v.BindPFlag(consts.NameFlag, cmd.Flags().Lookup(consts.NameFlag)); err != nil {
-		return nil, err
-	}
-
-	if err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag)); err != nil {
-		return nil, err
-	}
-
-	if err := v.BindPFlag(changelogFileFlag, cmd.Flags().Lookup(changelogFileFlag)); err != nil {
-		return nil, err
-	}
-
-	if err := v.BindPFlag(folderFlag, cmd.Flags().Lookup(folderFlag)); err != nil {
+	if err := utils.BindFlags(v, cmd, consts.NameFlag, consts.DirFlag, changelogFileFlag, folderFlag); err != nil {
 		return nil, err
 	}
 
@@ -59,21 +43,20 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 func runE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
+		ctx := cmd.Context()
 
 		logger := slog.Default()
 
 		nameAnswer := prompt.New(
 			prompt.WithMessage[string]("What do you name the migration file?"),
 			prompt.WithDefaultValue(v.GetString(consts.NameFlag)),
-			prompt.WithChallenge(sanitizeString),
+			prompt.WithChallenge(utils.SanitizeString),
 		)
 
 		dirAnswer := prompt.New(
 			prompt.WithMessage[string]("What do you name the migration directory? ["+consts.DefaultMigrationDir+"]: "),
 			prompt.WithDefaultValue(v.GetString(consts.DirFlag)),
-			prompt.WithChallenge(sanitizeString),
+			prompt.WithChallenge(utils.SanitizeString),
 		)
 
 		uc := create.New(
@@ -90,8 +73,4 @@ func runE(v *viper.Viper) ExecuteCommand {
 
 		return nil
 	}
-}
-
-func sanitizeString(s string) string {
-	return strings.ReplaceAll(strings.TrimSpace(strings.ToLower(s)), " ", "_")
 }

@@ -37,13 +37,7 @@ func NewOperators(opts ...Option) *Operators {
 func (i *Operators) Lint(ctx context.Context, input string) error {
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
-	is := antlr.NewInputStream(input)
-	lexer := parser.NewPostgreSQLLexer(is)
-	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
-
-	p := parser.NewPostgreSQLParser(stream)
-	p.AddErrorListener(NewErrorListener(i.opts.logger))
-	tree := p.Root()
+	stream, tree := parseSQL(input, i.opts.logger)
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &OperatorsChecker{
@@ -96,8 +90,8 @@ func (c *OperatorsChecker) processingElement(el parser.ITarget_elContext) error 
 			parser.PostgreSQLLexerGREATER_EQUALS,
 			parser.PostgreSQLLexerNOT_EQUALS:
 
-			leftNL := c.hasHiddenNewlineToLeft(token)
-			rightNL := c.hasHiddenNewlineToRight(token)
+			leftNL := hasHiddenNewlineToLeft(c.tokens, token.GetTokenIndex())
+			rightNL := hasHiddenNewlineToRight(c.tokens, token.GetTokenIndex())
 
 			switch c.linePosition {
 			case linePositionLeading:
@@ -125,36 +119,6 @@ func (c *OperatorsChecker) processingElement(el parser.ITarget_elContext) error 
 	}
 
 	return err
-}
-
-// Scan hidden tokens leftward until a non-hidden or BOF. Return true if first hidden is NEWLINE.
-func (c *OperatorsChecker) hasHiddenNewlineToLeft(token antlr.Token) bool {
-	for j := token.GetTokenIndex() - 1; j >= 0; j-- {
-		tkn := c.tokens.Get(j)
-		if tkn.GetChannel() != antlr.TokenHiddenChannel {
-			return false
-		}
-		if tkn.GetTokenType() == parser.PostgreSQLLexerNewline {
-			return true
-		}
-	}
-
-	return false
-}
-
-// Scan hidden tokens rightward until a non-hidden or EOF. Return true if first hidden is NEWLINE.
-func (c *OperatorsChecker) hasHiddenNewlineToRight(token antlr.Token) bool {
-	for j := token.GetTokenIndex() + 1; j < c.tokens.Size(); j++ {
-		tkn := c.tokens.Get(j)
-		if tkn.GetChannel() != antlr.TokenHiddenChannel {
-			return false
-		}
-		if tkn.GetTokenType() == parser.PostgreSQLLexerNewline {
-			return true
-		}
-	}
-
-	return false
 }
 
 func (i *Operators) getLinePosition() string {
