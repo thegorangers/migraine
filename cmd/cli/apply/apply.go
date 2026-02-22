@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	applyuc "github.com/thegorangers/migraine/internal/usecases/apply"
@@ -44,12 +44,12 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 		RunE: runE(v),
 	}
 
-	cmd.Flags().StringP(datastruct.DirFlag, "d", datastruct.DefaultMigrationDir, "Directory containing migrations")
-	cmd.Flags().String(changelogFileFlag, datastruct.ChangeLogFileName, "Changelog file name")
+	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Directory containing migrations")
+	cmd.Flags().String(changelogFileFlag, consts.ChangeLogFileName, "Changelog file name")
 	cmd.Flags().String(changeSetFlag, "", "Target change-set version (e.g., v0.0.2)")
 	cmd.Flags().BoolP(yesFlag, "y", false, "Automatic yes to prompts; assume \"yes\" as answer")
 
-	err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag))
+	err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag))
 	if err != nil {
 		return nil, err
 	}
@@ -77,12 +77,12 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		logger := slog.Default()
 
-		migrationDir := v.GetString(datastruct.DirFlag)
+		migrationDir := v.GetString(consts.DirFlag)
 		changelogFile := v.GetString(changelogFileFlag)
 		targetChangeSet := v.GetString(changeSetFlag)
 		autoYes := v.GetBool(yesFlag)
 
-		pool, err := pgxpool.New(ctx, v.GetString(datastruct.DSNFlag))
+		pool, err := pgxpool.New(ctx, v.GetString(consts.DSNFlag))
 		if err != nil {
 			return fmt.Errorf("failed to connect to database: %w", err)
 		}

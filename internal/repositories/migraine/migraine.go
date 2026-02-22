@@ -7,8 +7,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/thegorangers/migraine/internal/app"
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
-	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/domains"
 )
 
@@ -45,57 +46,11 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	}, pgx.TxOptions{})
 }
 
-func (r *Repo) GetMigraineRevisions(ctx context.Context) (datastruct.MigraineRevisions, error) {
-	dbRevisions, err := r.source.GetMigraineRevisions(ctx)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, datastruct.ErrNoRows
-		}
-
-		return nil, err
-	}
-
-	revsMap := make(map[string][]*revisions.MigraineRevision)
-
-	revs := make(datastruct.MigraineRevisions, 0, 1)
-
-	for _, dbRevision := range dbRevisions {
-		revsMap[dbRevision.Tag] = append(revsMap[dbRevision.Tag], dbRevision)
-	}
-
-	for _, dbRevision := range dbRevisions {
-		dbRevs := revsMap[dbRevision.Tag]
-		if dbRevs != nil {
-			cs := &datastruct.ChangeSet{
-				Tag:        dbRevision.Tag,
-				Migrations: make([]*datastruct.Migration, 0, 1),
-			}
-
-			for _, dbRev := range dbRevs {
-				mig := &datastruct.Migration{
-					Tag:      dbRev.Tag,
-					Name:     dbRev.Name,
-					Checksum: dbRev.Checksum,
-				}
-				cs.Migrations = append(cs.Migrations, mig)
-			}
-
-			if len(cs.Migrations) > 0 {
-				revs = append(revs, cs)
-			}
-
-			revsMap[dbRevision.Tag] = nil
-		}
-	}
-
-	return revs, nil
-}
-
 func (r *Repo) GetRevisions(ctx context.Context) (*domains.Changelog, error) {
 	dbRevisions, err := r.source.GetMigraineRevisions(ctx)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, datastruct.ErrNoRows
+			return nil, consts.ErrNoRows
 		}
 
 		return nil, err
@@ -148,7 +103,7 @@ func (r *Repo) ExecMigration(ctx context.Context, migration string, isTxQuery bo
 	return nil
 }
 
-func (r *Repo) SaveDbChangeSet(ctx context.Context, changeSet *datastruct.ChangeSet) error {
+func (r *Repo) SaveDbChangeSet(ctx context.Context, changeSet *app.ChangeSet) error {
 	//nolint:exhaustruct
 	return r.WithTx(ctx, func(_ revisions.Querier) error {
 		for _, migration := range changeSet.Migrations {

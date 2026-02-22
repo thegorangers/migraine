@@ -12,7 +12,7 @@ import (
 
 	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/config"
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 )
 
@@ -35,11 +35,11 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 func runE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
-		if v.GetString(datastruct.DSNFlag) == "" {
+		if v.GetString(consts.DSNFlag) == "" {
 			return nil
 		}
 
-		pool, err := pgxpool.New(cmd.Context(), v.GetString(datastruct.DSNFlag))
+		pool, err := pgxpool.New(cmd.Context(), v.GetString(consts.DSNFlag))
 		if err != nil {
 			return fmt.Errorf("couldn't connect to changelog_to_db: %w", err)
 		}
@@ -55,7 +55,7 @@ func postRunE(v *viper.Viper) ExecuteCommand {
 			// Use Builder pattern to create and write config
 			configFile := v.ConfigFileUsed()
 			if configFile == "" {
-				configFile = datastruct.MigraineConfigFileName
+				configFile = consts.MigraineConfigFileName
 			}
 
 			return config.NewBuilder(

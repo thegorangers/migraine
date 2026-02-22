@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/thegorangers/migraine/cmd/cli/root"
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
 func TestRunCreate(t *testing.T) {
@@ -41,7 +41,7 @@ logger:
   handler: text
 `
 
-		err := os.WriteFile(filepath.Join(tmpDir, datastruct.MigraineConfigFileName), []byte(migraineYaml), 0o644)
+		err := os.WriteFile(filepath.Join(tmpDir, consts.MigraineConfigFileName), []byte(migraineYaml), 0o644)
 		require.NoError(t, err)
 
 		v.Set("dsn", "postgres://postgres:postgres@localhost:5432/service_test?sslmode=disable")
@@ -98,7 +98,7 @@ logger:
   handler: text
 `
 
-		err := os.WriteFile(filepath.Join(tmpDir, datastruct.MigraineConfigFileName), []byte(migraineYaml), 0o644)
+		err := os.WriteFile(filepath.Join(tmpDir, consts.MigraineConfigFileName), []byte(migraineYaml), 0o644)
 		require.NoError(t, err)
 
 		rootCmd, err := root.NewCommand(v)

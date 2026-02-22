@@ -1,4 +1,4 @@
-package datastruct
+package app
 
 import (
 	"bytes"
@@ -8,11 +8,12 @@ import (
 	"os"
 	"path"
 
-	"github.com/spf13/afero"
-
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/utils"
 )
 
+// ChangeSet represents a group of migrations with a shared tag.
+// Used by the goose migration flow.
 type ChangeSet struct {
 	Tag        string
 	Checksum   string
@@ -20,16 +21,20 @@ type ChangeSet struct {
 	Migrations []*Migration
 }
 
+// Migration represents a single migration entry.
+// Used by the goose migration flow.
 type Migration struct {
 	Tag      string
 	Name     string
 	Checksum string
 }
 
+// MigraineRevisions is a collection of change sets.
+// Used by the goose migration flow.
 type MigraineRevisions []*ChangeSet
 
 func (mr MigraineRevisions) SavePlain(migDir string) error {
-	lockFile := path.Join(migDir, ChangeLogFileName)
+	lockFile := path.Join(migDir, consts.ChangeLogFileName)
 	var buf bytes.Buffer
 
 	for _, row := range mr {
@@ -50,7 +55,7 @@ func (mr MigraineRevisions) SavePlain(migDir string) error {
 }
 
 func (mr MigraineRevisions) SaveChangeSets(migDir string) error {
-	lockFile := path.Join(migDir, ChangeLogFileName)
+	lockFile := path.Join(migDir, consts.ChangeLogFileName)
 	var buf bytes.Buffer
 
 	for _, cs := range mr {
@@ -60,7 +65,7 @@ func (mr MigraineRevisions) SaveChangeSets(migDir string) error {
 			continue
 		}
 
-		buf.WriteString(ChangeSetStart + "\n")
+		buf.WriteString("// start change set\n")
 
 		for _, mig := range cs.Migrations {
 			buf.WriteString(fmt.Sprintf("%s %s %s\n", mig.Tag, mig.Name, mig.Checksum))
@@ -76,7 +81,7 @@ func (mr MigraineRevisions) SaveChangeSets(migDir string) error {
 			buf.WriteString(fmt.Sprintf("%s\n", "-"))
 		}
 
-		buf.WriteString(ChangeSetEnd + "\n\n")
+		buf.WriteString("// end change set\n\n")
 	}
 
 	return os.WriteFile(lockFile, buf.Bytes(), 0o644)
@@ -92,33 +97,4 @@ func (mr MigraineRevisions) List(ctx context.Context) {
 
 		slog.InfoContext(ctx, "change set end", slog.String("tag", cs.Tag))
 	}
-}
-
-type GooseRevision struct {
-	ID        int32
-	VersionID int64
-	IsApplied bool
-}
-
-type ParsedGooseMigration struct {
-	Content string
-	IsTx    bool
-	Done    bool
-	Name    string
-}
-
-type WriteChangeLogParams struct {
-	Fs        *afero.Afero
-	Mode      Mode
-	Dir       string
-	Name      string
-	Changeset string
-	OnCreate  bool
-}
-
-type ParseGooseMigrationFileParams struct {
-	RevisionVersionID string
-	FileName          string
-	Done              bool
-	MigDir            string
 }
