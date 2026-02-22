@@ -28,12 +28,7 @@ func New(opts ...Option) *UseCase {
 }
 
 // Execute performs the synchronization.
-// Returns error if synchronization fails.
-//
-// Behavior based on targetChangeSet:
-//   - Empty string: Apply all pending migrations (bring database up to date with changelog)
-//   - targetChangeSet > currentChangeSet: Apply migrations up to targetChangeSet
-//   - targetChangeSet < currentChangeSet: Rollback migrations down to targetChangeSet
+// Applies all pending migrations (brings database up to date with changelog).
 func (uc *UseCase) Execute(ctx context.Context) error {
 	// Step 1: Sync local files to changelog
 	if err := uc.syncLocalToChangelog(ctx); err != nil {
@@ -85,13 +80,9 @@ func (uc *UseCase) syncLocalToChangelog(ctx context.Context) error {
 	return nil
 }
 
-// syncChangelogToDatabase syncs changelog to database with optional target version
+// syncChangelogToDatabase syncs changelog to database
 func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
-	if uc.opts.targetChangeSet != "" {
-		uc.opts.logger.InfoContext(ctx, "Applying migrations to target version", "target", uc.opts.targetChangeSet)
-	} else {
-		uc.opts.logger.InfoContext(ctx, "Starting full synchronization")
-	}
+	uc.opts.logger.InfoContext(ctx, "Starting full synchronization")
 
 	changelogProvider := changelog.NewStateProvider(
 		changelog.WithMigrationDir(uc.opts.migrationDir),
@@ -107,17 +98,11 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 	)
 
 	// Build reconciler options
-	// Note: dbProvider now implements both StateWriter and MigrationExecutor
 	reconcilerOpts := []changelogtodb.Option{
 		changelogtodb.WithChangelog(changelogProvider),
 		changelogtodb.WithDatabase(dbProvider),
 		changelogtodb.WithMigrationDir(uc.opts.migrationDir),
 		changelogtodb.WithLogger(uc.opts.logger),
-	}
-
-	// Apply target version if specified
-	if uc.opts.targetChangeSet != "" {
-		reconcilerOpts = append(reconcilerOpts, changelogtodb.WithTargetVersion(uc.opts.targetChangeSet))
 	}
 
 	// Set confirmation function
@@ -136,11 +121,7 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 	}
 
 	if !result.HasActions() {
-		if uc.opts.targetChangeSet != "" {
-			uc.opts.logger.InfoContext(ctx, "Database is already at target version", "target", uc.opts.targetChangeSet)
-		} else {
-			uc.opts.logger.InfoContext(ctx, "Database is already up to date")
-		}
+		uc.opts.logger.InfoContext(ctx, "Database is already up to date")
 
 		return nil
 	}

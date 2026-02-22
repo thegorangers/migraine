@@ -7,8 +7,6 @@ toolchain go1.24.5
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1
 	github.com/jackc/pgx/v5 v5.7.2
-	github.com/rogpeppe/go-internal v1.9.0
-	github.com/samber/lo v1.52.0
 	github.com/spf13/afero v1.12.0
 	github.com/spf13/cobra v1.9.1
 	github.com/spf13/viper v1.20.0

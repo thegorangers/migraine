@@ -41,120 +41,42 @@ func (r *Reconciler) Reconcile(ctx context.Context) (*reconciler.ReconcileResult
 		return nil, fmt.Errorf("failed to get changelog_to_db state: %w", err)
 	}
 
-	result := &reconciler.ReconcileResult{Actions: make([]*reconciler.Action, 0), DryRun: true}
-
-	targetIndex := len(changelogState.Revisions) - 1
-	if r.opts.targetVersion != "" {
-		targetIndex = changelogState.FindVersionIndex(r.opts.targetVersion)
-		if targetIndex < 0 {
-			return nil, fmt.Errorf("target version %s not found in changelog", r.opts.targetVersion)
-		}
-	}
-
-	currentVersion := databaseState.GetCurrentVersion()
-	currentIndex := -1
-
-	if currentVersion != "" {
-		currentIndex = changelogState.FindVersionIndex(currentVersion)
-	}
-
-	if r.opts.targetVersion != "" {
-		r.opts.logger.InfoContext(ctx, "Version comparison",
-			"current", currentVersion,
-			"target", r.opts.targetVersion,
-			"comparison", targetIndex-currentIndex,
-		)
-	}
-
-	params := reconcileParams{
-		changelogState: changelogState,
-		databaseState:  databaseState,
-		targetIndex:    targetIndex,
-	}
-
-	if targetIndex > currentIndex {
-		if r.opts.targetVersion != "" {
-			r.opts.logger.InfoContext(ctx, "Applying migrations up to target version")
-		}
-
-		return r.applyToVersion(ctx, params)
-	} else if targetIndex < currentIndex {
-		r.opts.logger.InfoContext(ctx, "Rolling back to target version")
-
-		return r.rollbackToVersion(ctx, params)
-	}
-
-	if r.opts.targetVersion != "" {
-		r.opts.logger.InfoContext(ctx, "Database is already at target version")
-	} else {
-		r.opts.logger.InfoContext(ctx, "Database is up to date")
-	}
-
-	return result, nil
+	return r.applyPending(ctx, changelogState, databaseState)
 }
 
-// reconcileParams holds parameters for reconciliation operations
-type reconcileParams struct {
-	changelogState *domains.Changelog
-	databaseState  *domains.Changelog
-	targetIndex    int
-}
-
-// applyToVersion creates actions to apply migrations up to target version index
-func (r *Reconciler) applyToVersion(ctx context.Context, params reconcileParams) (*reconciler.ReconcileResult, error) {
-	filteredChangelog := params.changelogState.FilterUpToIndex(params.targetIndex)
-
-	diff := reconciler.ComputeDiff(filteredChangelog, params.databaseState)
+// applyPending creates actions to apply pending migrations
+func (r *Reconciler) applyPending(
+	ctx context.Context,
+	changelogState, databaseState *domains.Changelog,
+) (*reconciler.ReconcileResult, error) {
+	diff := reconciler.ComputeDiff(changelogState, databaseState)
 
 	result := &reconciler.ReconcileResult{Actions: make([]*reconciler.Action, 0), DryRun: true}
 
 	for _, entry := range diff.Added {
 		result.Actions = append(result.Actions, &reconciler.Action{
 			Type:      reconciler.ActionTypeApplyMigration,
-			Tag:       entry.Tag,
 			Migration: entry.Migration,
 		})
 	}
 
-	if r.opts.targetVersion == "" {
-		for _, entry := range diff.Modified {
-			r.opts.logger.WarnContext(ctx, "Migration hash mismatch detected",
-				"tag", entry.Tag,
-				"name", entry.Migration.Name,
-				"warning", "Migration was modified after being applied to changelog_to_db",
-			)
-		}
-
-		for _, entry := range diff.Removed {
-			r.opts.logger.WarnContext(
-				ctx,
-				"Migration exists in database but not in changelog",
-				"tag", entry.Tag,
-				"name", entry.Migration.Name,
-			)
-		}
+	for _, entry := range diff.Modified {
+		r.opts.logger.WarnContext(ctx, "Migration hash mismatch detected",
+			"name", entry.Migration.Name,
+			"warning", "Migration was modified after being applied to changelog_to_db",
+		)
 	}
 
-	return result, nil
-}
+	for _, entry := range diff.Removed {
+		r.opts.logger.WarnContext(
+			ctx,
+			"Migration exists in database but not in changelog",
+			"name", entry.Migration.Name,
+		)
+	}
 
-// rollbackToVersion creates actions to rollback migrations to target version
-func (r *Reconciler) rollbackToVersion(
-	_ context.Context,
-	params reconcileParams,
-) (*reconciler.ReconcileResult, error) {
-	filteredChangelog := params.changelogState.FilterUpToIndex(params.targetIndex)
-	diff := reconciler.ComputeDiff(filteredChangelog, params.databaseState)
-
-	result := &reconciler.ReconcileResult{Actions: make([]*reconciler.Action, 0), DryRun: true}
-
-	for i := len(diff.Removed) - 1; i >= 0; i-- {
-		entry := diff.Removed[i]
-		result.Actions = append(result.Actions, &reconciler.Action{
-			Type:      reconciler.ActionTypeRollbackMigration,
-			Tag:       entry.Tag,
-			Migration: entry.Migration,
-		})
+	if !result.HasActions() {
+		r.opts.logger.InfoContext(ctx, "Database is up to date")
 	}
 
 	return result, nil
@@ -173,18 +95,15 @@ func (r *Reconciler) Rollback(ctx context.Context, databaseState *domains.Change
 	}
 
 	for i := len(databaseState.Revisions) - 1; i >= 0; i-- {
-		rev := databaseState.Revisions[i]
-		if rev == nil {
+		mig := databaseState.Revisions[i]
+		if mig == nil {
 			continue
 		}
 
-		for j := len(rev.Migrations) - 1; j >= 0; j-- {
-			result.Actions = append(result.Actions, &reconciler.Action{
-				Type:      reconciler.ActionTypeRollbackMigration,
-				Tag:       rev.Tag,
-				Migration: rev.Migrations[j],
-			})
-		}
+		result.Actions = append(result.Actions, &reconciler.Action{
+			Type:      reconciler.ActionTypeRollbackMigration,
+			Migration: mig,
+		})
 	}
 
 	return result, nil
@@ -222,13 +141,13 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 	for _, action := range result.Actions {
 		switch action.Type {
 		case reconciler.ActionTypeApplyMigration:
-			if err := executor.ApplyMigration(ctx, action.Tag, action.Migration); err != nil {
-				return fmt.Errorf("failed to apply migration %s/%s: %w", action.Tag, action.Migration.Name, err)
+			if err := executor.ApplyMigration(ctx, action.Migration); err != nil {
+				return fmt.Errorf("failed to apply migration %s: %w", action.Migration.Name, err)
 			}
 
 		case reconciler.ActionTypeRollbackMigration:
-			if err := executor.RollbackMigration(ctx, action.Tag, action.Migration); err != nil {
-				return fmt.Errorf("failed to rollback migration %s/%s: %w", action.Tag, action.Migration.Name, err)
+			if err := executor.RollbackMigration(ctx, action.Migration); err != nil {
+				return fmt.Errorf("failed to rollback migration %s: %w", action.Migration.Name, err)
 			}
 
 		case reconciler.ActionTypeAddToChangelog, reconciler.ActionTypeUpdateChangelog:

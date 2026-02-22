@@ -43,10 +43,14 @@ func NewFileMigrationExecutor(migrationDir string, dbExecutor SQLExecutor, logge
 }
 
 // ApplyMigration reads and executes .up.sql file
-func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
-	// Build file path
+func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, migration *domains.Migration) error {
+	// Find the migration file by walking the directory
 	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
-	filePath := filepath.Join(e.migrationDir, tag, fileName)
+
+	filePath, err := findFile(e.migrationDir, fileName)
+	if err != nil {
+		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
+	}
 
 	// Read SQL content
 	content, err := os.ReadFile(filePath)
@@ -64,13 +68,13 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 		return fmt.Errorf("failed to execute migration: %w", err)
 	}
 
-	// Record migration
+	// Record migration (empty tag for now; tags will be added in Phase 3)
 	checksum := ""
 	if migration.Hash != nil {
 		checksum = migration.Hash.Up
 	}
 
-	if err := e.dbExecutor.RecordMigration(ctx, tag, migration.Name, checksum); err != nil {
+	if err := e.dbExecutor.RecordMigration(ctx, "", migration.Name, checksum); err != nil {
 		return fmt.Errorf("failed to record migration: %w", err)
 	}
 
@@ -78,10 +82,14 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 }
 
 // RollbackMigration reads and executes .down.sql file
-func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
-	// Build file path
+func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, migration *domains.Migration) error {
+	// Find the migration file by walking the directory
 	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
-	filePath := filepath.Join(e.migrationDir, tag, fileName)
+
+	filePath, err := findFile(e.migrationDir, fileName)
+	if err != nil {
+		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
+	}
 
 	// Read SQL content
 	content, err := os.ReadFile(filePath)
@@ -99,10 +107,38 @@ func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag strin
 		return fmt.Errorf("failed to execute rollback: %w", err)
 	}
 
-	// Remove migration record from changelog_to_db
-	if err := e.dbExecutor.DeleteMigration(ctx, tag, migration.Name); err != nil {
+	// Remove migration record from changelog_to_db (empty tag for now)
+	if err := e.dbExecutor.DeleteMigration(ctx, "", migration.Name); err != nil {
 		return fmt.Errorf("failed to delete migration record: %w", err)
 	}
 
 	return nil
+}
+
+// findFile walks the directory tree to find a file by name
+func findFile(root, fileName string) (string, error) {
+	var found string
+
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if !info.IsDir() && info.Name() == fileName {
+			found = path
+
+			return filepath.SkipAll
+		}
+
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+
+	if found == "" {
+		return "", fmt.Errorf("file %s not found in %s", fileName, root)
+	}
+
+	return found, nil
 }

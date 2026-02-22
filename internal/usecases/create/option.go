@@ -6,7 +6,7 @@ import (
 	"github.com/thegorangers/migraine/internal/consts"
 )
 
-// Option configures the Apply use case.
+// Option configures the Create use case.
 type Option interface {
 	apply(o *options)
 }
@@ -18,19 +18,17 @@ func (f optionFunc) apply(o *options) {
 }
 
 type options struct {
-	migrationDir    string
-	migrationName   string
-	changelogFile   string
-	targetChangeSet string
-	logger          *slog.Logger
+	migrationDir  string
+	migrationName string
+	changelogFile string
+	logger        *slog.Logger
 }
 
 func defaultOptions() options {
 	return options{
-		migrationDir:    consts.DefaultMigrationDir,
-		changelogFile:   consts.ChangeLogFileName,
-		targetChangeSet: consts.DefaultChangeSet,
-		logger:          slog.Default(),
+		migrationDir:  consts.DefaultMigrationDir,
+		changelogFile: consts.ChangeLogFileName,
+		logger:        slog.Default(),
 	}
 }
 
@@ -52,13 +50,6 @@ func WithMigrationName(name string) Option {
 func WithChangelogFile(file string) Option {
 	return optionFunc(func(o *options) {
 		o.changelogFile = file
-	})
-}
-
-// WithTargetChangeSet sets the target change-set version.
-func WithTargetChangeSet(version string) Option {
-	return optionFunc(func(o *options) {
-		o.targetChangeSet = version
 	})
 }
 

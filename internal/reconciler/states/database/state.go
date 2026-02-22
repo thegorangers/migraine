@@ -66,12 +66,16 @@ func (p *StateProvider) WriteState(ctx context.Context, desired *domains.Changel
 
 // ApplyMigration reads and executes .up.sql file
 // This implements reconciler.MigrationExecutor interface
-func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
-	p.logger.DebugContext(ctx, "Reading migration file", "tag", tag, "name", migration.Name, "type", "up")
+func (p *StateProvider) ApplyMigration(ctx context.Context, migration *domains.Migration) error {
+	p.logger.DebugContext(ctx, "Reading migration file", "name", migration.Name, "type", "up")
 
-	// Build file path
+	// Find the migration file by walking the directory
 	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
-	filePath := filepath.Join(p.migrationDir, tag, fileName)
+
+	filePath, err := findFile(p.migrationDir, fileName)
+	if err != nil {
+		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
+	}
 
 	// Read SQL content
 	content, err := os.ReadFile(filePath)
@@ -79,26 +83,30 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migratio
 		return fmt.Errorf("failed to read migration file %s: %w", filePath, err)
 	}
 
-	p.logger.DebugContext(ctx, "Executing migration", "tag", tag, "name", migration.Name)
+	p.logger.DebugContext(ctx, "Executing migration", "name", migration.Name)
 
-	// Delegate to repository
-	if err := p.repo.ApplyMigrationFromFile(ctx, tag, migration, string(content)); err != nil {
+	// Delegate to repository (pass empty tag for now; tags will be added in Phase 3)
+	if err := p.repo.ApplyMigrationFromFile(ctx, "", migration, string(content)); err != nil {
 		return fmt.Errorf("failed to apply migration: %w", err)
 	}
 
-	p.logger.InfoContext(ctx, "Migration applied successfully", "tag", tag, "name", migration.Name)
+	p.logger.InfoContext(ctx, "Migration applied successfully", "name", migration.Name)
 
 	return nil
 }
 
 // RollbackMigration reads and executes .down.sql file
 // This implements reconciler.MigrationExecutor interface
-func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
-	p.logger.DebugContext(ctx, "Reading rollback migration file", "tag", tag, "name", migration.Name, "type", "down")
+func (p *StateProvider) RollbackMigration(ctx context.Context, migration *domains.Migration) error {
+	p.logger.DebugContext(ctx, "Reading rollback migration file", "name", migration.Name, "type", "down")
 
-	// Build file path
+	// Find the migration file by walking the directory
 	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
-	filePath := filepath.Join(p.migrationDir, tag, fileName)
+
+	filePath, err := findFile(p.migrationDir, fileName)
+	if err != nil {
+		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
+	}
 
 	// Read SQL content
 	content, err := os.ReadFile(filePath)
@@ -106,14 +114,42 @@ func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migra
 		return fmt.Errorf("failed to read migration file %s: %w", filePath, err)
 	}
 
-	p.logger.DebugContext(ctx, "Executing rollback migration", "tag", tag, "name", migration.Name)
+	p.logger.DebugContext(ctx, "Executing rollback migration", "name", migration.Name)
 
-	// Delegate to repository
-	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, string(content)); err != nil {
+	// Delegate to repository (pass empty tag for now; tags will be added in Phase 3)
+	if err := p.repo.RollbackMigrationFromFile(ctx, "", migration, string(content)); err != nil {
 		return fmt.Errorf("failed to rollback migration: %w", err)
 	}
 
-	p.logger.InfoContext(ctx, "Migration rolled back successfully", "tag", tag, "name", migration.Name)
+	p.logger.InfoContext(ctx, "Migration rolled back successfully", "name", migration.Name)
 
 	return nil
+}
+
+// findFile walks the directory tree to find a file by name
+func findFile(root, fileName string) (string, error) {
+	var found string
+
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if !info.IsDir() && info.Name() == fileName {
+			found = path
+
+			return filepath.SkipAll
+		}
+
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+
+	if found == "" {
+		return "", fmt.Errorf("file %s not found in %s", fileName, root)
+	}
+
+	return found, nil
 }

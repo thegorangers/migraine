@@ -137,7 +137,7 @@ func printDiffSection(w io.Writer, title string, diff *reconciler.DiffResult, ve
 		writeFormat(tw, "  Added (%d):\n", len(diff.Added))
 
 		for _, entry := range diff.Added {
-			writeFormat(tw, "    [+] %s/%s\n", entry.Tag, entry.Migration.Name)
+			writeFormat(tw, "    [+] %s\n", entry.Migration.Name)
 
 			if verbose && entry.Migration.Hash != nil {
 				writeFormat(tw, "        Hash: %s\n", entry.Migration.Hash.Up)
@@ -149,7 +149,7 @@ func printDiffSection(w io.Writer, title string, diff *reconciler.DiffResult, ve
 		writeFormat(tw, "  Modified (%d):\n", len(diff.Modified))
 
 		for _, entry := range diff.Modified {
-			writeFormat(tw, "    [~] %s/%s\n", entry.Tag, entry.Migration.Name)
+			writeFormat(tw, "    [~] %s\n", entry.Migration.Name)
 
 			if verbose {
 				if entry.OldHash != nil {
@@ -167,7 +167,7 @@ func printDiffSection(w io.Writer, title string, diff *reconciler.DiffResult, ve
 		writeFormat(tw, "  Removed (%d):\n", len(diff.Removed))
 
 		for _, entry := range diff.Removed {
-			writeFormat(tw, "    [-] %s/%s\n", entry.Tag, entry.Migration.Name)
+			writeFormat(tw, "    [-] %s\n", entry.Migration.Name)
 		}
 	}
 
