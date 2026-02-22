@@ -41,6 +41,64 @@ func (r *Reconciler) Reconcile(ctx context.Context) (*reconciler.ReconcileResult
 		return nil, fmt.Errorf("failed to get changelog_to_db state: %w", err)
 	}
 
+	if r.opts.tag != "" {
+		return r.reconcileWithTag(ctx, changelogState, databaseState)
+	}
+
+	return r.applyPending(ctx, changelogState, databaseState)
+}
+
+func (r *Reconciler) reconcileWithTag(
+	ctx context.Context,
+	changelogState, databaseState *domains.Changelog,
+) (*reconciler.ReconcileResult, error) {
+	// Check if database supports tag queries
+	tagProvider, ok := r.opts.database.(reconciler.TagQueryProvider)
+	if !ok {
+		// Fall back to regular apply with tag stamping
+		return r.applyPending(ctx, changelogState, databaseState)
+	}
+
+	// Check for migrations newer than target tag
+	newerMigrations, err := tagProvider.GetRevisionsNewerThanTag(ctx, r.opts.tag)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get revisions newer than tag %s: %w", r.opts.tag, err)
+	}
+
+	if len(newerMigrations) > 0 {
+		// Rollback mode: there are migrations applied after the target tag
+		r.opts.logger.InfoContext(ctx, "Rolling back migrations newer than target tag",
+			"tag", r.opts.tag, "count", len(newerMigrations))
+
+		result := &reconciler.ReconcileResult{Actions: make([]*reconciler.Action, 0), DryRun: true}
+
+		// Build changelog map for TxConfig lookup
+		changelogMap := make(map[string]*domains.Migration)
+
+		for _, m := range changelogState.Revisions {
+			if m != nil {
+				changelogMap[m.Name] = m
+			}
+		}
+
+		// newerMigrations is already in reverse chronological order (newest first)
+		for _, m := range newerMigrations {
+			// Enrich with TxConfig from changelog if available
+			if clMig, exists := changelogMap[m.Name]; exists {
+				m.Transactional = clMig.Transactional
+			}
+
+			result.Actions = append(result.Actions, &reconciler.Action{
+				Type:      reconciler.ActionTypeRollbackMigration,
+				Tag:       r.opts.tag,
+				Migration: m,
+			})
+		}
+
+		return result, nil
+	}
+
+	// Forward mode: apply pending migrations with tag
 	return r.applyPending(ctx, changelogState, databaseState)
 }
 

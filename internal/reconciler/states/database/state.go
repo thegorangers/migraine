@@ -15,6 +15,7 @@ import (
 type RevisionRepository interface {
 	revisions.DBTX
 	GetRevisions(ctx context.Context) (*domains.Changelog, error)
+	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
 	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
 }
@@ -54,6 +55,11 @@ func NewStateProvider(
 // GetState retrieves migration state from database
 func (p *StateProvider) GetState(ctx context.Context) (*domains.Changelog, error) {
 	return p.repo.GetRevisions(ctx)
+}
+
+// GetRevisionsNewerThanTag implements reconciler.TagQueryProvider
+func (p *StateProvider) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error) {
+	return p.repo.GetRevisionsNewerThanTag(ctx, tag)
 }
 
 // WriteState applies changes to database by comparing with current state
