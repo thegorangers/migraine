@@ -20,6 +20,7 @@ type ExecuteCommand func(cmd *cobra.Command, _ []string) error
 
 const (
 	changelogFileFlag = "changelog"
+	folderFlag        = "folder"
 )
 
 func NewCommand(v *viper.Viper) (*cobra.Command, error) {
@@ -35,6 +36,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	cmd.Flags().StringP(consts.NameFlag, "n", "", "Name of the migration, e.g. 'create_users_table'")
 	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Target directory where migration files will be created")
 	cmd.Flags().String(changelogFileFlag, "changelog.yml", "Changelog file name")
+	cmd.Flags().String(folderFlag, "", "Subfolder within migrations directory for visual organization")
 
 	if err := v.BindPFlag(consts.NameFlag, cmd.Flags().Lookup(consts.NameFlag)); err != nil {
 		return nil, err
@@ -45,6 +47,10 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	}
 
 	if err := v.BindPFlag(changelogFileFlag, cmd.Flags().Lookup(changelogFileFlag)); err != nil {
+		return nil, err
+	}
+
+	if err := v.BindPFlag(folderFlag, cmd.Flags().Lookup(folderFlag)); err != nil {
 		return nil, err
 	}
 
@@ -74,6 +80,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 			create.WithMigrationDir(dirAnswer.Get(ctx)),
 			create.WithMigrationName(nameAnswer.Prompt(ctx)),
 			create.WithChangelogFile(v.GetString(changelogFileFlag)),
+			create.WithFolder(v.GetString(folderFlag)),
 			create.WithLogger(logger),
 		)
 
