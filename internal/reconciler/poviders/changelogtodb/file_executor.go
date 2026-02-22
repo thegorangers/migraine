@@ -45,7 +45,7 @@ func NewFileMigrationExecutor(migrationDir string, dbExecutor SQLExecutor, logge
 // ApplyMigration reads and executes .up.sql file
 func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	// Build file path
-	fileName := fmt.Sprintf("%s.up.%s", migration.Name, migration.Type.String())
+	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
 	filePath := filepath.Join(e.migrationDir, tag, fileName)
 
 	// Read SQL content
@@ -80,7 +80,7 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 // RollbackMigration reads and executes .down.sql file
 func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	// Build file path
-	fileName := fmt.Sprintf("%s.down.%s", migration.Name, migration.Type.String())
+	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
 	filePath := filepath.Join(e.migrationDir, tag, fileName)
 
 	// Read SQL content

@@ -70,7 +70,7 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migratio
 	p.logger.DebugContext(ctx, "Reading migration file", "tag", tag, "name", migration.Name, "type", "up")
 
 	// Build file path
-	fileName := fmt.Sprintf("%s.up.%s", migration.Name, migration.Type.String())
+	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
 	filePath := filepath.Join(p.migrationDir, tag, fileName)
 
 	// Read SQL content
@@ -97,7 +97,7 @@ func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migra
 	p.logger.DebugContext(ctx, "Reading rollback migration file", "tag", tag, "name", migration.Name, "type", "down")
 
 	// Build file path
-	fileName := fmt.Sprintf("%s.down.%s", migration.Name, migration.Type.String())
+	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
 	filePath := filepath.Join(p.migrationDir, tag, fileName)
 
 	// Read SQL content

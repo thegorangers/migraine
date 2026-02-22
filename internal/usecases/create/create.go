@@ -124,7 +124,6 @@ func (uc *UseCase) updateChangelog(ctx context.Context, upFilePath, downFilePath
 	}
 
 	migration := &domains.Migration{
-		Type: domains.MigrationTypeSQL,
 		Name: uc.opts.migrationName,
 		Hash: &domains.MigrationHash{
 			Up:   upHash,
