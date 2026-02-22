@@ -9,52 +9,7 @@ import (
 )
 
 type Changelog struct {
-	Revisions Revisions `yaml:"revisions"`
-}
-
-func (c *Changelog) GetCurrentVersion() string {
-	if c == nil || len(c.Revisions) == 0 {
-		return ""
-	}
-
-	for i := len(c.Revisions) - 1; i >= 0; i-- {
-		if c.Revisions[i] != nil {
-			return c.Revisions[i].Tag
-		}
-	}
-
-	return ""
-}
-
-func (c *Changelog) FindVersionIndex(version string) int {
-	if c == nil || len(c.Revisions) == 0 {
-		return -1
-	}
-
-	for i, rev := range c.Revisions {
-		if rev != nil && rev.Tag == version {
-			return i
-		}
-	}
-
-	return -1
-}
-
-func (c *Changelog) FilterUpToIndex(targetIndex int) *Changelog {
-	filtered := &Changelog{Revisions: make([]*Revision, 0)}
-
-	if c == nil || targetIndex < 0 {
-		return filtered
-	}
-
-	maxIndex := targetIndex + 1
-	if maxIndex > len(c.Revisions) {
-		maxIndex = len(c.Revisions)
-	}
-
-	filtered.Revisions = append(filtered.Revisions, c.Revisions[:maxIndex]...)
-
-	return filtered
+	Revisions []*Migration `yaml:"revisions"`
 }
 
 func (c *Changelog) Add(name string) {
@@ -63,7 +18,7 @@ func (c *Changelog) Add(name string) {
 	}
 
 	//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
-	c.Revisions = c.Revisions.Add("", &Migration{Name: name})
+	c.Revisions = append(c.Revisions, &Migration{Name: name})
 }
 
 func (c *Changelog) Difference(ctx context.Context, second *Changelog) *Changelog {
@@ -76,20 +31,26 @@ func (c *Changelog) Difference(ctx context.Context, second *Changelog) *Changelo
 
 	var (
 		result Changelog
-		seen   = map[string]*Revision{}
+		seen   = map[string]*Migration{}
 	)
 
-	for i := range c.Revisions {
-		seen[c.Revisions[i].Tag] = c.Revisions[i]
+	for _, mig := range c.Revisions {
+		if mig != nil {
+			seen[mig.Name] = mig
+		}
 	}
 
-	for i := range second.Revisions {
-		if v, ok := seen[second.Revisions[i].Tag]; ok {
-			if revision := second.Revisions[i].Difference(ctx, v); revision != nil {
-				result.Revisions = append(result.Revisions, revision)
+	for _, mig := range second.Revisions {
+		if mig == nil {
+			continue
+		}
+
+		if v, ok := seen[mig.Name]; ok {
+			if diff := mig.Difference(ctx, v); diff != nil {
+				result.Revisions = append(result.Revisions, diff)
 			}
 		} else {
-			result.Revisions = append(result.Revisions, second.Revisions[i])
+			result.Revisions = append(result.Revisions, mig)
 		}
 	}
 

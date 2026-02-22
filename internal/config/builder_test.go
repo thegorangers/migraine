@@ -87,12 +87,11 @@ func TestBuilder_Build(t *testing.T) {
 		{
 			name: "config excludes technical flags",
 			viperConfig: map[string]any{
-				"dsn":        "postgres://localhost/db",
-				"mode":       "change-set",
-				"config":     "/path/to/config.yaml", // should be excluded
-				"help":       "true",                 // should be excluded
-				"name":       "migration_name",       // should be excluded
-				"change-set": "v1.0.0",               // should be excluded
+				"dsn":    "postgres://localhost/db",
+				"mode":   "change-set",
+				"config": "/path/to/config.yaml", // should be excluded
+				"help":   "true",                 // should be excluded
+				"name":   "migration_name",       // should be excluded
 			},
 			wantContains: []string{
 				"dsn:",
@@ -102,10 +101,8 @@ func TestBuilder_Build(t *testing.T) {
 				"config:",
 				"help:",
 				"name:",
-				"change-set:",
 				"/path/to/config.yaml",
 				"migration_name",
-				"v1.0.0",
 			},
 			wantErr: assert.NoError,
 		},

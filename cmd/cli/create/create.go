@@ -8,7 +8,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/rogpeppe/go-internal/semver"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -35,7 +34,6 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 	cmd.Flags().StringP(consts.NameFlag, "n", "", "Name of the migration, e.g. 'create_users_table'")
 	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Target directory where migration files will be created")
-	cmd.Flags().String(consts.ChangeSetFlag, consts.DefaultChangeSet, "Change set identifier (e.g. version or feature name); used for group related migrations")
 	cmd.Flags().String(changelogFileFlag, "changelog.yml", "Changelog file name")
 
 	if err := v.BindPFlag(consts.NameFlag, cmd.Flags().Lookup(consts.NameFlag)); err != nil {
@@ -43,10 +41,6 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	}
 
 	if err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag)); err != nil {
-		return nil, err
-	}
-
-	if err := v.BindPFlag(consts.ChangeSetFlag, cmd.Flags().Lookup(consts.ChangeSetFlag)); err != nil {
 		return nil, err
 	}
 
@@ -76,27 +70,10 @@ func runE(v *viper.Viper) ExecuteCommand {
 			prompt.WithChallenge(sanitizeString),
 		)
 
-		changeSetAnswer := prompt.New(
-			prompt.WithMessage[string]("What do you version of migration?"),
-			prompt.WithDefaultValue(v.GetString(consts.ChangeSetFlag)),
-			prompt.WithChallenge(func(s string) string {
-				if s == "" || s == consts.DefaultChangeSet {
-					return consts.DefaultChangeSet
-				}
-
-				if !semver.IsValid(s) {
-					logger.WarnContext(ctx, "change-set isn't semver")
-				}
-
-				return sanitizeString(s)
-			}),
-		)
-
 		uc := create.New(
 			create.WithMigrationDir(dirAnswer.Get(ctx)),
 			create.WithMigrationName(nameAnswer.Prompt(ctx)),
 			create.WithChangelogFile(v.GetString(changelogFileFlag)),
-			create.WithTargetChangeSet(changeSetAnswer.Prompt(ctx)),
 			create.WithLogger(logger),
 		)
 

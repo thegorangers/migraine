@@ -43,12 +43,11 @@ type MigraineRepo interface {
 }
 
 type options struct {
-	migrationDir    string
-	changelogFile   string
-	targetChangeSet string
-	confirmFunc     changelogtodb.PromptFunc[bool]
-	repo            MigraineRepo
-	logger          *slog.Logger
+	migrationDir  string
+	changelogFile string
+	confirmFunc   changelogtodb.PromptFunc[bool]
+	repo          MigraineRepo
+	logger        *slog.Logger
 }
 
 func defaultOptions() options {
@@ -70,13 +69,6 @@ func WithMigrationDir(dir string) Option {
 func WithChangelogFile(file string) Option {
 	return optionFunc(func(o *options) {
 		o.changelogFile = file
-	})
-}
-
-// WithTargetChangeSet sets the target change-set version.
-func WithTargetChangeSet(version string) Option {
-	return optionFunc(func(o *options) {
-		o.targetChangeSet = version
 	})
 }
 

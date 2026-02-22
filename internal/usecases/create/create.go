@@ -11,10 +11,10 @@ import (
 )
 
 const (
-	yamlIndent                = 2
-	migrationTemplate         = "-- SQL migration goes here\n"
-	migrationFileMode         = 0o644
-	migrationChangeSetDirMode = 0o755
+	yamlIndent        = 2
+	migrationTemplate = "-- SQL migration goes here\n"
+	migrationFileMode = 0o644
+	migrationDirMode  = 0o755
 )
 
 // UseCase handles creation of new migration files.
@@ -40,21 +40,16 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 		return fmt.Errorf("migration name cannot be empty")
 	}
 
-	changeSetDir := filepath.Join(uc.opts.migrationDir, uc.opts.targetChangeSet)
-	if err := os.MkdirAll(changeSetDir, migrationChangeSetDirMode); err != nil {
-		return fmt.Errorf("failed to create change-set directory: %w", err)
+	if err := os.MkdirAll(uc.opts.migrationDir, migrationDirMode); err != nil {
+		return fmt.Errorf("failed to create migration directory: %w", err)
 	}
 
-	if err := uc.validateChangeSet(); err != nil {
-		return err
-	}
-
-	upFilePath := filepath.Join(changeSetDir, uc.opts.migrationName+".up.sql")
+	upFilePath := filepath.Join(uc.opts.migrationDir, uc.opts.migrationName+".up.sql")
 	if err := uc.createMigrationFile(upFilePath); err != nil {
 		return err
 	}
 
-	downFilePath := filepath.Join(changeSetDir, uc.opts.migrationName+".down.sql")
+	downFilePath := filepath.Join(uc.opts.migrationDir, uc.opts.migrationName+".down.sql")
 	if err := uc.createMigrationFile(downFilePath); err != nil {
 		return err
 	}
@@ -67,21 +62,7 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 
 	uc.opts.logger.InfoContext(ctx, "Migration created successfully",
 		consts.NameFlag, uc.opts.migrationName,
-		consts.ChangeSetFlag, uc.opts.targetChangeSet,
 	)
-
-	return nil
-}
-
-// validateChangeSet checks if the change-set is already applied.
-func (uc *UseCase) validateChangeSet() error {
-	if _, err := new(domains.Changelog).ReadFrom(filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile)); err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-
-		return fmt.Errorf("failed to read changelog: %w", err)
-	}
 
 	return nil
 }
@@ -111,10 +92,7 @@ func (uc *UseCase) updateChangelog(ctx context.Context, _, _ string) error {
 		return err
 	}
 
-	//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
-	changelog.Revisions = changelog.Revisions.Add(uc.opts.targetChangeSet, &domains.Migration{
-		Name: uc.opts.migrationName,
-	})
+	changelog.Add(uc.opts.migrationName)
 
 	if _err := changelog.WriteTo(filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile)); _err != nil {
 		return _err

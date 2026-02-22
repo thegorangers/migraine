@@ -58,7 +58,8 @@ func (r *Repo) GetRevisions(ctx context.Context) (*domains.Changelog, error) {
 
 	changelog := new(domains.Changelog)
 	for i := range dbRevisions {
-		changelog.Revisions.Add(dbRevisions[i].Tag, &domains.Migration{
+		//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
+		changelog.Revisions = append(changelog.Revisions, &domains.Migration{
 			Name: dbRevisions[i].Name,
 			Hash: &domains.MigrationHash{
 				Up: dbRevisions[i].Checksum,

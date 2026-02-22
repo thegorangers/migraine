@@ -127,7 +127,7 @@ func (b *Builder) buildLinters() map[string]map[string]any {
 // isExcluded checks if a flag should be excluded from config using switch
 func (b *Builder) isExcluded(flag string) bool {
 	switch flag {
-	case "config", "help", "name", "change-set":
+	case "config", "help", "name":
 		return true
 	default:
 		return false

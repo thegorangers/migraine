@@ -3,7 +3,6 @@ package create
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -73,14 +72,13 @@ logger:
 		}
 	})
 
-	t.Run("change-set", func(t *testing.T) {
+	t.Run("flat", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		oldWd, _ := os.Getwd()
 		os.Chdir(tmpDir)
 
 		defer os.Chdir(oldWd)
 
-		cs := "v0.0.1"
 		name := "create_table_world"
 
 		v := viper.GetViper()
@@ -114,21 +112,15 @@ logger:
 			"create",
 			"--name", name,
 			"--dir", tmpDir,
-			"--mode", "change-set",
-			"--change-set", cs,
 		})
-
-		t.Logf("Executing command: migraine %s", strings.Join(rootCmd.Flags().Args(), " "))
 
 		err = rootCmd.Execute()
 		assert.NoError(t, err)
 
-		base := filepath.Join(tmpDir, cs)
+		expectedUp := filepath.Join(tmpDir, name+".up.sql")
+		expectedDown := filepath.Join(tmpDir, name+".down.sql")
 
-		expectedUp := filepath.Join(base, name+".up.sql")
-		expectedDown := filepath.Join(base, name+".down.sql")
-
-		checkDir(t, base)
+		checkDir(t, tmpDir)
 
 		for _, path := range []string{expectedUp, expectedDown} {
 			_, statErr := os.Stat(path)

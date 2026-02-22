@@ -11,16 +11,14 @@ const (
 )
 
 const (
-	DSNFlag       = "dsn"
-	ModeFlag      = "mode"
-	DirFlag       = "dir"
-	NameFlag      = "name"
-	ChangeSetFlag = "change-set"
+	DSNFlag  = "dsn"
+	ModeFlag = "mode"
+	DirFlag  = "dir"
+	NameFlag = "name"
 )
 
 const (
 	DefaultMigrationDir    = "migrations"
-	DefaultChangeSet       = "none"
 	LoggerHandlerJSON      = "json"
 	LoggerHandlerTEXT      = "text"
 	MigrationTemplate      = "-- +tx\n"

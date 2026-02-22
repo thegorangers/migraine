@@ -20,14 +20,13 @@ func (f optionFunc) apply(o *options) {
 }
 
 type options struct {
-	changelog     reconciler.StateGetter
-	database      reconciler.StateWriter
-	executor      reconciler.MigrationExecutor
-	migrationDir  string
-	logger        *slog.Logger
-	confirmFunc   PromptFunc[bool]
-	outputWriter  io.Writer
-	targetVersion string
+	changelog    reconciler.StateGetter
+	database     reconciler.StateWriter
+	executor     reconciler.MigrationExecutor
+	migrationDir string
+	logger       *slog.Logger
+	confirmFunc  PromptFunc[bool]
+	outputWriter io.Writer
 }
 
 func defaultOptions() options {
@@ -83,12 +82,5 @@ func WithPromptFunc(fn PromptFunc[bool]) Option {
 func WithOutputWriter(w io.Writer) Option {
 	return optionFunc(func(o *options) {
 		o.outputWriter = w
-	})
-}
-
-// WithTargetVersion sets the target version.
-func WithTargetVersion(version string) Option {
-	return optionFunc(func(o *options) {
-		o.targetVersion = version
 	})
 }

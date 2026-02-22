@@ -47,10 +47,10 @@ type StateWriter interface {
 // MigrationExecutor executes migrations against the changelog_to_db
 type MigrationExecutor interface {
 	// ApplyMigration applies a single migration
-	ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error
+	ApplyMigration(ctx context.Context, migration *domains.Migration) error
 
 	// RollbackMigration rolls back a single migration
-	RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error
+	RollbackMigration(ctx context.Context, migration *domains.Migration) error
 }
 
 // DiffResult represents difference between two states
@@ -67,7 +67,6 @@ func (d *DiffResult) HasChanges() bool {
 
 // DiffEntry represents a single difference
 type DiffEntry struct {
-	Tag       string
 	Migration *domains.Migration
 	OldHash   *domains.MigrationHash // For modified entries
 	NewHash   *domains.MigrationHash // For modified entries
@@ -86,35 +85,36 @@ func ComputeDiff(source, target *domains.Changelog) *DiffResult {
 	targetMap := buildMigrationMap(target)
 
 	if source != nil {
-		for _, rev := range source.Revisions {
-			for _, srcMig := range rev.Migrations {
-				targetMig := lookupMigration(targetMap, rev.Tag, srcMig.Name)
-				if targetMig == nil {
-					result.Added = append(result.Added, &DiffEntry{
-						Tag:       rev.Tag,
-						Migration: srcMig,
-					})
-				} else if !srcMig.IsSame(targetMig) {
-					result.Modified = append(result.Modified, &DiffEntry{
-						Tag:       rev.Tag,
-						Migration: srcMig,
-						OldHash:   targetMig.Hash,
-						NewHash:   srcMig.Hash,
-					})
-				}
+		for _, srcMig := range source.Revisions {
+			if srcMig == nil {
+				continue
+			}
+
+			targetMig := targetMap[srcMig.Name]
+			if targetMig == nil {
+				result.Added = append(result.Added, &DiffEntry{
+					Migration: srcMig,
+				})
+			} else if !srcMig.IsSame(targetMig) {
+				result.Modified = append(result.Modified, &DiffEntry{
+					Migration: srcMig,
+					OldHash:   targetMig.Hash,
+					NewHash:   srcMig.Hash,
+				})
 			}
 		}
 	}
 
 	if target != nil {
-		for _, rev := range target.Revisions {
-			for _, tgtMig := range rev.Migrations {
-				if sourceMig := lookupMigration(sourceMap, rev.Tag, tgtMig.Name); sourceMig == nil {
-					result.Removed = append(result.Removed, &DiffEntry{
-						Tag:       rev.Tag,
-						Migration: tgtMig,
-					})
-				}
+		for _, tgtMig := range target.Revisions {
+			if tgtMig == nil {
+				continue
+			}
+
+			if _, exists := sourceMap[tgtMig.Name]; !exists {
+				result.Removed = append(result.Removed, &DiffEntry{
+					Migration: tgtMig,
+				})
 			}
 		}
 	}
@@ -122,37 +122,18 @@ func ComputeDiff(source, target *domains.Changelog) *DiffResult {
 	return result
 }
 
-// buildMigrationMap creates a nested map for O(1) migration lookup by tag and name
-func buildMigrationMap(changelog *domains.Changelog) map[string]map[string]*domains.Migration {
-	migMap := make(map[string]map[string]*domains.Migration)
+// buildMigrationMap creates a flat map for O(1) migration lookup by name
+func buildMigrationMap(changelog *domains.Changelog) map[string]*domains.Migration {
+	migMap := make(map[string]*domains.Migration)
 	if changelog == nil {
 		return migMap
 	}
 
-	for _, rev := range changelog.Revisions {
-		if rev == nil {
-			continue
-		}
-
-		if migMap[rev.Tag] == nil {
-			migMap[rev.Tag] = make(map[string]*domains.Migration)
-		}
-
-		for _, mig := range rev.Migrations {
-			if mig != nil {
-				migMap[rev.Tag][mig.Name] = mig
-			}
+	for _, mig := range changelog.Revisions {
+		if mig != nil {
+			migMap[mig.Name] = mig
 		}
 	}
 
 	return migMap
-}
-
-// lookupMigration retrieves a migration from the map, returning nil if not found
-func lookupMigration(migMap map[string]map[string]*domains.Migration, tag, name string) *domains.Migration {
-	if tagMap, exists := migMap[tag]; exists {
-		return tagMap[name]
-	}
-
-	return nil
 }
