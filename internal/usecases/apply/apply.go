@@ -97,11 +97,16 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 		database.WithLogger(uc.opts.logger),
 	)
 
+	if uc.opts.tag != "" {
+		uc.opts.logger.InfoContext(ctx, "Applying migrations with deploy tag", "tag", uc.opts.tag)
+	}
+
 	// Build reconciler options
 	reconcilerOpts := []changelogtodb.Option{
 		changelogtodb.WithChangelog(changelogProvider),
 		changelogtodb.WithDatabase(dbProvider),
 		changelogtodb.WithMigrationDir(uc.opts.migrationDir),
+		changelogtodb.WithTag(uc.opts.tag),
 		changelogtodb.WithLogger(uc.opts.logger),
 	}
 

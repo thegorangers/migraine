@@ -43,7 +43,7 @@ func NewFileMigrationExecutor(migrationDir string, dbExecutor SQLExecutor, logge
 }
 
 // ApplyMigration reads and executes .up.sql file
-func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, migration *domains.Migration) error {
+func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	// Find the migration file by walking the directory
 	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
 
@@ -68,13 +68,13 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, migration *d
 		return fmt.Errorf("failed to execute migration: %w", err)
 	}
 
-	// Record migration (empty tag for now; tags will be added in Phase 3)
+	// Record migration with deploy tag
 	checksum := ""
 	if migration.Hash != nil {
 		checksum = migration.Hash.Up
 	}
 
-	if err := e.dbExecutor.RecordMigration(ctx, "", migration.Name, checksum); err != nil {
+	if err := e.dbExecutor.RecordMigration(ctx, tag, migration.Name, checksum); err != nil {
 		return fmt.Errorf("failed to record migration: %w", err)
 	}
 
@@ -82,7 +82,7 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, migration *d
 }
 
 // RollbackMigration reads and executes .down.sql file
-func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, migration *domains.Migration) error {
+func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	// Find the migration file by walking the directory
 	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
 
@@ -107,8 +107,8 @@ func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, migration
 		return fmt.Errorf("failed to execute rollback: %w", err)
 	}
 
-	// Remove migration record from changelog_to_db (empty tag for now)
-	if err := e.dbExecutor.DeleteMigration(ctx, "", migration.Name); err != nil {
+	// Remove migration record from changelog_to_db
+	if err := e.dbExecutor.DeleteMigration(ctx, tag, migration.Name); err != nil {
 		return fmt.Errorf("failed to delete migration record: %w", err)
 	}
 

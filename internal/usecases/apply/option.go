@@ -45,6 +45,7 @@ type MigraineRepo interface {
 type options struct {
 	migrationDir  string
 	changelogFile string
+	tag           string // deploy-time tag
 	confirmFunc   changelogtodb.PromptFunc[bool]
 	repo          MigraineRepo
 	logger        *slog.Logger
@@ -69,6 +70,13 @@ func WithMigrationDir(dir string) Option {
 func WithChangelogFile(file string) Option {
 	return optionFunc(func(o *options) {
 		o.changelogFile = file
+	})
+}
+
+// WithTag sets the deploy-time tag for migration recording.
+func WithTag(tag string) Option {
+	return optionFunc(func(o *options) {
+		o.tag = tag
 	})
 }
 
