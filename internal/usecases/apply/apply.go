@@ -3,7 +3,6 @@ package apply
 import (
 	"context"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	ltc "github.com/thegorangers/migraine/internal/reconciler/poviders/localtochangelog"
 	"github.com/thegorangers/migraine/internal/reconciler/states/changelog"
@@ -88,7 +87,7 @@ func (uc *UseCase) syncLocalToChangelog(ctx context.Context) error {
 
 // syncChangelogToDatabase syncs changelog to database with optional target version
 func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
-	if uc.opts.targetChangeSet != datastruct.EmptyString {
+	if uc.opts.targetChangeSet != "" {
 		uc.opts.logger.InfoContext(ctx, "Applying migrations to target version", "target", uc.opts.targetChangeSet)
 	} else {
 		uc.opts.logger.InfoContext(ctx, "Starting full synchronization")
@@ -117,7 +116,7 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 	}
 
 	// Apply target version if specified
-	if uc.opts.targetChangeSet != datastruct.EmptyString {
+	if uc.opts.targetChangeSet != "" {
 		reconcilerOpts = append(reconcilerOpts, changelogtodb.WithTargetVersion(uc.opts.targetChangeSet))
 	}
 
@@ -137,7 +136,7 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 	}
 
 	if !result.HasActions() {
-		if uc.opts.targetChangeSet != datastruct.EmptyString {
+		if uc.opts.targetChangeSet != "" {
 			uc.opts.logger.InfoContext(ctx, "Database is already at target version", "target", uc.opts.targetChangeSet)
 		} else {
 			uc.opts.logger.InfoContext(ctx, "Database is already up to date")

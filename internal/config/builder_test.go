@@ -27,10 +27,9 @@ func TestBuilder_Build(t *testing.T) {
 		{
 			name: "minimal config without DSN",
 			viperConfig: map[string]any{
-				"mode":     "change-set",
-				"source":   "file",
-				"strategy": "migraine",
-				"dir":      "migrations",
+				"mode":   "change-set",
+				"source": "file",
+				"dir":    "migrations",
 			},
 			wantContains: []string{
 				"# Migraine Configuration File",
@@ -38,7 +37,6 @@ func TestBuilder_Build(t *testing.T) {
 				"# dsn: postgres://user:password@localhost:5432/dbname?sslmode=disable",
 				"mode: change-set",
 				"source: file",
-				"strategy: migraine",
 				"dir: migrations",
 				"logger:",
 				"handler: json",
@@ -57,11 +55,10 @@ func TestBuilder_Build(t *testing.T) {
 		{
 			name: "config with DSN",
 			viperConfig: map[string]any{
-				"dsn":      "postgres://user:pass@localhost:5432/db?sslmode=disable",
-				"mode":     "change-set",
-				"source":   "file",
-				"strategy": "migraine",
-				"dir":      "migrations",
+				"dsn":    "postgres://user:pass@localhost:5432/db?sslmode=disable",
+				"mode":   "change-set",
+				"source": "file",
+				"dir":    "migrations",
 			},
 			wantContains: []string{
 				`dsn: "postgres://user:pass@localhost:5432/db?sslmode=disable"`,
@@ -75,11 +72,10 @@ func TestBuilder_Build(t *testing.T) {
 		{
 			name: "config with simple DSN without special chars",
 			viperConfig: map[string]any{
-				"dsn":      "postgresql://localhost/mydb",
-				"mode":     "plain",
-				"source":   "file",
-				"strategy": "migraine",
-				"dir":      "db/migrations",
+				"dsn":    "postgresql://localhost/mydb",
+				"mode":   "plain",
+				"source": "file",
+				"dir":    "db/migrations",
 			},
 			wantContains: []string{
 				`dsn: "postgresql://localhost/mydb"`,

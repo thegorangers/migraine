@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/domains"
 	"github.com/thegorangers/migraine/internal/utils"
 )
@@ -37,7 +37,7 @@ func New(opts ...Option) *UseCase {
 
 // Execute creates a new migration file and updates the changelog.
 func (uc *UseCase) Execute(ctx context.Context) error {
-	if uc.opts.migrationName == datastruct.EmptyString {
+	if uc.opts.migrationName == "" {
 		return fmt.Errorf("migration name cannot be empty")
 	}
 
@@ -67,8 +67,8 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	}
 
 	uc.opts.logger.InfoContext(ctx, "Migration created successfully",
-		datastruct.NameFlag, uc.opts.migrationName,
-		datastruct.ChangeSetFlag, uc.opts.targetChangeSet,
+		consts.NameFlag, uc.opts.migrationName,
+		consts.ChangeSetFlag, uc.opts.targetChangeSet,
 	)
 
 	return nil

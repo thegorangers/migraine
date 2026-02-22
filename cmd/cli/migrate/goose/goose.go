@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/app"
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/repositories/goose"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	"github.com/thegorangers/migraine/pkg/lint"
@@ -30,7 +30,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 func runE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
-		pool, err := pgxpool.New(cmd.Context(), v.GetString(datastruct.DSNFlag))
+		pool, err := pgxpool.New(cmd.Context(), v.GetString(consts.DSNFlag))
 		if err != nil {
 			return fmt.Errorf("couldn't connect to changelog_to_db: %w", err)
 		}

@@ -3,7 +3,7 @@ package local
 import (
 	"log/slog"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
 // Option configures the Apply use case.
@@ -25,7 +25,7 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		migrationDir: datastruct.DefaultMigrationDir,
+		migrationDir: consts.DefaultMigrationDir,
 		logger:       slog.Default(),
 	}
 }

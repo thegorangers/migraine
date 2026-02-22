@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	"github.com/thegorangers/migraine/internal/usecases/diff"
 	"github.com/thegorangers/migraine/internal/utils/prompt"
@@ -36,11 +36,11 @@ This command is similar to 'kubectl diff' in Kubernetes.`,
 		RunE: runE(v),
 	}
 
-	cmd.Flags().StringP(datastruct.DirFlag, "d", datastruct.DefaultMigrationDir, "Directory containing migrations")
+	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Directory containing migrations")
 	cmd.Flags().String(changelogFileFlag, "changelog.yml", "Changelog file name")
 	cmd.Flags().BoolP(verboseFlag, "v", false, "Show detailed information about each difference")
 
-	err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag))
+	err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag))
 	if err != nil {
 		return nil, err
 	}
@@ -58,12 +58,12 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		logger := slog.Default()
 
-		migrationDir := v.GetString(datastruct.DirFlag)
+		migrationDir := v.GetString(consts.DirFlag)
 		changelogFile := v.GetString(changelogFileFlag)
 
 		dsnAnswer := prompt.New(
 			prompt.WithMessage[string]("What is the DSN for connecting to the database?"),
-			prompt.WithDefaultValue(v.GetString(datastruct.DSNFlag)),
+			prompt.WithDefaultValue(v.GetString(consts.DSNFlag)),
 			prompt.WithChallenge(sanitizeString),
 		)
 

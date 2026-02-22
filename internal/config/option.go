@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
 // Option configures the config writer.
@@ -33,7 +33,7 @@ func defaultOptions() options {
 		logger:       slog.Default(),
 		outputWriter: os.Stdout,
 		viper:        viper.New(),
-		filename:     datastruct.MigraineConfigFileName,
+		filename:     consts.MigraineConfigFileName,
 	}
 }
 

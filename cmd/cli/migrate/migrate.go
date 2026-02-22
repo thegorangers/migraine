@@ -3,9 +3,9 @@ package migrate
 import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	gooseCmd "github.com/thegorangers/migraine/cmd/cli/migrate/goose"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	gooseCmd "github.com/thegorangers/migraine/cmd/cli/migrate/goose"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
 type ExecuteCommand func(cmd *cobra.Command, _ []string) error
@@ -26,9 +26,9 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 	cmd.AddCommand(command)
 
-	cmd.Flags().StringP(datastruct.DirFlag, "d", "migrations", "Directory containing migrations")
+	cmd.Flags().StringP(consts.DirFlag, "d", "migrations", "Directory containing migrations")
 
-	if err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag)); err != nil {
+	if err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag)); err != nil {
 		return nil, err
 	}
 

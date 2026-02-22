@@ -64,10 +64,6 @@ func (b *Builder) buildConfig() *Config {
 		cfg.Source = source
 	}
 
-	if strategy := b.opts.viper.GetString("strategy"); strategy != "" && !b.isExcluded("strategy") {
-		cfg.Strategy = strategy
-	}
-
 	if dir := b.opts.viper.GetString("dir"); dir != "" {
 		cfg.Dir = dir
 	}
@@ -254,10 +250,6 @@ func (b *Builder) writeConfigToFile(ctx context.Context, cfg *Config) error {
 
 	if cfg.Source != "" {
 		sb.WriteString(fmt.Sprintf("source: %s\n", cfg.Source))
-	}
-
-	if cfg.Strategy != "" {
-		sb.WriteString(fmt.Sprintf("strategy: %s\n", cfg.Strategy))
 	}
 
 	if cfg.Dir != "" {

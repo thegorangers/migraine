@@ -12,9 +12,9 @@ import (
 	"github.com/spf13/afero"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/repositories/goose"
 	"github.com/thegorangers/migraine/internal/utils"
-	"github.com/thegorangers/migraine/internal/utils/lock"
 	"github.com/thegorangers/migraine/internal/utils/migutils"
 	"github.com/thegorangers/migraine/pkg/lint"
 )
@@ -24,12 +24,12 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 
 	fs := afero.NewOsFs()
 
-	migDir, err := a.GetStringConfigByKey(datastruct.DefaultMigrationDir)
+	migDir, err := a.GetStringConfigByKey(consts.DefaultMigrationDir)
 	if err != nil {
 		return err
 	}
 
-	mode, err := a.GetStringConfigByKey(datastruct.ModeFlag)
+	mode, err := a.GetStringConfigByKey(consts.ModeFlag)
 	if err != nil {
 		return err
 	}
@@ -52,15 +52,15 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 		return fmt.Errorf("goose db revisions and goose migration files counters differ")
 	}
 
-	parsedGooseMigrations := make([]map[string]datastruct.ParsedGooseMigration, 0, len(gooseRevisions))
+	parsedGooseMigrations := make([]map[string]goose.ParsedGooseMigration, 0, len(gooseRevisions))
 
 	for _, gooseRevision := range gooseRevisions {
 		revisionVersionID := fmt.Sprintf("%d", gooseRevision.VersionID)
 		if _, ok := gooseMigrationFiles[revisionVersionID]; !ok {
-			return fmt.Errorf("%s %w", revisionVersionID, datastruct.ErrGooseRevisionFileMissing)
+			return fmt.Errorf("%s %w", revisionVersionID, consts.ErrGooseRevisionFileMissing)
 		}
 
-		parsedGooseMigration, err := migutils.ParseGooseMigrationFile(&datastruct.ParseGooseMigrationFileParams{
+		parsedGooseMigration, err := migutils.ParseGooseMigrationFile(&goose.ParseGooseMigrationFileParams{
 			FileName:          gooseMigrationFiles[revisionVersionID],
 			Done:              gooseRevision.IsApplied,
 			RevisionVersionID: revisionVersionID,
@@ -73,10 +73,10 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 		parsedGooseMigrations = append(parsedGooseMigrations, parsedGooseMigration)
 	}
 
-	css := make(datastruct.MigraineRevisions, 0, 100)
+	css := make(MigraineRevisions, 0, 100)
 
 	for idx, parsedGooseMigration := range parsedGooseMigrations {
-		cs, err := createMigraineMigrationFroomGoose(idx, parsedGooseMigration, migDir, datastruct.Mode(mode))
+		cs, err := createMigraineMigrationFroomGoose(idx, parsedGooseMigration, migDir, mode)
 		if err != nil {
 			return fmt.Errorf("on migrate : on createMigraineMigrationFroomGoose : %w", err)
 		}
@@ -95,12 +95,12 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 		}
 	}
 
-	switch datastruct.Mode(mode) {
-	case datastruct.ModeChangeSet:
+	switch mode {
+	case "change-set":
 		if err := css.SaveChangeSets(migDir); err != nil {
 			return fmt.Errorf("on migrate : on SaveChangeSets : %w", err)
 		}
-	case datastruct.ModePlain:
+	case "plain":
 		if err := css.SavePlain(migDir); err != nil {
 			return fmt.Errorf("on migrate : on SavePlain : %w", err)
 		}
@@ -111,71 +111,60 @@ func (a *App) MigrateFromGoose(ctx context.Context, _ *viper.Viper, _ *lint.Lint
 	return nil
 }
 
-func createMigraineMigrationFroomGoose(idx int, parsedGooseMigration map[string]datastruct.ParsedGooseMigration, migDir string, mode datastruct.Mode) (
-	*datastruct.ChangeSet, error,
+func createMigraineMigrationFroomGoose(idx int, parsedGooseMigration map[string]goose.ParsedGooseMigration, migDir string, mode string) (
+	*ChangeSet, error,
 ) {
 	fs := afero.NewOsFs()
 
-	migName := strconv.Itoa(idx) + "_" + parsedGooseMigration[datastruct.GooseUP].Name
+	migName := strconv.Itoa(idx) + "_" + parsedGooseMigration[goose.GooseUP].Name
 
 	csTag := "goose_" + strconv.Itoa(idx) + "_" + migName
 	csDir := path.Join(migDir, csTag)
 
-	if mode == datastruct.ModeChangeSet {
-		if err := lock.CreateDir(csDir); err != nil {
-			return nil, fmt.Errorf("on migrate : %w", err)
+	if mode == "change-set" {
+		if err := os.MkdirAll(csDir, os.ModePerm); err != nil {
+			return nil, fmt.Errorf("on migrate : failed to create dir: %w", err)
 		}
 	}
 
 	var contentTemplate string
-	switch parsedGooseMigration[datastruct.GooseUP].IsTx {
+	switch parsedGooseMigration[goose.GooseUP].IsTx {
 	case true:
-		contentTemplate = datastruct.MigrationTemplate
+		contentTemplate = consts.MigrationTemplate
 	default:
-		contentTemplate = datastruct.MigrationTemplateNoTx
+		contentTemplate = consts.MigrationTemplateNoTx
 	}
 
-	cs := &datastruct.ChangeSet{
+	cs := &ChangeSet{
 		Tag: csTag,
-		Migrations: []*datastruct.Migration{
+		Migrations: []*Migration{
 			{
 				Tag:      csTag,
 				Name:     migName,
-				Checksum: utils.CalcH1([]byte(contentTemplate + parsedGooseMigration[datastruct.GooseUP].Content)),
+				Checksum: utils.CalcH1([]byte(contentTemplate + parsedGooseMigration[goose.GooseUP].Content)),
 			},
 		},
-		Done: parsedGooseMigration[datastruct.GooseUP].Done,
+		Done: parsedGooseMigration[goose.GooseUP].Done,
 	}
 
 	var upPath, downPath string
 	switch mode {
-	case datastruct.ModeChangeSet:
+	case "change-set":
 		upPath = path.Join(csDir, migName+".up.sql")
 		downPath = path.Join(csDir, migName+".down.sql")
-	case datastruct.ModePlain:
+	case "plain":
 		upPath = path.Join(migDir, migName+".up.sql")
 		downPath = path.Join(migDir, migName+".down.sql")
 	}
 
-	if err := writeMigrationFile(upPath, contentTemplate+parsedGooseMigration[datastruct.GooseUP].Content, fs); err != nil {
+	if err := writeMigrationFile(upPath, contentTemplate+parsedGooseMigration[goose.GooseUP].Content, fs); err != nil {
 		failClean(csDir, fs)
 		return nil, fmt.Errorf("on migrate : %w", err)
 	}
 
-	if err := writeMigrationFile(downPath, contentTemplate+parsedGooseMigration[datastruct.GooseDOWN].Content, fs); err != nil {
+	if err := writeMigrationFile(downPath, contentTemplate+parsedGooseMigration[goose.GooseDOWN].Content, fs); err != nil {
 		failClean(csDir, fs)
 		return nil, fmt.Errorf("on migrate : %w", err)
-	}
-
-	if err := lock.WriteChangeLog(datastruct.MigraineRevisions{cs}, datastruct.WriteChangeLogParams{
-		Fs:        &afero.Afero{Fs: fs},
-		Mode:      mode,
-		Dir:       migDir,
-		Name:      migName,
-		Changeset: csTag,
-		OnCreate:  false,
-	}); err != nil {
-		failClean(csDir, fs)
 	}
 
 	return cs, nil
@@ -204,12 +193,12 @@ func failClean(path string, fs afero.Fs) {
 func moveGooseMigrationFiles(files map[string]string, migDir string, aferoFs afero.Fs) error {
 	fs := &afero.Afero{Fs: aferoFs}
 
-	if err := lock.CreateDir(datastruct.GooseMovedDirName); err != nil {
-		return err
+	if err := os.MkdirAll(goose.GooseMovedDirName, os.ModePerm); err != nil {
+		return fmt.Errorf("failed to create goose migration dir: %w", err)
 	}
 
 	for _, file := range files {
-		if err := fs.Rename(file, strings.Replace(file, migDir+"/", datastruct.GooseMovedDirName+"/", 1)); err != nil {
+		if err := fs.Rename(file, strings.Replace(file, migDir+"/", goose.GooseMovedDirName+"/", 1)); err != nil {
 			return err
 		}
 	}

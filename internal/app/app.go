@@ -10,7 +10,7 @@ import (
 
 	"github.com/thegorangers/migraine/internal/datasource/goose_revisions"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/repositories/goose"
 	"github.com/thegorangers/migraine/pkg/lint"
 )
 
@@ -18,17 +18,15 @@ type MigraineRepository interface {
 	WithTx(ctx context.Context, f func(tx revisions.Querier) error, opts pgx.TxOptions) error
 
 	CreateMigraineRevisionsTable(ctx context.Context) error
-	GetMigraineRevisions(ctx context.Context) (datastruct.MigraineRevisions, error)
 
 	ExecMigration(ctx context.Context, migration string, isTxQuery bool) error
-	SaveDbChangeSet(ctx context.Context, changeSet *datastruct.ChangeSet) error
-	DeleteDbChangeSet(ctx context.Context, changeSet string) error
+	SaveDbChangeSet(ctx context.Context, changeSet *ChangeSet) error
 }
 
 type GooseRepository interface {
 	WithTx(ctx context.Context, f func(tx goose_revisions.Querier) error, opts pgx.TxOptions) error
 
-	GetGooseRevisions(ctx context.Context) ([]*datastruct.GooseRevision, error)
+	GetGooseRevisions(ctx context.Context) ([]*goose.GooseRevision, error)
 }
 
 type App struct {
@@ -51,7 +49,7 @@ func (a *App) GetViper() *viper.Viper {
 
 func (a *App) GetStringConfigByKey(key string) (string, error) {
 	var val string
-	if val = a.viper.GetString(key); val == datastruct.EmptyString {
+	if val = a.viper.GetString(key); val == "" {
 		return val, fmt.Errorf("config key %s not found", key)
 	}
 

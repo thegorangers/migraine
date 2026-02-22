@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
-	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/domains"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 )
@@ -53,8 +53,8 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		migrationDir:  datastruct.DefaultMigrationDir,
-		changelogFile: datastruct.ChangeLogFileName,
+		migrationDir:  consts.DefaultMigrationDir,
+		changelogFile: consts.ChangeLogFileName,
 		logger:        slog.Default(),
 	}
 }

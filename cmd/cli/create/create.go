@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/usecases/create"
 	"github.com/thegorangers/migraine/internal/utils/prompt"
 )
@@ -33,20 +33,20 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 		RunE:  runE(v),
 	}
 
-	cmd.Flags().StringP(datastruct.NameFlag, "n", "", "Name of the migration, e.g. 'create_users_table'")
-	cmd.Flags().StringP(datastruct.DirFlag, "d", datastruct.DefaultMigrationDir, "Target directory where migration files will be created")
-	cmd.Flags().String(datastruct.ChangeSetFlag, datastruct.DefaultChangeSet, "Change set identifier (e.g. version or feature name); used for group related migrations")
+	cmd.Flags().StringP(consts.NameFlag, "n", "", "Name of the migration, e.g. 'create_users_table'")
+	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Target directory where migration files will be created")
+	cmd.Flags().String(consts.ChangeSetFlag, consts.DefaultChangeSet, "Change set identifier (e.g. version or feature name); used for group related migrations")
 	cmd.Flags().String(changelogFileFlag, "changelog.yml", "Changelog file name")
 
-	if err := v.BindPFlag(datastruct.NameFlag, cmd.Flags().Lookup(datastruct.NameFlag)); err != nil {
+	if err := v.BindPFlag(consts.NameFlag, cmd.Flags().Lookup(consts.NameFlag)); err != nil {
 		return nil, err
 	}
 
-	if err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag)); err != nil {
+	if err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag)); err != nil {
 		return nil, err
 	}
 
-	if err := v.BindPFlag(datastruct.ChangeSetFlag, cmd.Flags().Lookup(datastruct.ChangeSetFlag)); err != nil {
+	if err := v.BindPFlag(consts.ChangeSetFlag, cmd.Flags().Lookup(consts.ChangeSetFlag)); err != nil {
 		return nil, err
 	}
 
@@ -66,22 +66,22 @@ func runE(v *viper.Viper) ExecuteCommand {
 
 		nameAnswer := prompt.New(
 			prompt.WithMessage[string]("What do you name the migration file?"),
-			prompt.WithDefaultValue(v.GetString(datastruct.NameFlag)),
+			prompt.WithDefaultValue(v.GetString(consts.NameFlag)),
 			prompt.WithChallenge(sanitizeString),
 		)
 
 		dirAnswer := prompt.New(
-			prompt.WithMessage[string]("What do you name the migration directory? ["+datastruct.DefaultMigrationDir+"]: "),
-			prompt.WithDefaultValue(v.GetString(datastruct.DirFlag)),
+			prompt.WithMessage[string]("What do you name the migration directory? ["+consts.DefaultMigrationDir+"]: "),
+			prompt.WithDefaultValue(v.GetString(consts.DirFlag)),
 			prompt.WithChallenge(sanitizeString),
 		)
 
 		changeSetAnswer := prompt.New(
 			prompt.WithMessage[string]("What do you version of migration?"),
-			prompt.WithDefaultValue(v.GetString(datastruct.ChangeSetFlag)),
+			prompt.WithDefaultValue(v.GetString(consts.ChangeSetFlag)),
 			prompt.WithChallenge(func(s string) string {
-				if s == datastruct.EmptyString || s == datastruct.DefaultChangeSet {
-					return datastruct.DefaultChangeSet
+				if s == "" || s == consts.DefaultChangeSet {
+					return consts.DefaultChangeSet
 				}
 
 				if !semver.IsValid(s) {
