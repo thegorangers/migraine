@@ -8,7 +8,6 @@ import (
 
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/domains"
-	"github.com/thegorangers/migraine/internal/utils"
 )
 
 const (
@@ -102,7 +101,7 @@ func (uc *UseCase) createMigrationFile(path string) error {
 	return nil
 }
 
-func (uc *UseCase) updateChangelog(ctx context.Context, upFilePath, downFilePath string) error {
+func (uc *UseCase) updateChangelog(ctx context.Context, _, _ string) error {
 	changelog, err := new(domains.Changelog).ReadFrom(filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile))
 
 	switch {
@@ -112,26 +111,10 @@ func (uc *UseCase) updateChangelog(ctx context.Context, upFilePath, downFilePath
 		return err
 	}
 
-	// TODO есть подозрение, что хэши при создании не нужны
-	upHash, err := utils.CalcH1ByPath(upFilePath)
-	if err != nil {
-		return fmt.Errorf("failed to calculate hash for up file: %w", err)
-	}
-
-	downHash, err := utils.CalcH1ByPath(downFilePath)
-	if err != nil {
-		return fmt.Errorf("failed to calculate hash for down file: %w", err)
-	}
-
-	migration := &domains.Migration{
+	//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
+	changelog.Revisions = changelog.Revisions.Add(uc.opts.targetChangeSet, &domains.Migration{
 		Name: uc.opts.migrationName,
-		Hash: &domains.MigrationHash{
-			Up:   upHash,
-			Down: downHash,
-		},
-	}
-
-	changelog.Revisions = changelog.Revisions.Add(uc.opts.targetChangeSet, migration)
+	})
 
 	if _err := changelog.WriteTo(filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile)); _err != nil {
 		return _err

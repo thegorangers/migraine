@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/thegorangers/migraine/internal/domains"
 )
@@ -41,12 +42,13 @@ func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) 
 			return nil
 		}
 
-		rel := file
-		if p.opts.migrationDir != "." {
-			rel = file[len(p.opts.migrationDir)+1:]
-		}
+		// Extract migration name: strip directory prefix and ".up.sql" suffix
+		base := filepath.Base(file)
+		name := strings.TrimSuffix(base, ".up.sql")
 
-		return changelog.Add(p.opts.migrationDir, filepath.ToSlash(rel))
+		changelog.Add(name)
+
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to walk directory: %w", err)

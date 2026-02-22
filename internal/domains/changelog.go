@@ -4,12 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"gopkg.in/yaml.v3"
-
-	"github.com/thegorangers/migraine/internal/utils"
 )
 
 type Changelog struct {
@@ -61,55 +57,13 @@ func (c *Changelog) FilterUpToIndex(targetIndex int) *Changelog {
 	return filtered
 }
 
-func (c *Changelog) Add(dir, filePath string) error {
+func (c *Changelog) Add(name string) {
 	if c == nil {
-		return nil
+		return
 	}
 
-	const (
-		pathPartsCount = 2
-		filePartsCount = 3
-	)
-
-	paths := strings.Split(filePath, string(filepath.Separator))
-	if len(paths) != pathPartsCount {
-		return fmt.Errorf("invalid file path %s", filePath)
-	}
-
-	changeSet, filePath := paths[0], paths[1]
-
-	parts := strings.Split(filePath, ".")
-
-	if len(parts) != filePartsCount {
-		return fmt.Errorf("invalid file name %s", filePath)
-	}
-
-	fileName, _, fileExt := parts[0], parts[1], parts[2]
-
-	upFilePath := strings.Join([]string{dir, changeSet, filePath}, string(filepath.Separator))
-
-	downFileName := fmt.Sprintf("%s.%s.%s", fileName, "down", fileExt)
-	downFilePath := strings.Join([]string{dir, changeSet, downFileName}, string(filepath.Separator))
-
-	upHash, err := utils.CalcH1ByPath(upFilePath)
-	if err != nil {
-		return err
-	}
-
-	downHash, err := utils.CalcH1ByPath(downFilePath)
-	if err != nil {
-		return err
-	}
-
-	c.Revisions = c.Revisions.Add(changeSet, &Migration{
-		Name: fileName,
-		Hash: &MigrationHash{
-			Up:   upHash,
-			Down: downHash,
-		},
-	})
-
-	return nil
+	//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
+	c.Revisions = c.Revisions.Add("", &Migration{Name: name})
 }
 
 func (c *Changelog) Difference(ctx context.Context, second *Changelog) *Changelog {
