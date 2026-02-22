@@ -202,7 +202,7 @@ func (r *Repo) ApplyMigrationFromFile(
 // RollbackMigrationFromFile executes a migration rollback from file and removes record
 func (r *Repo) RollbackMigrationFromFile(
 	ctx context.Context,
-	tag string,
+	_ string, // tag unused for rollback — soft-delete by name
 	migration *domains.Migration,
 	sqlContent string,
 ) error {
@@ -214,6 +214,33 @@ func (r *Repo) RollbackMigrationFromFile(
 		return err
 	}
 
-	// Remove migration record from database
-	return r.DeleteMigration(ctx, tag, migration.Name)
+	// Soft-delete migration record by name (regardless of original tag)
+	return r.SoftDeleteRevisionByName(ctx, migration.Name)
+}
+
+// GetRevisionsNewerThanTag returns migrations applied after the target tag
+func (r *Repo) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error) {
+	rows, err := r.source.GetRevisionsNewerThanTag(ctx, tag)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	migrations := make([]*domains.Migration, 0, len(rows))
+	for _, row := range rows {
+		//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
+		migrations = append(migrations, &domains.Migration{
+			Name: row.Name,
+		})
+	}
+
+	return migrations, nil
+}
+
+// SoftDeleteRevisionByName soft-deletes a migration record by name
+func (r *Repo) SoftDeleteRevisionByName(ctx context.Context, name string) error {
+	return r.source.SoftDeleteRevisionByName(ctx, name)
 }

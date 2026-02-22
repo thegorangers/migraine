@@ -44,6 +44,11 @@ type StateWriter interface {
 	WriteState(ctx context.Context, changelog *domains.Changelog) error
 }
 
+// TagQueryProvider allows querying migrations by deploy tag
+type TagQueryProvider interface {
+	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
+}
+
 // MigrationExecutor executes migrations against the changelog_to_db
 type MigrationExecutor interface {
 	// ApplyMigration applies a single migration with an optional deploy tag
