@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/domains"
 )
 
 const (
-	yamlIndent        = 2
 	migrationTemplate = "-- SQL migration goes here\n"
 	migrationFileMode = 0o644
 	migrationDirMode  = 0o755
@@ -40,28 +40,38 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 		return fmt.Errorf("migration name cannot be empty")
 	}
 
-	if err := os.MkdirAll(uc.opts.migrationDir, migrationDirMode); err != nil {
+	// Generate timestamp prefix
+	timestamp := time.Now().Format("20060102150405")
+	fullName := timestamp + "_" + uc.opts.migrationName
+
+	// Determine target directory (migrations root or subfolder)
+	targetDir := uc.opts.migrationDir
+	if uc.opts.folder != "" {
+		targetDir = filepath.Join(uc.opts.migrationDir, uc.opts.folder)
+	}
+
+	if err := os.MkdirAll(targetDir, migrationDirMode); err != nil {
 		return fmt.Errorf("failed to create migration directory: %w", err)
 	}
 
-	upFilePath := filepath.Join(uc.opts.migrationDir, uc.opts.migrationName+".up.sql")
+	upFilePath := filepath.Join(targetDir, fullName+".up.sql")
 	if err := uc.createMigrationFile(upFilePath); err != nil {
 		return err
 	}
 
-	downFilePath := filepath.Join(uc.opts.migrationDir, uc.opts.migrationName+".down.sql")
+	downFilePath := filepath.Join(targetDir, fullName+".down.sql")
 	if err := uc.createMigrationFile(downFilePath); err != nil {
 		return err
 	}
 
 	uc.opts.logger.InfoContext(ctx, "Created migration files", "up", upFilePath, "down", downFilePath)
 
-	if err := uc.updateChangelog(ctx, upFilePath, downFilePath); err != nil {
+	if err := uc.updateChangelog(ctx, fullName); err != nil {
 		return fmt.Errorf("failed to update changelog: %w", err)
 	}
 
 	uc.opts.logger.InfoContext(ctx, "Migration created successfully",
-		consts.NameFlag, uc.opts.migrationName,
+		consts.NameFlag, fullName,
 	)
 
 	return nil
@@ -82,7 +92,7 @@ func (uc *UseCase) createMigrationFile(path string) error {
 	return nil
 }
 
-func (uc *UseCase) updateChangelog(ctx context.Context, _, _ string) error {
+func (uc *UseCase) updateChangelog(ctx context.Context, name string) error {
 	changelog, err := new(domains.Changelog).ReadFrom(filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile))
 
 	switch {
@@ -92,7 +102,7 @@ func (uc *UseCase) updateChangelog(ctx context.Context, _, _ string) error {
 		return err
 	}
 
-	changelog.Add(uc.opts.migrationName)
+	changelog.Add(name)
 
 	if _err := changelog.WriteTo(filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile)); _err != nil {
 		return _err

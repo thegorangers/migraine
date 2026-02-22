@@ -21,6 +21,7 @@ type options struct {
 	migrationDir  string
 	migrationName string
 	changelogFile string
+	folder        string // optional subfolder within migrations dir
 	logger        *slog.Logger
 }
 
@@ -50,6 +51,13 @@ func WithMigrationName(name string) Option {
 func WithChangelogFile(file string) Option {
 	return optionFunc(func(o *options) {
 		o.changelogFile = file
+	})
+}
+
+// WithFolder sets an optional subfolder for visual organization.
+func WithFolder(folder string) Option {
+	return optionFunc(func(o *options) {
+		o.folder = folder
 	})
 }
 
