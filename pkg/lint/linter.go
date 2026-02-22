@@ -34,7 +34,7 @@ func (l *Linter) Lint(ctx context.Context) error {
 }
 
 func (l *Linter) lintContext(ctx context.Context) filepath.WalkFunc {
-	const driverName = "postgresql" // TODO добавить динамики
+	const driverName = "postgresql" // TODO: make driver name configurable
 	fs := &afero.Afero{Fs: l.opts.fs}
 
 	return func(path string, info os.FileInfo, err error) error {

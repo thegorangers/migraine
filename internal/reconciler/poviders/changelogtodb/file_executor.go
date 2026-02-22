@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/thegorangers/migraine/internal/domains"
+	"github.com/thegorangers/migraine/internal/utils"
 )
 
 // FileMigrationExecutor executes migrations from SQL files
@@ -47,7 +47,7 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 	// Find the migration file by walking the directory
 	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
 
-	filePath, err := findFile(e.migrationDir, fileName)
+	filePath, err := utils.FindFile(e.migrationDir, fileName)
 	if err != nil {
 		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
 	}
@@ -86,7 +86,7 @@ func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag strin
 	// Find the migration file by walking the directory
 	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
 
-	filePath, err := findFile(e.migrationDir, fileName)
+	filePath, err := utils.FindFile(e.migrationDir, fileName)
 	if err != nil {
 		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
 	}
@@ -113,32 +113,4 @@ func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag strin
 	}
 
 	return nil
-}
-
-// findFile walks the directory tree to find a file by name
-func findFile(root, fileName string) (string, error) {
-	var found string
-
-	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-
-		if !info.IsDir() && info.Name() == fileName {
-			found = path
-
-			return filepath.SkipAll
-		}
-
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-
-	if found == "" {
-		return "", fmt.Errorf("file %s not found in %s", fileName, root)
-	}
-
-	return found, nil
 }

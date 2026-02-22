@@ -24,7 +24,6 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	cmd := &cobra.Command{
 		Use:      commandName,
 		Short:    "Init the migraine",
-		PreRunE:  postRunE(v), // TODO delete
 		RunE:     runE(v),
 		PostRunE: postRunE(v),
 	}

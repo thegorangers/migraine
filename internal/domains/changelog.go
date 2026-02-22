@@ -2,6 +2,7 @@ package domains
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -57,7 +58,7 @@ func (c *Changelog) Difference(ctx context.Context, second *Changelog) *Changelo
 	return &result
 }
 
-func (c *Changelog) ReadFrom(path string) (*Changelog, error) {
+func (c *Changelog) ReadFrom(path string) (_ *Changelog, err error) {
 	file, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -66,7 +67,7 @@ func (c *Changelog) ReadFrom(path string) (*Changelog, error) {
 
 		return nil, err
 	}
-	defer func(f *os.File) { _ = f.Close() }(file)
+	defer func() { err = errors.Join(err, file.Close()) }()
 
 	if _err := yaml.NewDecoder(file).Decode(c); _err != nil {
 		return nil, fmt.Errorf("failed to decode changelog: %w", _err)
@@ -75,14 +76,14 @@ func (c *Changelog) ReadFrom(path string) (*Changelog, error) {
 	return c, nil
 }
 
-func (c *Changelog) WriteTo(path string) error {
+func (c *Changelog) WriteTo(path string) (err error) {
 	const yamlIndent = 2
 
 	file, err := os.Create(path)
 	if err != nil {
 		return fmt.Errorf("failed to create changelog file: %w", err)
 	}
-	defer func(f *os.File) { _ = f.Close() }(file)
+	defer func() { err = errors.Join(err, file.Close()) }()
 
 	encoder := yaml.NewEncoder(file)
 	encoder.SetIndent(yamlIndent)

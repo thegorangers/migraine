@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/pkg/lint"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
@@ -32,11 +33,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	cmd.Flags().Bool(StrictFlag, false, "Strict migration check")
 	cmd.Flags().StringP(consts.DirFlag, "d", "migrations", "Directory containing migrations")
 
-	if err := v.BindPFlag(StrictFlag, cmd.Flags().Lookup(StrictFlag)); err != nil {
-		return nil, err
-	}
-
-	if err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag)); err != nil {
+	if err := utils.BindFlags(v, cmd, StrictFlag, consts.DirFlag); err != nil {
 		return nil, err
 	}
 
@@ -51,7 +48,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 		}
 
 		linter := lint.NewLinter(
-			lint.WithDirectory(v.GetString("dir")),
+			lint.WithDirectory(v.GetString(consts.DirFlag)),
 			lint.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
 			lint.WithLogger(slog.Default()),
 		)

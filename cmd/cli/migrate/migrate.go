@@ -6,9 +6,8 @@ import (
 
 	gooseCmd "github.com/thegorangers/migraine/cmd/cli/migrate/goose"
 	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/utils"
 )
-
-type ExecuteCommand func(cmd *cobra.Command, _ []string) error
 
 func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	const commandName = "migrate"
@@ -28,7 +27,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 	cmd.Flags().StringP(consts.DirFlag, "d", "migrations", "Directory containing migrations")
 
-	if err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag)); err != nil {
+	if err := utils.BindFlags(v, cmd, consts.DirFlag); err != nil {
 		return nil, err
 	}
 

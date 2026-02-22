@@ -3,7 +3,6 @@ package diff
 import (
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
@@ -12,12 +11,12 @@ import (
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	"github.com/thegorangers/migraine/internal/usecases/diff"
+	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/internal/utils/prompt"
 )
 
 const (
 	changelogFileFlag = "changelog"
-	verboseFlag       = "verbose"
 )
 
 // NewCommand creates the diff command.
@@ -38,15 +37,8 @@ This command is similar to 'kubectl diff' in Kubernetes.`,
 
 	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Directory containing migrations")
 	cmd.Flags().String(changelogFileFlag, "changelog.yml", "Changelog file name")
-	cmd.Flags().BoolP(verboseFlag, "v", false, "Show detailed information about each difference")
 
-	err := v.BindPFlag(consts.DirFlag, cmd.Flags().Lookup(consts.DirFlag))
-	if err != nil {
-		return nil, err
-	}
-
-	err = v.BindPFlag(changelogFileFlag, cmd.Flags().Lookup(changelogFileFlag))
-	if err != nil {
+	if err := utils.BindFlags(v, cmd, consts.DirFlag, changelogFileFlag); err != nil {
 		return nil, err
 	}
 
@@ -64,7 +56,7 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 		dsnAnswer := prompt.New(
 			prompt.WithMessage[string]("What is the DSN for connecting to the database?"),
 			prompt.WithDefaultValue(v.GetString(consts.DSNFlag)),
-			prompt.WithChallenge(sanitizeString),
+			prompt.WithChallenge(utils.SanitizeString),
 		)
 
 		pool, err := pgxpool.New(ctx, dsnAnswer.Prompt(ctx))
@@ -81,8 +73,4 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 
 		return uc.Execute(ctx)
 	}
-}
-
-func sanitizeString(s string) string {
-	return strings.ReplaceAll(strings.TrimSpace(strings.ToLower(s)), " ", "_")
 }

@@ -17,24 +17,24 @@ func TestMain(m *testing.M) {
 	curr := filepath.Dir(b)
 	root := filepath.Join(curr, "../..")
 
-	// Меняем рабочую директорию
+	// Change working directory to project root
 	if err := os.Chdir(root); err != nil {
 		panic(err)
 	}
 
-	// Запустим все тесты
+	// Run all tests
 	code := m.Run()
 
-	// В конце можно вернуть всё на место
+	// Restore working directory
 	if err := os.Chdir(root); err != nil {
 		panic(err)
 	}
 
-	// Выходим с кодом завершения
+	// Exit with test result code
 	os.Exit(code)
 }
 
-// Основной тестовый случай.
+// TestCLIWithSubcommand tests CLI commands via subprocess.
 func TestCLIWithSubcommand(t *testing.T) {
 	t.Skip()
 
@@ -54,7 +54,7 @@ func TestCLIWithSubcommand(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cmd := exec.CommandContext(context.Background(), "go", append(base, tt.args...)...)
 
-			// Настраиваем окружение и перехват вывода
+			// Set up environment and capture output
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout = &stdout
 			cmd.Stderr = &stderr
