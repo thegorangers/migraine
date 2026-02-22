@@ -3,7 +3,6 @@ package config
 // Config represents the migraine configuration structure
 type Config struct {
 	DSN     string                    `yaml:"dsn,omitempty"`
-	Mode    string                    `yaml:"mode,omitempty"`
 	Source  string                    `yaml:"source,omitempty"`
 	Dir     string                    `yaml:"dir,omitempty"`
 	Strict  bool                      `yaml:"strict,omitempty"`

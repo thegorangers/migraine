@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/thegorangers/migraine/internal/app"
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/domains"
@@ -101,33 +100,6 @@ func (r *Repo) ExecMigration(ctx context.Context, migration string, isTxQuery bo
 	}
 
 	return nil
-}
-
-func (r *Repo) SaveDbChangeSet(ctx context.Context, changeSet *app.ChangeSet) error {
-	//nolint:exhaustruct
-	return r.WithTx(ctx, func(_ revisions.Querier) error {
-		for _, migration := range changeSet.Migrations {
-			if err := r.source.InsertRevision(ctx, &revisions.InsertRevisionParams{
-				Tag:      migration.Tag,
-				Name:     migration.Name,
-				Checksum: migration.Checksum,
-			}); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	}, pgx.TxOptions{})
-}
-
-func (r *Repo) DeleteDbChangeSet(ctx context.Context, changeSet string) error {
-	return r.WithTx(ctx, func(_ revisions.Querier) error {
-		if err := r.source.DeleteChangeSet(ctx, changeSet); err != nil {
-			return err
-		}
-
-		return nil
-	}, pgx.TxOptions{})
 }
 
 // InsertRevision inserts a migration revision record

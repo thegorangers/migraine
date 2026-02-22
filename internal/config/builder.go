@@ -44,7 +44,6 @@ func (b *Builder) Build(ctx context.Context) error {
 
 // buildConfig creates a Config struct from viper, excluding technical flags
 func (b *Builder) buildConfig() *Config {
-	//nolint:exhaustruct
 	var cfg Config
 
 	if b.opts.viper == nil {
@@ -54,10 +53,6 @@ func (b *Builder) buildConfig() *Config {
 	// Only include values that are set and not in excluded list
 	if dsn := b.opts.viper.GetString("dsn"); dsn != "" && !b.isExcluded("dsn") {
 		cfg.DSN = dsn
-	}
-
-	if mode := b.opts.viper.GetString("mode"); mode != "" && !b.isExcluded("mode") {
-		cfg.Mode = mode
 	}
 
 	if source := b.opts.viper.GetString("source"); source != "" && !b.isExcluded("source") {
@@ -242,10 +237,6 @@ func (b *Builder) writeConfigToFile(ctx context.Context, cfg *Config) error {
 		sb.WriteString(fmt.Sprintf("dsn: %s\n", b.quoteIfNeeded(cfg.DSN)))
 	} else {
 		sb.WriteString("# dsn: postgres://user:password@localhost:5432/dbname?sslmode=disable\n")
-	}
-
-	if cfg.Mode != "" {
-		sb.WriteString(fmt.Sprintf("mode: %s\n", cfg.Mode))
 	}
 
 	if cfg.Source != "" {
