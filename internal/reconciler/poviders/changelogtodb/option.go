@@ -20,14 +20,14 @@ func (f optionFunc) apply(o *options) {
 }
 
 type options struct {
-	changelog     reconciler.StateGetter
-	database      reconciler.StateWriter
-	executor      reconciler.MigrationExecutor
-	migrationDir  string
-	logger        *slog.Logger
-	confirmFunc   PromptFunc[bool]
-	outputWriter  io.Writer
-	targetVersion string
+	changelog    reconciler.StateGetter
+	database     reconciler.StateWriter
+	executor     reconciler.MigrationExecutor
+	migrationDir string
+	tag          string // deploy-time tag
+	logger       *slog.Logger
+	confirmFunc  PromptFunc[bool]
+	outputWriter io.Writer
 }
 
 func defaultOptions() options {
@@ -65,6 +65,13 @@ func WithMigrationDir(dir string) Option {
 	})
 }
 
+// WithTag sets the deploy-time tag for migration recording.
+func WithTag(tag string) Option {
+	return optionFunc(func(o *options) {
+		o.tag = tag
+	})
+}
+
 // WithLogger sets the logger.
 func WithLogger(logger *slog.Logger) Option {
 	return optionFunc(func(o *options) {
@@ -83,12 +90,5 @@ func WithPromptFunc(fn PromptFunc[bool]) Option {
 func WithOutputWriter(w io.Writer) Option {
 	return optionFunc(func(o *options) {
 		o.outputWriter = w
-	})
-}
-
-// WithTargetVersion sets the target version.
-func WithTargetVersion(version string) Option {
-	return optionFunc(func(o *options) {
-		o.targetVersion = version
 	})
 }

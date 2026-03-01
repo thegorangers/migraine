@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/antlr4-go/antlr/v4"
 	"go.uber.org/multierr"
 
 	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
@@ -31,9 +30,7 @@ func (i *EndOfFile) Lint(ctx context.Context, input string) error {
 	const lintCode = "LT12"
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
-	is := antlr.NewInputStream(input)
-	lexer := parser.NewPostgreSQLLexer(is)
-	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+	stream := newTokenStream(input)
 	stream.Fill()
 
 	var err error

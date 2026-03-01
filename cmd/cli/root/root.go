@@ -9,15 +9,13 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
 const (
-	StrategyFlag = "strategy"
-	DSNFlag      = "dsn"
-	SourceFlag   = "source"
-	ModeFlag     = "mode"
-	ConfigFlag   = "config"
+	DSNFlag    = "dsn"
+	SourceFlag = "source"
+	ConfigFlag = "config"
 
 	EnvPrefix = "MIGRAINE"
 )
@@ -57,7 +55,7 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 	}
 
 	switch v.GetString("logger.handler") {
-	case datastruct.LoggerHandlerJSON:
+	case consts.LoggerHandlerJSON:
 		return slog.NewJSONHandler(os.Stdout, opts)
 	default:
 		return slog.NewTextHandler(os.Stdout, opts)
@@ -67,15 +65,9 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	var cfgFile string
 
-	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", datastruct.MigraineConfigFileName, "config file")
-	cmd.PersistentFlags().String(StrategyFlag, "", "Migration strategy. migraine|golang-migrate|goose|etc")
+	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", consts.MigraineConfigFileName, "config file")
 	cmd.PersistentFlags().String(DSNFlag, "", "DSN string for your db")
 	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type. file|s3|etc")
-	cmd.PersistentFlags().StringP(ModeFlag, "m", "", "Migration mode. change-set|plain")
-
-	if err := v.BindPFlag(StrategyFlag, cmd.PersistentFlags().Lookup(StrategyFlag)); err != nil {
-		return err
-	}
 
 	if err := v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag)); err != nil {
 		return err
@@ -85,14 +77,8 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 		return err
 	}
 
-	if err := v.BindPFlag(ModeFlag, cmd.PersistentFlags().Lookup(ModeFlag)); err != nil {
-		return err
-	}
-
-	v.SetDefault(StrategyFlag, "migraine")
 	v.SetDefault(DSNFlag, "")
 	v.SetDefault(SourceFlag, "file")
-	v.SetDefault(ModeFlag, datastruct.ModeChangeSet)
 
 	v.AddConfigPath(".")
 	v.SetConfigName("migraine")

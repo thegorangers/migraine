@@ -1,24 +1,62 @@
-[Installation]: docs/installation.md
-[User Guide]: docs/user_guide.md
-[Quick Start]: docs/quick_start.md
-[Documentation]: docs/installation.md
-[Support]: https://github.com/thegorangers/migraine/issues
-[Contributing]: CONTRIBUTING.md
-[BrainStorming]: docs/brain_storming.md
+# Migraine
 
-# migraine
+<img src="static/images/migraine-logo.webp?sanitize=true" alt="Migraine" width="565">
 
-<img src="static/images/migraine-logo.webp?sanitize=true" alt="Hugo" width="565">
-
-The best medicine for migraine with migrations
+Database migration tool for PostgreSQL with deploy-time tagging, SQL linting, and declarative state management. Inspired by `kubectl apply` — tag migrations at deploy time, rollback by redeploying a previous version.
 
 ---
 
 [![GoDoc](https://godoc.org/github.com/thegorangers/migraine?status.svg)](https://godoc.org/github.com/thegorangers/migraine)
-[![Tests on Linux, MacOS and Windows](https://github.com/thegorangers/migraine/workflows/Test/badge.svg)](https://github.com/thegorangers/migraine/actions?query=workflow%3ATest)
 [![Go Report Card](https://goreportcard.com/badge/github.com/thegorangers/migraine)](https://goreportcard.com/report/github.com/thegorangers/migraine)
 
-[Installation] | [User Guide] | [Quick Start] | [Documentation] | [Support] | [Contributing] | [BrainStorming]
+## Why Migraine?
+
+- **Deploy-time tagging** — tag migrations with your release version (`--tag v1.2.0`), rollback by redeploying a previous tag
+- **Declarative reconciliation** — three-layer sync (local files → changelog → database), like `kubectl apply`
+- **SQL linting** — 15 PostgreSQL lint rules (based on SQLFluff conventions) with ANTLR4 grammar parsing
+- **Simple file structure** — flat directory with timestamp prefixes, optional subfolders for organization
+- **Transaction control** — independent UP/DOWN transaction settings per migration
+- **Goose migration** — import existing goose migrations with one command
+
+## Quick Start
+
+```bash
+# Install
+curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s
+
+# Initialize
+migraine init --dsn "postgres://user:pass@localhost:5432/mydb?sslmode=disable"
+
+# Create a migration
+migraine create --name create_users
+
+# Edit the generated SQL files, then apply
+migraine apply --tag v1.0.0
+
+# Rollback to previous version
+migraine apply --tag v0.9.0
+```
+
+## Installation
+
+```bash
+# Linux/macOS (quick install)
+curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s
+
+# macOS (Homebrew)
+brew install thegorangers/tap/migraine
+
+# Docker
+docker run ghcr.io/thegorangers/migraine:latest --help
+```
+
+See [Installation Guide](docs/installation.md) for all options (Debian/RPM packages, Windows, Docker, build from source).
+
+## Documentation
+
+- [Quick Start](docs/quick_start.md) — get running in 5 minutes
+- [User Guide](docs/user_guide.md) — full command reference and workflow examples
+- [Installation](docs/installation.md) — all installation methods
 
 ## Star History
 

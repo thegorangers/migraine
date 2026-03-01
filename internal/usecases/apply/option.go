@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
-	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/domains"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 )
@@ -23,38 +23,26 @@ func (f optionFunc) apply(o *options) {
 
 // MigraineRepo defines the interface for migration repository operations.
 type MigraineRepo interface {
-	// Implements database.RevisionRepository
 	revisions.DBTX
 	GetRevisions(ctx context.Context) (*domains.Changelog, error)
+	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
 	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
-
-	// Migration execution
-	ExecMigration(ctx context.Context, migration string, isTxQuery bool) error
-
-	// Revision management
-	InsertRevision(ctx context.Context, params *revisions.InsertRevisionParams) error
-	DeleteRevision(ctx context.Context, params *revisions.DeleteRevisionParams) error
-
-	// Implements changelogtodb.SQLExecutor interface
-	ExecSQL(ctx context.Context, sql string, inTransaction bool) error
-	RecordMigration(ctx context.Context, tag, name, checksum string) error
-	DeleteMigration(ctx context.Context, tag, name string) error
 }
 
 type options struct {
-	migrationDir    string
-	changelogFile   string
-	targetChangeSet string
-	confirmFunc     changelogtodb.PromptFunc[bool]
-	repo            MigraineRepo
-	logger          *slog.Logger
+	migrationDir  string
+	changelogFile string
+	tag           string // deploy-time tag
+	confirmFunc   changelogtodb.PromptFunc[bool]
+	repo          MigraineRepo
+	logger        *slog.Logger
 }
 
 func defaultOptions() options {
 	return options{
-		migrationDir:  datastruct.DefaultMigrationDir,
-		changelogFile: datastruct.ChangeLogFileName,
+		migrationDir:  consts.DefaultMigrationDir,
+		changelogFile: consts.ChangeLogFileName,
 		logger:        slog.Default(),
 	}
 }
@@ -73,10 +61,10 @@ func WithChangelogFile(file string) Option {
 	})
 }
 
-// WithTargetChangeSet sets the target change-set version.
-func WithTargetChangeSet(version string) Option {
+// WithTag sets the deploy-time tag for migration recording.
+func WithTag(tag string) Option {
 	return optionFunc(func(o *options) {
-		o.targetChangeSet = version
+		o.tag = tag
 	})
 }
 

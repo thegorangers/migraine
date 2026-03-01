@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/thegorangers/migraine/internal/domains"
 )
@@ -24,9 +26,11 @@ func NewStateProvider(opts ...Option) *StateProvider {
 	return &StateProvider{opts: o}
 }
 
-// GetState reads local_to_changelog migration files and returns changelog
+// GetState reads local_to_changelog migration files and returns changelog.
+// Files are collected from all subdirectories and sorted by name
+// (timestamp prefix ensures chronological order regardless of directory layout).
 func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) {
-	var changelog domains.Changelog
+	var names []string
 
 	err := filepath.Walk(p.opts.migrationDir, func(file string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -41,15 +45,23 @@ func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) 
 			return nil
 		}
 
-		rel := file
-		if p.opts.migrationDir != "." {
-			rel = file[len(p.opts.migrationDir)+1:]
-		}
+		// Extract migration name: strip directory prefix and ".up.sql" suffix
+		base := filepath.Base(file)
+		name := strings.TrimSuffix(base, ".up.sql")
 
-		return changelog.Add(p.opts.migrationDir, filepath.ToSlash(rel))
+		names = append(names, name)
+
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to walk directory: %w", err)
+	}
+
+	sort.Strings(names)
+
+	var changelog domains.Changelog
+	for _, name := range names {
+		changelog.Add(name)
 	}
 
 	return &changelog, nil

@@ -6,8 +6,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/app"
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/pkg/lint"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
 )
@@ -31,13 +31,9 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	}
 
 	cmd.Flags().Bool(StrictFlag, false, "Strict migration check")
-	cmd.Flags().StringP(datastruct.DirFlag, "d", "migrations", "Directory containing migrations")
+	cmd.Flags().StringP(consts.DirFlag, "d", "migrations", "Directory containing migrations")
 
-	if err := v.BindPFlag(StrictFlag, cmd.Flags().Lookup(StrictFlag)); err != nil {
-		return nil, err
-	}
-
-	if err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag)); err != nil {
+	if err := utils.BindFlags(v, cmd, StrictFlag, consts.DirFlag); err != nil {
 		return nil, err
 	}
 
@@ -52,11 +48,17 @@ func runE(v *viper.Viper) ExecuteCommand {
 		}
 
 		linter := lint.NewLinter(
-			lint.WithDirectory(v.GetString("dir")),
+			lint.WithDirectory(v.GetString(consts.DirFlag)),
 			lint.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
 			lint.WithLogger(slog.Default()),
 		)
 
-		return app.NewApp(v, nil, nil).Lint(cmd.Context(), v, linter)
+		if err := linter.Lint(cmd.Context()); err != nil {
+			return err
+		}
+
+		slog.Default().InfoContext(cmd.Context(), "Lint complete successfully!")
+
+		return nil
 	}
 }

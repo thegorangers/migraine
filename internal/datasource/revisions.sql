@@ -40,3 +40,19 @@ where tag = @tag;
 update migraine_revisions
 set deleted_at = now()
 where tag = @tag and name = @name and deleted_at is null;
+
+-- name: GetRevisionsNewerThanTag :many
+SELECT mr.id, mr.tag, mr.name, mr.checksum, mr.created_at, mr.deleted_at
+FROM migraine_revisions mr
+WHERE mr.deleted_at IS NULL
+  AND mr.created_at > (
+    SELECT COALESCE(MAX(sub.created_at), '1970-01-01'::timestamptz)
+    FROM migraine_revisions sub
+    WHERE sub.tag = @tag AND sub.deleted_at IS NULL
+  )
+ORDER BY mr.created_at DESC;
+
+-- name: SoftDeleteRevisionByName :exec
+UPDATE migraine_revisions
+SET deleted_at = now()
+WHERE name = @name AND deleted_at IS NULL;

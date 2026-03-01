@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/thegorangers/migraine/internal/domains"
+	"github.com/thegorangers/migraine/internal/utils"
 )
 
 // FileMigrationExecutor executes migrations from SQL files
@@ -44,9 +44,13 @@ func NewFileMigrationExecutor(migrationDir string, dbExecutor SQLExecutor, logge
 
 // ApplyMigration reads and executes .up.sql file
 func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
-	// Build file path
-	fileName := fmt.Sprintf("%s.up.%s", migration.Name, migration.Type.String())
-	filePath := filepath.Join(e.migrationDir, tag, fileName)
+	// Find the migration file by walking the directory
+	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
+
+	filePath, err := utils.FindFile(e.migrationDir, fileName)
+	if err != nil {
+		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
+	}
 
 	// Read SQL content
 	content, err := os.ReadFile(filePath)
@@ -64,7 +68,7 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 		return fmt.Errorf("failed to execute migration: %w", err)
 	}
 
-	// Record migration
+	// Record migration with deploy tag
 	checksum := ""
 	if migration.Hash != nil {
 		checksum = migration.Hash.Up
@@ -79,9 +83,13 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 
 // RollbackMigration reads and executes .down.sql file
 func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
-	// Build file path
-	fileName := fmt.Sprintf("%s.down.%s", migration.Name, migration.Type.String())
-	filePath := filepath.Join(e.migrationDir, tag, fileName)
+	// Find the migration file by walking the directory
+	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
+
+	filePath, err := utils.FindFile(e.migrationDir, fileName)
+	if err != nil {
+		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
+	}
 
 	// Read SQL content
 	content, err := os.ReadFile(filePath)

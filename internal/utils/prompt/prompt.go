@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
 type Prompt[T comparable] struct {
@@ -61,11 +61,11 @@ func (p *Prompt[T]) Prompt(ctx context.Context) T {
 	case <-ctx.Done():
 		_, _ = fmt.Fprintln(writer)
 
-		os.Exit(datastruct.CodeScriptTerminated)
+		os.Exit(consts.CodeScriptTerminated)
 
 		return p.opts.defaultValue
 	case res := <-resultCh:
-		if res.err != nil || res.response == datastruct.EmptyString {
+		if res.err != nil || res.response == "" {
 			return p.opts.defaultValue
 		}
 

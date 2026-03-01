@@ -8,33 +8,17 @@ import (
 	"log/slog"
 )
 
-const MigrationTypeSQL MigrationType = "sql"
-
-type MigrationType string
-
-func (m MigrationType) String() string {
-	return string(m)
+// TxConfig controls whether UP and DOWN migrations run in a transaction.
+// When nil on a Migration, both default to true.
+type TxConfig struct {
+	Up   bool `yaml:"up"`
+	Down bool `yaml:"down"`
 }
 
-// TransactionalStrategy defines when to use transactions for migrations.
-type TransactionalStrategy string
-
-const (
-	// TransactionalBoth uses transactions for both UP and DOWN migrations (default).
-	TransactionalBoth TransactionalStrategy = "both"
-	// TransactionalUp uses transaction only for UP migration.
-	TransactionalUp TransactionalStrategy = "up"
-	// TransactionalDown uses transaction only for DOWN migration.
-	TransactionalDown TransactionalStrategy = "down"
-	// TransactionalNone doesn't use transactions.
-	TransactionalNone TransactionalStrategy = "none"
-)
-
 type Migration struct {
-	Type          MigrationType          `yaml:"type"`
-	Name          string                 `yaml:"name"`
-	Transactional *TransactionalStrategy `yaml:"transactional,omitempty"`
-	Hash          *MigrationHash         `yaml:"hash,omitempty"`
+	Name          string         `yaml:"name"`
+	Transactional *TxConfig      `yaml:"transactional,omitempty"`
+	Hash          *MigrationHash `yaml:"-"`
 }
 
 // ShouldUseTransactionForUp returns true if UP migration should run in transaction.
@@ -43,14 +27,7 @@ func (m *Migration) ShouldUseTransactionForUp() bool {
 		return true // default: both
 	}
 
-	switch *m.Transactional {
-	case TransactionalBoth, TransactionalUp:
-		return true
-	case TransactionalDown, TransactionalNone:
-		return false
-	default:
-		return true // default: both
-	}
+	return m.Transactional.Up
 }
 
 // ShouldUseTransactionForDown returns true if DOWN migration should run in transaction.
@@ -59,14 +36,7 @@ func (m *Migration) ShouldUseTransactionForDown() bool {
 		return true // default: both
 	}
 
-	switch *m.Transactional {
-	case TransactionalBoth, TransactionalDown:
-		return true
-	case TransactionalUp, TransactionalNone:
-		return false
-	default:
-		return true // default: both
-	}
+	return m.Transactional.Down
 }
 
 type MigrationHash struct {
@@ -86,7 +56,7 @@ func (m *Migration) Difference(ctx context.Context, second *Migration) *Migratio
 		return nil
 	}
 
-	slog.Default().InfoContext(ctx, "file has different state", "filename", second.Name, "type", second.Type)
+	slog.Default().InfoContext(ctx, "file has different state", "filename", second.Name)
 
 	return m
 }
@@ -95,7 +65,6 @@ func (m *Migration) String() string {
 	var b bytes.Buffer
 
 	b.WriteString(m.Name)
-	b.WriteString(m.Type.String())
 
 	if m.Hash != nil {
 		b.WriteString(m.Hash.Up)
@@ -108,14 +77,14 @@ func (m *Migration) String() string {
 }
 
 // IsSame checks if two migrations represent the same migration state.
-// It compares Name, Type, and Up hash (since database only stores Up hash).
+// It compares Name and Up hash (since database only stores Up hash).
 // This is used for detecting real modifications vs. just missing Down hash.
 func (m *Migration) IsSame(other *Migration) bool {
 	if m == nil || other == nil {
 		return m == other
 	}
 
-	if m.Name != other.Name || m.Type != other.Type {
+	if m.Name != other.Name {
 		return false
 	}
 
