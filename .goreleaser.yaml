@@ -2,12 +2,6 @@
 
 version: 2
 
-before:
-  hooks:
-    - go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
-    - sqlc generate
-    - go mod tidy
-
 builds:
   - id: migraine
     main: ./cmd/cli
@@ -17,7 +11,6 @@ builds:
     goos:
       - linux
       - darwin
-      - windows
     goarch:
       - amd64
       - arm64
@@ -36,10 +29,6 @@ archives:
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - none*
-    format_overrides:
-      - goos: windows
-        formats:
-          - zip
 
 checksum:
   name_template: "checksums.txt"
@@ -92,56 +81,3 @@ homebrew_casks:
     description: "Database migration tool for PostgreSQL with change-set management and SQL linting"
     ids:
       - migraine
-
-# Windows Scoop
-scoops:
-  - name: migraine
-    repository:
-      owner: thegorangers
-      name: scoop-bucket
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    homepage: "https://github.com/thegorangers/migraine"
-    description: "Database migration tool for PostgreSQL with change-set management and SQL linting"
-    license: MIT
-
-# Container images (ko - fast, secure, no Docker needed)
-kos:
-  # Default (chainguard/static - minimal, CVE-less)
-  - id: migraine
-    build: migraine
-    repositories:
-      - ghcr.io/thegorangers/migraine
-    tags:
-      - "{{ .Version }}"
-      - latest
-    platforms:
-      - linux/amd64
-      - linux/arm64
-    sbom: spdx
-    bare: true
-    base_image: cgr.dev/chainguard/static:latest
-    labels:
-      org.opencontainers.image.source: https://github.com/thegorangers/migraine
-      org.opencontainers.image.description: Database migration tool for PostgreSQL
-      org.opencontainers.image.licenses: MIT
-      org.opencontainers.image.version: "{{ .Version }}"
-
-  # Alpine (for debugging, has shell)
-  - id: migraine-alpine
-    build: migraine
-    repositories:
-      - ghcr.io/thegorangers/migraine
-    tags:
-      - "{{ .Version }}-alpine"
-      - alpine
-    platforms:
-      - linux/amd64
-      - linux/arm64
-    sbom: spdx
-    bare: true
-    base_image: alpine:3.21
-    labels:
-      org.opencontainers.image.source: https://github.com/thegorangers/migraine
-      org.opencontainers.image.description: Database migration tool for PostgreSQL (Alpine)
-      org.opencontainers.image.licenses: MIT
-      org.opencontainers.image.version: "{{ .Version }}"
