@@ -1,113 +1,111 @@
 # Quick Start
 
-### Generate clients and models
-```shell
-task generate
+Get migraine running in 5 minutes.
+
+## Prerequisites
+
+- PostgreSQL database
+- migraine binary ([installation](installation.md))
+
+## 1. Initialize
+
+Create the tracking table and config file:
+
+```bash
+migraine init --dsn "postgres://user:pass@localhost:5432/mydb?sslmode=disable"
 ```
 
-### Configure [migraine.yaml](../migraine.yaml)
-```shell
-dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
-mode: change-set # or plain
-source: file
-strategy: migraine
-dir: migrations # directory with migration files
-linters:
-    layout.spacing: # LT01 - Inappropriate spacing
-        align_types: false         # Allow multi-space alignment of column types (CREATE TABLE, ALTER TABLE ADD COLUMN)
-        align_default: false       # Allow multi-space alignment of DEFAULT clauses
-        align_nullabilities: false # Allow multi-space alignment of NOT NULL/NULL keywords
-    layout.indent: # LT02
-        indent_unit: space
-        tab_space_size: 4
-    layout.operators: # LT03
-        line_position: leading # leading (default)|trailing
-    layout.commas: # LT04
-        line_position: trailing # trailing (default)|leading
-    layout.long_lines: # LT05
-        max_line_length: 80 # (default)
-        ignore_comment_clauses: false # Should comment clauses (e.g. column comments) be ignored when linting line lengths? Must be one of true|false
-        ignore_comment_lines: false # Should lines that contain only whitespace and comments be ignored when linting line lengths? Must be one of true|false
-    layout.functions: # LT06
-    layout.cte_bracket: # LT07
-    layout.cte_newline: # LT08
-    layout.select_targets: # LT09
-        wildcard_policy: single # single (default)|multiple
-    layout.select_modifiers: # LT10
-    layout.set_operators: # LT11
-    layout.end_of_file: # LT12
-    layout.start_of_file: # LT13
-    layout.keyword_newline: # LT14
-    layout.newlines: # LT15
+This creates:
+- `migraine_revisions` table in your database
+- `migraine.yaml` config file (so you don't need `--dsn` every time)
 
-logger:
-    handler: json
-    level: -4 # see log/slog.Level
+## 2. Create a migration
+
+```bash
+migraine create --name create_users
 ```
 
-### Start infrastructure
-```shell
-task docker-up
+This generates two files with a timestamp prefix:
+
+```
+migrations/
+├── changelog.yml
+├── 20260301120000_create_users.up.sql
+└── 20260301120000_create_users.down.sql
 ```
 
-### Run version command
-> See your migraine version
-```shell
-task run -- version
+## 3. Write SQL
+
+Edit the generated files:
+
+```sql
+-- migrations/20260301120000_create_users.up.sql
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 ```
 
-### Run init command
-```shell
-task run -- init
+```sql
+-- migrations/20260301120000_create_users.down.sql
+DROP TABLE users;
 ```
 
-### Run lint command
-> This is a note containing important information.
-```shell
-task run -- lint -d migrations
+## 4. Lint
+
+Check your SQL for style issues:
+
+```bash
+migraine lint
 ```
 
-### Run create command
-> Create new migration file
-```shell
-task run -- create -d migrations -n filename
+## 5. Preview changes
+
+See what will be applied:
+
+```bash
+migraine diff
 ```
 
-### Run lint command
-```shell
-task run -- lint -d migrations
+## 6. Apply
+
+Apply migrations with a deploy tag:
+
+```bash
+migraine apply --tag v1.0.0
 ```
 
-### Run apply command
-> Apply migrations
-```shell
-task run -- apply -d migrations
+The command shows a plan and asks for confirmation. Use `--yes` to skip the prompt (for CI/CD).
+
+## What's next?
+
+Add more migrations as your schema evolves:
+
+```bash
+# Create another migration
+migraine create --name add_user_roles
+
+# Organize with subfolders
+migraine create --name add_billing_table --folder billing
+
+# Apply with new version tag
+migraine apply --tag v1.1.0
 ```
 
-### Run rollout undo command
-> Rollback migrations
-```shell
-task run -- rollout undo -d migrations
+### Rollback
+
+Rollback by redeploying a previous tag. Migraine will run DOWN migrations for everything applied after that tag:
+
+```bash
+migraine apply --tag v1.0.0
 ```
 
+### CI/CD
 
-```yaml
-  revisions:
-    - tag: v0.0.1
-      migrations:
-        - type: sql
-          name: create_users_table
-          # transactional не указан - используется default (both)
-
-        - type: sql
-          name: create_large_table
-          transactional: none  # Без транзакций (для больших DDL и CONCURRENTLY операций)
-
-        - type: sql
-          name: add_index
-          transactional: up    # Только UP в транзакции
-
-        - type: sql
-          name: migrate_data
-          transactional: down  # Только DOWN в транзакции
+```bash
+# Non-interactive mode with deploy tag
+migraine apply --yes --tag v1.2.0
 ```
+
+See the [User Guide](user_guide.md) for full command reference, CI/CD examples, and advanced usage.
