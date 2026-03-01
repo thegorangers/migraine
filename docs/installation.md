@@ -137,7 +137,7 @@ Download from [GitHub Releases](https://github.com/thegorangers/migraine/release
 
 | Platform | Architecture | Format                    |
 |----------|--------------|---------------------------|
-| Linux    | amd64, arm64 | `.tar.gz`, `.deb`, `.rpm` |
+| Linux    | amd64        | `.tar.gz`, `.deb`, `.rpm` |
 | macOS    | amd64, arm64 | `.tar.gz`                 |
 
 ## Build from source
