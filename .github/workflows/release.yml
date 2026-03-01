@@ -74,7 +74,7 @@ jobs:
       - name: Install ko
         uses: ko-build/setup-ko@v0.7
 
-      - name: Build and push images
+      - name: Build and push images (chainguard)
         env:
           KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
         run: |
@@ -87,5 +87,21 @@ jobs:
             --base-image=cgr.dev/chainguard/static:latest \
             --image-label="org.opencontainers.image.source=https://github.com/thegorangers/migraine" \
             --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL" \
+            --image-label="org.opencontainers.image.licenses=MIT" \
+            --image-label="org.opencontainers.image.version=${VERSION}"
+
+      - name: Build and push images (alpine)
+        env:
+          KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          ko build ./cmd/cli \
+            --bare \
+            --platform=linux/amd64,linux/arm64 \
+            --tags="${VERSION}-alpine,alpine" \
+            --sbom=spdx \
+            --base-image=alpine:3.21 \
+            --image-label="org.opencontainers.image.source=https://github.com/thegorangers/migraine" \
+            --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL (Alpine)" \
             --image-label="org.opencontainers.image.licenses=MIT" \
             --image-label="org.opencontainers.image.version=${VERSION}"
