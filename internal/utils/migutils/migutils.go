@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/repositories/goose"
 )
 
 func DirectoryMigrationsList(dirPath, direction string) ([]string, error) {
@@ -64,7 +64,7 @@ func GetGooseMigrationFilesMap(dirPath string) (map[string]string, error) {
 	return migrationFiles, err
 }
 
-func ParseGooseMigrationFile(params *datastruct.ParseGooseMigrationFileParams) (map[string]datastruct.ParsedGooseMigration, error) {
+func ParseGooseMigrationFile(params *goose.ParseGooseMigrationFileParams) (map[string]goose.ParsedGooseMigration, error) {
 	file, err := os.Open(params.FileName)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't open migration file: %w", err)
@@ -80,30 +80,30 @@ func ParseGooseMigrationFile(params *datastruct.ParseGooseMigrationFileParams) (
 	insideDown := false
 	isNoTransaction := false
 
-	migrationUpContent := datastruct.EmptyString
-	migrationDownContent := datastruct.EmptyString
+	migrationUpContent := ""
+	migrationDownContent := ""
 
 	for scanner.Scan() {
 		line := scanner.Text()
 
 		switch line {
-		case datastruct.EmptyString:
+		case "":
 			continue
-		case datastruct.GooseUpMark:
+		case goose.GooseUpMark:
 			insideDown = false
 			insideUp = true
 			continue
-		case datastruct.GooseDownMark:
+		case goose.GooseDownMark:
 			insideUp = false
 			insideDown = true
 			continue
-		case datastruct.GooseNoTransactionMark:
+		case goose.GooseNoTransactionMark:
 			isNoTransaction = true
 			continue
-		case datastruct.GooseStatementBeginMark:
+		case goose.GooseStatementBeginMark:
 			isNoTransaction = false
 			continue
-		case datastruct.GooseStatementEndMark:
+		case goose.GooseStatementEndMark:
 			isNoTransaction = false
 			continue
 		}
@@ -120,7 +120,7 @@ func ParseGooseMigrationFile(params *datastruct.ParseGooseMigrationFileParams) (
 		return nil, fmt.Errorf("error reading migration file: %w", err)
 	}
 
-	return map[string]datastruct.ParsedGooseMigration{
+	return map[string]goose.ParsedGooseMigration{
 		"UP": {
 			IsTx:    !isNoTransaction,
 			Content: migrationUpContent,

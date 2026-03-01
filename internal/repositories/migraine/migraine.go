@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
-	"github.com/thegorangers/migraine/internal/datastruct"
 	"github.com/thegorangers/migraine/internal/domains"
 )
 
@@ -45,57 +45,11 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	}, pgx.TxOptions{})
 }
 
-func (r *Repo) GetMigraineRevisions(ctx context.Context) (datastruct.MigraineRevisions, error) {
-	dbRevisions, err := r.source.GetMigraineRevisions(ctx)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, datastruct.ErrNoRows
-		}
-
-		return nil, err
-	}
-
-	revsMap := make(map[string][]*revisions.MigraineRevision)
-
-	revs := make(datastruct.MigraineRevisions, 0, 1)
-
-	for _, dbRevision := range dbRevisions {
-		revsMap[dbRevision.Tag] = append(revsMap[dbRevision.Tag], dbRevision)
-	}
-
-	for _, dbRevision := range dbRevisions {
-		dbRevs := revsMap[dbRevision.Tag]
-		if dbRevs != nil {
-			cs := &datastruct.ChangeSet{
-				Tag:        dbRevision.Tag,
-				Migrations: make([]*datastruct.Migration, 0, 1),
-			}
-
-			for _, dbRev := range dbRevs {
-				mig := &datastruct.Migration{
-					Tag:      dbRev.Tag,
-					Name:     dbRev.Name,
-					Checksum: dbRev.Checksum,
-				}
-				cs.Migrations = append(cs.Migrations, mig)
-			}
-
-			if len(cs.Migrations) > 0 {
-				revs = append(revs, cs)
-			}
-
-			revsMap[dbRevision.Tag] = nil
-		}
-	}
-
-	return revs, nil
-}
-
 func (r *Repo) GetRevisions(ctx context.Context) (*domains.Changelog, error) {
 	dbRevisions, err := r.source.GetMigraineRevisions(ctx)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, datastruct.ErrNoRows
+			return nil, consts.ErrNoRows
 		}
 
 		return nil, err
@@ -103,8 +57,8 @@ func (r *Repo) GetRevisions(ctx context.Context) (*domains.Changelog, error) {
 
 	changelog := new(domains.Changelog)
 	for i := range dbRevisions {
-		changelog.Revisions.Add(dbRevisions[i].Tag, &domains.Migration{
-			Type: domains.MigrationTypeSQL,
+		//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
+		changelog.Revisions = append(changelog.Revisions, &domains.Migration{
 			Name: dbRevisions[i].Name,
 			Hash: &domains.MigrationHash{
 				Up: dbRevisions[i].Checksum,
@@ -146,33 +100,6 @@ func (r *Repo) ExecMigration(ctx context.Context, migration string, isTxQuery bo
 	}
 
 	return nil
-}
-
-func (r *Repo) SaveDbChangeSet(ctx context.Context, changeSet *datastruct.ChangeSet) error {
-	//nolint:exhaustruct
-	return r.WithTx(ctx, func(_ revisions.Querier) error {
-		for _, migration := range changeSet.Migrations {
-			if err := r.source.InsertRevision(ctx, &revisions.InsertRevisionParams{
-				Tag:      migration.Tag,
-				Name:     migration.Name,
-				Checksum: migration.Checksum,
-			}); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	}, pgx.TxOptions{})
-}
-
-func (r *Repo) DeleteDbChangeSet(ctx context.Context, changeSet string) error {
-	return r.WithTx(ctx, func(_ revisions.Querier) error {
-		if err := r.source.DeleteChangeSet(ctx, changeSet); err != nil {
-			return err
-		}
-
-		return nil
-	}, pgx.TxOptions{})
 }
 
 // InsertRevision inserts a migration revision record
@@ -247,7 +174,7 @@ func (r *Repo) ApplyMigrationFromFile(
 // RollbackMigrationFromFile executes a migration rollback from file and removes record
 func (r *Repo) RollbackMigrationFromFile(
 	ctx context.Context,
-	tag string,
+	_ string, // tag unused for rollback — soft-delete by name
 	migration *domains.Migration,
 	sqlContent string,
 ) error {
@@ -259,6 +186,33 @@ func (r *Repo) RollbackMigrationFromFile(
 		return err
 	}
 
-	// Remove migration record from database
-	return r.DeleteMigration(ctx, tag, migration.Name)
+	// Soft-delete migration record by name (regardless of original tag)
+	return r.SoftDeleteRevisionByName(ctx, migration.Name)
+}
+
+// GetRevisionsNewerThanTag returns migrations applied after the target tag
+func (r *Repo) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error) {
+	rows, err := r.source.GetRevisionsNewerThanTag(ctx, tag)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	migrations := make([]*domains.Migration, 0, len(rows))
+	for _, row := range rows {
+		//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
+		migrations = append(migrations, &domains.Migration{
+			Name: row.Name,
+		})
+	}
+
+	return migrations, nil
+}
+
+// SoftDeleteRevisionByName soft-deletes a migration record by name
+func (r *Repo) SoftDeleteRevisionByName(ctx context.Context, name string) error {
+	return r.source.SoftDeleteRevisionByName(ctx, name)
 }

@@ -36,13 +36,7 @@ func NewCTENewline(opts ...Option) *CTENewline {
 func (i *CTENewline) Lint(ctx context.Context, input string) error {
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
-	is := antlr.NewInputStream(input)
-	lexer := parser.NewPostgreSQLLexer(is)
-	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
-
-	p := parser.NewPostgreSQLParser(stream)
-	p.AddErrorListener(NewErrorListener(i.opts.logger))
-	tree := p.Root()
+	stream, tree := parseSQL(input, i.opts.logger)
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &CTENewLineChecker{tokens: stream}

@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/afero"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
 type Option interface {
@@ -32,7 +32,7 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		dir:     datastruct.DefaultMigrationDir,
+		dir:     consts.DefaultMigrationDir,
 		fs:      afero.NewOsFs(),
 		drivers: make(map[string]Driver),
 		logger:  slog.Default(),

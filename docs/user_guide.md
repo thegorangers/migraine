@@ -1,531 +1,356 @@
 # User Guide
 
-This guide describes how to use migraine CLI commands to manage your database migrations.
-
 ## Table of Contents
 
 - [Overview](#overview)
 - [Configuration](#configuration)
-- [Non-Interactive Mode](#non-interactive-mode)
 - [Command Reference](#command-reference)
   - [init](#init)
   - [create](#create)
   - [diff](#diff)
   - [apply](#apply)
-  - [rollout undo](#rollout-undo)
   - [lint](#lint)
   - [migrate](#migrate)
+- [Migration Files](#migration-files)
 - [Workflow Examples](#workflow-examples)
 
 ## Overview
 
-Migraine provides a Kubernetes-style approach to database migrations. The main workflow revolves around three commands:
+Migraine uses a declarative, Kubernetes-inspired approach to database migrations:
 
-- `diff` - Show differences between local files, changelog, and database
-- `apply` - Synchronize migrations (similar to `kubectl apply`)
-- `rollout undo` - Rollback migrations (similar to `kubectl rollout undo`)
+- `diff` — show differences between local files, changelog, and database
+- `apply` — synchronize migrations (like `kubectl apply`); rollback by reapplying an older tag
+
+Migrations are tagged at deploy time via `--tag`. Rollback = redeploying a previous tag.
 
 ## Configuration
 
-Before using migraine, configure your project via `migraine.yaml`:
+### migraine.yaml
 
 ```yaml
-dsn: postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable
-mode: change-set # or plain
+dsn: "postgres://user:pass@localhost:5432/mydb?sslmode=disable"
 source: file
-strategy: migraine
-dir: migrations # directory with migration files
+dir: migrations
+strict: false
+logger:
+  handler: text   # text or json
+  level: 0        # slog.Level (0=INFO, -4=DEBUG, 4=WARN, 8=ERROR)
 linters:
-  layout.spacing: # LT01 - Inappropriate spacing
-    align_types: false         # Allow multi-space alignment of column types
-    align_default: false       # Allow multi-space alignment of DEFAULT clauses
-    align_nullabilities: false # Allow multi-space alignment of NOT NULL/NULL keywords
-  layout.indent: # LT02
+  layout.spacing:       # LT01 - Inappropriate spacing
+    align_types: false
+    align_default: false
+    align_nullabilities: false
+  layout.indent:        # LT02 - Indentation
     indent_unit: space
     tab_space_size: 4
-  layout.operators: # LT03
+  layout.operators:     # LT03 - Operator positioning
     line_position: leading
-  layout.commas: # LT04
+  layout.commas:        # LT04 - Comma positioning
     line_position: trailing
-  layout.long_lines: # LT05
+  layout.long_lines:    # LT05 - Line length
     max_line_length: 80
-logger:
-  handler: json # or text
-  level: -4 # see log/slog.Level
 ```
 
-Configuration precedence: CLI flags > environment variables (MIGRAINE_ prefix) > migraine.yaml
+### Precedence
 
-## Non-Interactive Mode
-
-For automation and CI/CD pipelines, use the `--yes` (`-y`) flag to bypass confirmation prompts.
-
-**Using --yes flag (recommended):**
+CLI flags > environment variables (`MIGRAINE_` prefix) > `migraine.yaml`
 
 ```bash
-# Auto-confirm apply command
-migraine apply --yes
-
-# Auto-confirm rollout undo
-migraine rollout undo --yes
-
-# Short form
-migraine apply -y
-migraine rollout undo -y
-```
-
-**Recommended for CI/CD:**
-
-```bash
-# Set DSN via environment variable
+# Override DSN via environment variable
 export MIGRAINE_DSN="postgres://user:pass@localhost:5432/mydb"
-
-# Apply migrations without prompts
-migraine apply -d migrations --yes
-
-# Rollback without prompts
-migraine rollout undo -d migrations --yes
-
-# Create migration (no confirmation needed)
-migraine create -n create_users_table -d migrations --change-set v1.0.0
-```
-
-**Legacy: Using echo (alternative):**
-
-```bash
-# If --yes is not available, use echo
-echo 'y' | migraine apply
-echo 'y' | migraine rollout undo
+migraine apply --yes --tag v1.0.0
 ```
 
 ## Command Reference
 
 ### init
 
-Initialize migraine by creating the migration tracking table in your database.
+Initialize migraine in your project.
 
 ```bash
-migraine init
+migraine init [flags]
 ```
 
-This command:
-- Creates `migraine_revisions` table in your database
-- Generates `migraine.yaml` config file if it doesn't exist
-- Must be run once before applying any migrations
+Creates `migraine_revisions` table and optionally generates `migraine.yaml`.
 
 **Flags:**
-- `-c, --config` - Config file path (default: migraine.yaml)
-- `--dsn` - Database connection string
+- `--dsn` — database connection string
+- `-c, --config` — config file path (default: `migraine.yaml`)
 
-**Example:**
 ```bash
 migraine init --dsn "postgres://user:pass@localhost:5432/mydb?sslmode=disable"
 ```
 
 ### create
 
-Create new migration files.
+Create new migration files with auto-generated timestamp prefix.
 
 ```bash
 migraine create [flags]
 ```
 
-Creates a pair of migration files (up/down) in the specified directory. In change-set mode, migrations are grouped by version.
-
 **Flags:**
-- `-n, --name` - Migration name (e.g., 'create_users_table')
-- `-d, --dir` - Target directory for migration files (default: migrations)
-- `--change-set` - Change set identifier/version (e.g., 'v1.0.0') (default: v0.0.1)
-- `--changelog` - Changelog file name (default: changelog.yml)
+- `-n, --name` — migration name (e.g., `create_users_table`)
+- `-d, --dir` — target directory (default: `migrations`)
+- `--folder` — subfolder for visual organization (optional)
+- `--changelog` — changelog filename (default: `changelog.yml`)
 
-**Interactive mode:**
-If flags are not provided, the command will prompt for required values.
-
-**Example:**
 ```bash
-# With flags (recommended)
-migraine create -n create_users_table -d migrations --change-set v1.0.0
+# Basic
+migraine create --name create_users
 
-# Interactive mode
-migraine create
-# What do you name the migration file? create_users_table
-# What do you name the migration directory? [migrations]:
-# What do you version of migration? v1.0.0
-
-# Non-interactive mode (for scripts/CI)
-echo 'create_users_table' | migraine create --change-set v1.0.0
-# Or provide all inputs
-printf "create_users_table\nmigrations\nv1.0.0\n" | migraine create
+# With subfolder
+migraine create --name add_billing_table --folder billing
 ```
 
-**Migration file structure (change-set mode):**
+Generated structure:
 ```
 migrations/
-└── v1.0.0/
-    ├── create_users_table.up.sql
-    └── create_users_table.down.sql
+├── 20260301120000_create_users.up.sql
+├── 20260301120000_create_users.down.sql
+└── billing/
+    ├── 20260301120100_add_billing_table.up.sql
+    └── 20260301120100_add_billing_table.down.sql
 ```
-
-**Migration file structure (plain mode):**
-```
-migrations/
-└── v1.0.0-123123/
-    ├── create_users_table.up.sql
-    └── create_users_table.down.sql
-```
-
-**Transaction control:**
-Add headers to control transaction behavior:
-- `-- +tx` - Run in transaction (default)
-- `-- -tx` - Run without transaction (useful for CREATE INDEX CONCURRENTLY)
 
 ### diff
 
-Show differences in migration states across three sources: local files, changelog.yml, and database.
+Show differences between local files, changelog, and database.
 
 ```bash
 migraine diff [flags]
 ```
 
-This command helps you understand what changes need to be synchronized before running `apply`.
-
 **Flags:**
-- `-d, --dir` - Directory containing migrations (default: migrations)
-- `--changelog` - Changelog file name (default: changelog.yml)
-- `-v, --verbose` - Show detailed information about each difference
-- `--dsn` - Database connection string (will prompt if not provided)
+- `-d, --dir` — directory containing migrations (default: `migrations`)
+- `--changelog` — changelog filename (default: `changelog.yml`)
+- `--dsn` — database connection string
 
-**Example:**
 ```bash
-migraine diff -d migrations
-
-# With verbose output
-migraine diff -v
-
-# With explicit DSN
-migraine diff --dsn "postgres://user:pass@localhost:5432/mydb"
-
-# Non-interactive mode (provide DSN via pipe)
-echo 'postgres://user:pass@localhost:5432/mydb' | migraine diff
+migraine diff
 ```
-
-**Output interpretation:**
-- Shows new migrations in local files not in changelog
-- Shows migrations in changelog not applied to database
-- Shows migrations in database not in changelog
 
 ### apply
 
-Apply migration changes to synchronize local files, changelog, and database.
+Synchronize migrations between local files, changelog, and database.
 
 ```bash
 migraine apply [flags]
 ```
 
-This command performs reconciliation between three states:
-1. Local migration files (source of truth for new migrations)
-2. changelog.yml (tracked state)
-3. Database (applied migrations)
-
-The apply command will:
-- Auto-update changelog.yml with new local files
-- Show migration plan for changelog-to-database changes
-- Apply migrations after user confirmation
+The apply command performs two-phase reconciliation:
+1. **Local → Changelog**: auto-updates `changelog.yml` with new/modified files
+2. **Changelog → Database**: shows plan, asks for confirmation, applies migrations
 
 **Flags:**
-- `-d, --dir` - Directory containing migrations (default: migrations)
-- `--changelog` - Changelog file name (default: changelog.yml)
-- `--change-set` - Target change-set version to apply (e.g., v0.0.2)
-- `--dsn` - Database connection string
-- `-y, --yes` - Automatic yes to prompts (for CI/CD)
-
-**Example:**
-```bash
-# Apply all pending migrations
-migraine apply
-
-# Apply specific change-set
-migraine apply --change-set v1.0.0
-
-# With explicit directory and DSN
-migraine apply -d migrations --dsn "postgres://user:pass@localhost:5432/mydb"
-
-# Non-interactive mode (CI/CD)
-migraine apply --yes
-migraine apply -y --change-set v0.0.3
-```
-
-**Interactive confirmation:**
-Without `--yes` flag, the command will show a migration plan and ask for confirmation:
-```
-Do you want to apply these migrations? [y/N]:
-```
-
-### rollout undo
-
-Rollback all migrations from the database.
+- `-d, --dir` — directory containing migrations (default: `migrations`)
+- `--changelog` — changelog filename (default: `changelog.yml`)
+- `--tag` — deploy tag (e.g., `v1.2.0`) for rollback support
+- `--dsn` — database connection string
+- `-y, --yes` — skip confirmation prompts (for CI/CD)
 
 ```bash
-migraine rollout undo [flags]
-```
+# Apply all pending migrations with deploy tag
+migraine apply --tag v1.2.0
 
-This command performs a complete rollback of all migrations by executing down migrations in reverse order. Similar to `kubectl rollout undo` in Kubernetes.
+# Non-interactive (CI/CD)
+migraine apply --yes --tag v1.2.0
 
-**Warning:** This will remove ALL migrations from the database!
-
-**Flags:**
-- `-d, --dir` - Directory containing migrations (default: migrations)
-- `--dsn` - Database connection string
-- `-y, --yes` - Automatic yes to prompts (for CI/CD)
-
-**Example:**
-```bash
-# Rollback all migrations
-migraine rollout undo -d migrations
-
-# Non-interactive mode (CI/CD)
-migraine rollout undo --yes
-migraine rollout undo -y -d migrations
-```
-
-**Interactive confirmation:**
-The command will ask for confirmation before proceeding:
-```
-Do you want to rollback ALL migrations? This cannot be undone! [y/N]:
+# Rollback to previous version (runs DOWN migrations)
+migraine apply --yes --tag v1.1.0
 ```
 
 ### lint
 
-Lint SQL migration files according to configured rules.
+Lint SQL migration files.
 
 ```bash
 migraine lint [flags]
 ```
 
-Validates SQL syntax and style using PostgreSQL grammar parsing (ANTLR4) and configurable linting rules.
+Uses ANTLR4-based PostgreSQL grammar parsing with configurable rules (LT01-LT15, based on SQLFluff conventions).
 
 **Flags:**
-- `-d, --dir` - Directory to lint (default: migrations)
+- `-d, --dir` — directory to lint (default: `migrations`)
+- `--strict` — strict mode
 
-**Example:**
 ```bash
-migraine lint -d migrations
+migraine lint
+migraine lint --strict
 ```
 
-**Available linting rules:**
-- LT01: Inappropriate spacing
-- LT02: Indentation (spaces/tabs, size)
-- LT03: Operator positioning (leading/trailing)
-- LT04: Comma positioning (leading/trailing)
-- LT05: Line length limits
-- LT06: Function formatting
-- LT07: CTE bracket positioning
-- LT08: CTE newlines
-- LT09: SELECT target wildcards
-- LT10: SELECT modifiers
-- LT11: Set operators
-- LT12: End of file formatting
-- LT13: Start of file formatting
-- LT14: Keyword newlines
-- LT15: General newline rules
+**Available rules:**
 
-Configure rules in `migraine.yaml` under the `linters` section (see [Configuration](#configuration)).
+| Rule | Description |
+|------|-------------|
+| LT01 | Inappropriate spacing |
+| LT02 | Indentation |
+| LT03 | Operator positioning (leading/trailing) |
+| LT04 | Comma positioning (leading/trailing) |
+| LT05 | Line length |
+| LT06 | Function formatting |
+| LT07 | CTE bracket positioning |
+| LT08 | CTE newlines |
+| LT09 | SELECT target wildcards |
+| LT10 | SELECT modifiers |
+| LT11 | Set operators |
+| LT12 | End of file formatting |
+| LT13 | Start of file formatting |
+| LT14 | Keyword newlines |
+| LT15 | General newline rules |
 
 ### migrate
 
-Migrate from other migration tools to migraine.
+Import migrations from other tools.
 
 ```bash
-migraine migrate [tool] [flags]
+migraine migrate goose [flags]
 ```
 
-Currently supports migrating from:
-- goose
+Currently supports importing from **goose**. Reads `goose_db_version` table, parses goose-specific syntax (`-- +goose Up/Down`, `StatementBegin/End`, `NO TRANSACTION`), and creates migraine-compatible files.
 
-**Example:**
-```bash
-migraine migrate goose
+**Flags:**
+- `-d, --dir` — directory containing migrations (default: `migrations`)
+
+## Migration Files
+
+### File Structure
+
+Migrations live in a flat directory. Subdirectories are for visual organization only — all files are scanned recursively and sorted by timestamp prefix.
+
+```
+migrations/
+├── changelog.yml
+├── 20240115100000_create_users.up.sql
+├── 20240115100000_create_users.down.sql
+├── auth/
+│   ├── 20240120090000_add_roles.up.sql
+│   └── 20240120090000_add_roles.down.sql
+└── billing/
+    ├── 20240201140000_create_invoices.up.sql
+    └── 20240201140000_create_invoices.down.sql
 ```
 
-This command:
-1. Reads the existing migration tracking table (e.g., goose_db_version)
-2. Parses migration files (supports goose-specific syntax)
-3. Moves files to a subdirectory (e.g., goose_migrations/)
-4. Creates migraine-compatible structure
+### Transaction Control
+
+By default, migrations run in a transaction. Control this per-migration via headers:
+
+```sql
+-- +tx
+CREATE TABLE users (...);
+```
+
+```sql
+-- -tx
+CREATE INDEX CONCURRENTLY idx_users_email ON users(email);
+```
+
+Or via `changelog.yml`:
+
+```yaml
+revisions:
+  - name: 20240115100000_create_users
+  - name: 20240120090000_add_roles
+    transactional:
+      up: true
+      down: false
+```
+
+### Changelog Format
+
+`changelog.yml` is a pure manifest — an ordered list of migration names. Checksums are computed at runtime from file contents.
+
+```yaml
+revisions:
+  - name: 20240115100000_create_users
+  - name: 20240120090000_add_roles
+  - name: 20240201140000_create_invoices
+```
 
 ## Workflow Examples
 
-### Basic Workflow
+### Basic Development
 
-1. Initialize migraine in your project:
 ```bash
-migraine init
-```
+# 1. Initialize
+migraine init --dsn "postgres://user:pass@localhost:5432/mydb"
 
-2. Create your first migration:
-```bash
-migraine create -n create_users_table --change-set v1.0.0
-```
+# 2. Create migration
+migraine create --name create_users
 
-3. Edit the generated SQL files:
-```sql
--- migrations/v1.0.0/create_users_table.up.sql
--- +tx
-CREATE TABLE users (
-    id SERIAL PRIMARY KEY,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-```sql
--- migrations/v1.0.0/create_users_table.down.sql
--- +tx
-DROP TABLE users;
-```
-
-4. Lint your migrations:
-```bash
+# 3. Edit SQL files
+# 4. Lint
 migraine lint
-```
 
-5. Check what will be applied:
-```bash
+# 5. Preview
 migraine diff
+
+# 6. Apply
+migraine apply --tag v1.0.0
 ```
 
-6. Apply migrations:
-```bash
-migraine apply
-```
+### Adding Migrations
 
-### Adding New Migrations
-
-1. Create a new migration:
 ```bash
-migraine create -n add_user_roles --change-set v1.1.0
-```
-
-2. Check differences:
-```bash
+migraine create --name add_user_roles --folder auth
+migraine lint
 migraine diff
+migraine apply --tag v1.1.0
 ```
 
-3. Apply the new migration:
-```bash
-migraine apply --change-set v1.1.0
-```
+### Rollback
 
-### Rolling Back Changes
+Tag-based rollback — rerun apply with an older tag:
 
-To rollback all migrations:
 ```bash
-migraine rollout undo
+# Currently at v1.2.0, rollback to v1.1.0
+migraine apply --yes --tag v1.1.0
 ```
 
 ### Migrating from Goose
 
-1. Backup your database
-2. Run the migration command:
 ```bash
+# 1. Backup your database
+# 2. Import goose migrations
 migraine migrate goose
-```
-3. Verify the new structure in `migrations/` directory
-4. Initialize migraine:
-```bash
+
+# 3. Initialize migraine
 migraine init
-```
-5. Apply migrations with new structure:
-```bash
-migraine apply
-```
 
-### Change-Set Mode vs Plain Mode
-
-**Change-set mode (default):**
-- Groups migrations by version/tag
-- Ideal for versioned releases
-- Structure:
-```
-migrations/
-├── v1.0.0/
-│   ├── migration1.up.sql
-│   └── migration1.down.sql
-└── v1.1.0/
-    ├── migration2.up.sql
-    └── migration2.down.sql
-```
-
-**Plain mode:**
-- Sequential migrations without grouping
-- Each migration gets a unique timestamp
-- Structure:
-```
-migrations/
-├── v1.0.0-123123/
-│   ├── migration1.up.sql
-│   └── migration1.down.sql
-└── v1.0.0-123456/
-    ├── migration2.up.sql
-    └── migration2.down.sql
-```
-
-Configure mode in `migraine.yaml`:
-```yaml
-mode: change-set # or plain
-```
-
-### Using Environment Variables
-
-Override configuration with environment variables (MIGRAINE_ prefix):
-
-```bash
-export MIGRAINE_DSN="postgres://user:pass@localhost:5432/mydb"
-export MIGRAINE_MODE="change-set"
-
-migraine apply
+# 4. Apply
+migraine apply --tag v1.0.0
 ```
 
 ### CI/CD Integration
 
-Example GitHub Actions workflow with Docker:
+**GitHub Actions (Docker):**
 
 ```yaml
-migrate:
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/checkout@v4
-
-    - name: Run migrations
-      run: |
-        docker run --rm \
-          -v ${{ github.workspace }}/migrations:/work/migrations \
-          -e MIGRAINE_DSN="${{ secrets.DATABASE_URL }}" \
-          ghcr.io/thegorangers/migraine:latest apply -d /work/migrations --yes
+- name: Run migrations
+  run: |
+    docker run --rm \
+      -v ${{ github.workspace }}/migrations:/work/migrations \
+      -e MIGRAINE_DSN="${{ secrets.DATABASE_URL }}" \
+      ghcr.io/thegorangers/migraine:latest apply -d /work/migrations --yes --tag ${{ github.ref_name }}
 ```
 
-Example GitHub Actions workflow with binary:
+**GitHub Actions (binary):**
 
 ```yaml
-migrate:
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/checkout@v4
+- name: Install migraine
+  run: |
+    curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s -- -b /usr/local/bin
 
-    - name: Install migraine
-      run: |
-        curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s -- -b /usr/local/bin
+- name: Lint migrations
+  run: migraine lint -d migrations
 
-    - name: Lint migrations
-      run: migraine lint -d migrations
-
-    - name: Apply migrations
-      run: migraine apply -d migrations --yes
-      env:
-        MIGRAINE_DSN: ${{ secrets.DATABASE_URL }}
+- name: Apply migrations
+  run: migraine apply -d migrations --yes --tag ${{ github.ref_name }}
+  env:
+    MIGRAINE_DSN: ${{ secrets.DATABASE_URL }}
 ```
 
-Example GitLab CI workflow:
+**GitLab CI:**
 
 ```yaml
 migrate:
@@ -533,19 +358,19 @@ migrate:
   image: ghcr.io/thegorangers/migraine:latest
   script:
     - migraine lint -d migrations
-    - migraine apply -d migrations --yes
+    - migraine apply -d migrations --yes --tag $CI_COMMIT_TAG
   variables:
     MIGRAINE_DSN: ${DATABASE_URL}
   only:
     - tags
 ```
 
-**Best practices for CI/CD:**
+**Helm (pre-install/pre-upgrade hook):**
 
-1. Always run `lint` before applying migrations
-2. Use `diff` to preview changes in review/staging environments
-3. Use environment variables for sensitive data (DSN)
-4. Auto-confirm with `echo 'y'` for automated deployments
-5. Consider running migrations in a dedicated job/stage
-6. Add proper error handling and rollback strategies
-7. Test migrations in staging environment first
+```yaml
+migrations:
+  image:
+    repository: ghcr.io/thegorangers/migraine
+    tag: alpine
+  command: ["migraine", "apply", "--yes", "--tag", "{{ .Chart.AppVersion }}"]
+```

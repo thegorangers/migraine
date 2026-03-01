@@ -3,10 +3,10 @@ package create
 import (
 	"log/slog"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
-// Option configures the Apply use case.
+// Option configures the Create use case.
 type Option interface {
 	apply(o *options)
 }
@@ -18,19 +18,18 @@ func (f optionFunc) apply(o *options) {
 }
 
 type options struct {
-	migrationDir    string
-	migrationName   string
-	changelogFile   string
-	targetChangeSet string
-	logger          *slog.Logger
+	migrationDir  string
+	migrationName string
+	changelogFile string
+	folder        string // optional subfolder within migrations dir
+	logger        *slog.Logger
 }
 
 func defaultOptions() options {
 	return options{
-		migrationDir:    datastruct.DefaultMigrationDir,
-		changelogFile:   datastruct.ChangeLogFileName,
-		targetChangeSet: datastruct.DefaultChangeSet,
-		logger:          slog.Default(),
+		migrationDir:  consts.DefaultMigrationDir,
+		changelogFile: consts.ChangeLogFileName,
+		logger:        slog.Default(),
 	}
 }
 
@@ -55,10 +54,10 @@ func WithChangelogFile(file string) Option {
 	})
 }
 
-// WithTargetChangeSet sets the target change-set version.
-func WithTargetChangeSet(version string) Option {
+// WithFolder sets an optional subfolder for visual organization.
+func WithFolder(folder string) Option {
 	return optionFunc(func(o *options) {
-		o.targetChangeSet = version
+		o.folder = folder
 	})
 }
 

@@ -31,9 +31,7 @@ func (i *LongLines) Lint(ctx context.Context, input string) error {
 	const lintCode = "LT05"
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
-	is := antlr.NewInputStream(input)
-	lexer := parser.NewPostgreSQLLexer(is)
-	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+	stream := newTokenStream(input)
 	stream.Fill()
 
 	// TODO

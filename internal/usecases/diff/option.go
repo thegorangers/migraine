@@ -3,7 +3,7 @@ package diff
 import (
 	"log/slog"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 )
 
 // Option configures the Diff use case.
@@ -25,8 +25,8 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		migrationDir:  datastruct.DefaultMigrationDir,
-		changelogFile: datastruct.ChangeLogFileName,
+		migrationDir:  consts.DefaultMigrationDir,
+		changelogFile: consts.ChangeLogFileName,
 		logger:        slog.Default(),
 	}
 }

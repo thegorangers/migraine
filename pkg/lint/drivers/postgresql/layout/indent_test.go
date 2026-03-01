@@ -160,7 +160,7 @@ FROM test_table;
 		//			},
 		//			wantErr: ErrorWrap(errors.New("expected indent of")),
 		//		},
-		// TODO Вложенный SELECT не праввильно считает - expected indent of 8 spaces, actual 4 spaces
+		// TODO: nested SELECT indent calculation is incorrect - expected indent of 8 spaces, actual 4 spaces
 		//		{
 		//			name:   "good, nested query in FROM",
 		//			linter: layout.NewIndent(),

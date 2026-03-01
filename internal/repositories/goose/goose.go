@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/thegorangers/migraine/internal/datasource/goose_revisions"
-	"github.com/thegorangers/migraine/internal/datastruct"
 )
 
 type ConnectionPool interface {
@@ -45,16 +44,16 @@ func (r *Repo) WithTx(ctx context.Context, f func(_ goose_revisions.Querier) err
 	return tx.Commit(ctx)
 }
 
-func (r *Repo) GetGooseRevisions(ctx context.Context) ([]*datastruct.GooseRevision, error) {
+func (r *Repo) GetGooseRevisions(ctx context.Context) ([]*GooseRevision, error) {
 	rows, err := r.source.GetGooseRevisions(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	gooseRevisions := make([]*datastruct.GooseRevision, 0, len(rows))
+	gooseRevisions := make([]*GooseRevision, 0, len(rows))
 
 	for _, row := range rows {
-		gooseRevisions = append(gooseRevisions, &datastruct.GooseRevision{
+		gooseRevisions = append(gooseRevisions, &GooseRevision{
 			ID:        row.ID,
 			VersionID: row.VersionID,
 			IsApplied: row.IsApplied,

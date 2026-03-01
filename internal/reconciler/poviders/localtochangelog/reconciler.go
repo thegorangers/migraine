@@ -43,11 +43,11 @@ func (r *Reconciler) Reconcile(ctx context.Context) (*reconciler.ReconcileResult
 	result := &reconciler.ReconcileResult{Actions: make([]*reconciler.Action, 0), DryRun: false}
 
 	for _, entry := range diff.Added {
-		result.Actions = append(result.Actions, reconciler.ActionTypeAddToChangelog.CreateAction(entry.Tag, entry.Migration))
+		result.Actions = append(result.Actions, reconciler.ActionTypeAddToChangelog.CreateAction(entry.Migration))
 	}
 
 	for _, entry := range diff.Modified {
-		result.Actions = append(result.Actions, reconciler.ActionTypeUpdateChangelog.CreateAction(entry.Tag, entry.Migration))
+		result.Actions = append(result.Actions, reconciler.ActionTypeUpdateChangelog.CreateAction(entry.Migration))
 	}
 
 	return result, nil
@@ -70,29 +70,27 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 		changelogState = &domains.Changelog{}
 	}
 
+	// Build a map of existing migrations by name for quick lookup
+	migByName := make(map[string]int, len(changelogState.Revisions))
+
+	for i, mig := range changelogState.Revisions {
+		if mig != nil {
+			migByName[mig.Name] = i
+		}
+	}
+
 	// Apply each action
 	for _, action := range result.Actions {
 		switch action.Type {
 		case reconciler.ActionTypeAddToChangelog:
-			r.opts.logger.InfoContext(ctx, "Adding migration to changelog", "tag", action.Tag, "name", action.Migration.Name)
+			r.opts.logger.InfoContext(ctx, "Adding migration to changelog", "name", action.Migration.Name)
 
-			changelogState.Revisions = changelogState.Revisions.Add(action.Tag, action.Migration)
+			changelogState.Revisions = append(changelogState.Revisions, action.Migration)
 		case reconciler.ActionTypeUpdateChangelog:
-			r.opts.logger.InfoContext(ctx, "Updating migration hash in changelog", "tag", action.Tag, "name", action.Migration.Name)
+			r.opts.logger.InfoContext(ctx, "Updating migration hash in changelog", "name", action.Migration.Name)
 
-		LOOP:
-			for _, rev := range changelogState.Revisions {
-				if rev.Tag != action.Tag {
-					continue
-				}
-
-				for _, mig := range rev.Migrations {
-					if mig.Name == action.Migration.Name {
-						changelogState.Revisions = changelogState.Revisions.Add(action.Tag, action.Migration)
-
-						break LOOP
-					}
-				}
+			if idx, ok := migByName[action.Migration.Name]; ok {
+				changelogState.Revisions[idx] = action.Migration
 			}
 		case reconciler.ActionTypeApplyMigration, reconciler.ActionTypeRollbackMigration:
 			r.opts.logger.Warn("Unexpected action type for changelog reconciler", "type", action.Type)

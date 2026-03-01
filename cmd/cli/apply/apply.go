@@ -11,16 +11,17 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/thegorangers/migraine/internal/datastruct"
+	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	applyuc "github.com/thegorangers/migraine/internal/usecases/apply"
+	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/internal/utils/prompt"
 )
 
 const (
 	changelogFileFlag = "changelog"
-	changeSetFlag     = "change-set"
+	tagFlag           = "tag"
 	yesFlag           = "yes"
 )
 
@@ -44,28 +45,12 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 		RunE: runE(v),
 	}
 
-	cmd.Flags().StringP(datastruct.DirFlag, "d", datastruct.DefaultMigrationDir, "Directory containing migrations")
-	cmd.Flags().String(changelogFileFlag, datastruct.ChangeLogFileName, "Changelog file name")
-	cmd.Flags().String(changeSetFlag, "", "Target change-set version (e.g., v0.0.2)")
+	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Directory containing migrations")
+	cmd.Flags().String(changelogFileFlag, consts.ChangeLogFileName, "Changelog file name")
+	cmd.Flags().String(tagFlag, "", "Deploy tag for this migration run (e.g., v1.1.2)")
 	cmd.Flags().BoolP(yesFlag, "y", false, "Automatic yes to prompts; assume \"yes\" as answer")
 
-	err := v.BindPFlag(datastruct.DirFlag, cmd.Flags().Lookup(datastruct.DirFlag))
-	if err != nil {
-		return nil, err
-	}
-
-	err = v.BindPFlag(changelogFileFlag, cmd.Flags().Lookup(changelogFileFlag))
-	if err != nil {
-		return nil, err
-	}
-
-	err = v.BindPFlag(changeSetFlag, cmd.Flags().Lookup(changeSetFlag))
-	if err != nil {
-		return nil, err
-	}
-
-	err = v.BindPFlag(yesFlag, cmd.Flags().Lookup(yesFlag))
-	if err != nil {
+	if err := utils.BindFlags(v, cmd, consts.DirFlag, changelogFileFlag, tagFlag, yesFlag); err != nil {
 		return nil, err
 	}
 
@@ -77,12 +62,12 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		logger := slog.Default()
 
-		migrationDir := v.GetString(datastruct.DirFlag)
+		migrationDir := v.GetString(consts.DirFlag)
 		changelogFile := v.GetString(changelogFileFlag)
-		targetChangeSet := v.GetString(changeSetFlag)
+		tag := v.GetString(tagFlag)
 		autoYes := v.GetBool(yesFlag)
 
-		pool, err := pgxpool.New(ctx, v.GetString(datastruct.DSNFlag))
+		pool, err := pgxpool.New(ctx, v.GetString(consts.DSNFlag))
 		if err != nil {
 			return fmt.Errorf("failed to connect to database: %w", err)
 		}
@@ -111,7 +96,7 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 			applyuc.WithRepo(repo),
 			applyuc.WithMigrationDir(migrationDir),
 			applyuc.WithChangelogFile(changelogFile),
-			applyuc.WithTargetChangeSet(targetChangeSet),
+			applyuc.WithTag(tag),
 			applyuc.WithConfirmFunc(confirmFunc),
 			applyuc.WithLogger(logger),
 		)

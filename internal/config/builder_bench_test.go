@@ -8,7 +8,7 @@ import (
 // isExcludedSwitch - original implementation using switch
 func isExcludedSwitch(flag string) bool {
 	switch flag {
-	case "config", "help", "name", "change-set":
+	case "config", "help", "name":
 		return true
 	default:
 		return false
@@ -17,11 +17,11 @@ func isExcludedSwitch(flag string) bool {
 
 // isExcludedSlices - new implementation using slices.Contains
 func isExcludedSlices(flag string) bool {
-	return slices.Contains([]string{"config", "help", "name", "change-set"}, flag)
+	return slices.Contains([]string{"config", "help", "name"}, flag)
 }
 
 // isExcludedSlicesPreallocated - optimized version with preallocated slice
-var excludedFlags = []string{"config", "help", "name", "change-set"}
+var excludedFlags = []string{"config", "help", "name"}
 
 func isExcludedSlicesPreallocated(flag string) bool {
 	return slices.Contains(excludedFlags, flag)
@@ -72,27 +72,27 @@ func BenchmarkIsExcludedSlicesPreallocated_NotExcluded(b *testing.B) {
 // Benchmark for switch version - last element
 func BenchmarkIsExcludedSwitch_LastElement(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		_ = isExcludedSwitch("change-set")
+		_ = isExcludedSwitch("name")
 	}
 }
 
 // Benchmark for slices.Contains version - last element
 func BenchmarkIsExcludedSlices_LastElement(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		_ = isExcludedSlices("change-set")
+		_ = isExcludedSlices("name")
 	}
 }
 
 // Benchmark for preallocated slices version - last element
 func BenchmarkIsExcludedSlicesPreallocated_LastElement(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		_ = isExcludedSlicesPreallocated("change-set")
+		_ = isExcludedSlicesPreallocated("name")
 	}
 }
 
 // Benchmark with realistic mixed workload
 func BenchmarkIsExcludedSwitch_Mixed(b *testing.B) {
-	flags := []string{"dsn", "config", "mode", "help", "source", "name", "strategy", "change-set", "migrations"}
+	flags := []string{"dsn", "config", "mode", "help", "source", "name", "migrations"}
 	for i := 0; i < b.N; i++ {
 		for _, flag := range flags {
 			_ = isExcludedSwitch(flag)
@@ -101,7 +101,7 @@ func BenchmarkIsExcludedSwitch_Mixed(b *testing.B) {
 }
 
 func BenchmarkIsExcludedSlices_Mixed(b *testing.B) {
-	flags := []string{"dsn", "config", "mode", "help", "source", "name", "strategy", "change-set", "migrations"}
+	flags := []string{"dsn", "config", "mode", "help", "source", "name", "migrations"}
 	for i := 0; i < b.N; i++ {
 		for _, flag := range flags {
 			_ = isExcludedSlices(flag)
@@ -110,7 +110,7 @@ func BenchmarkIsExcludedSlices_Mixed(b *testing.B) {
 }
 
 func BenchmarkIsExcludedSlicesPreallocated_Mixed(b *testing.B) {
-	flags := []string{"dsn", "config", "mode", "help", "source", "name", "strategy", "change-set", "migrations"}
+	flags := []string{"dsn", "config", "mode", "help", "source", "name", "migrations"}
 	for i := 0; i < b.N; i++ {
 		for _, flag := range flags {
 			_ = isExcludedSlicesPreallocated(flag)
