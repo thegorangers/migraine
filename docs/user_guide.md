@@ -374,3 +374,26 @@ migrations:
     tag: alpine
   command: ["migraine", "apply", "--yes", "--tag", "{{ .Chart.AppVersion }}"]
 ```
+
+### Kubernetes Operator (Flux/ArgoCD)
+
+For atomic migrations tied to app releases, use [migraine-operator](https://github.com/thegorangers/migraine-operator). The operator watches a `MigraineRelease` CRD and creates Jobs to run migrations automatically when `spec.tag` changes.
+
+```yaml
+apiVersion: migraine.thegorangers.com/v1alpha1
+kind: MigraineRelease
+metadata:
+  name: my-service-migrations
+spec:
+  tag: v1.2.0                              # GitOps tool updates this
+  source:
+    image: registry.example.com/my-service  # app image (without tag)
+    path: /migrations
+  migraineImage: ghcr.io/thegorangers/migraine:alpine
+  dsn:
+    secretRef:
+      name: my-service-db
+      key: dsn
+```
+
+Status integrates with Flux kstatus and ArgoCD health checks — failed migrations block app deployment.
