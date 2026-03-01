@@ -52,6 +52,10 @@ docker run ghcr.io/thegorangers/migraine:latest --help
 
 See [Installation Guide](docs/installation.md) for all options (Debian/RPM packages, Windows, Docker, build from source).
 
+## Kubernetes Operator
+
+For GitOps-native migrations with Flux/ArgoCD, see [migraine-operator](https://github.com/thegorangers/migraine-operator) — a K8s operator that runs migrations atomically with app releases via `MigraineRelease` CRD.
+
 ## Documentation
 
 - [Quick Start](docs/quick_start.md) — get running in 5 minutes
