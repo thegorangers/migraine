@@ -138,11 +138,8 @@ func (r *Repo) RecordMigration(ctx context.Context, tag, name, checksum, downSQL
 }
 
 // GetDownSQL retrieves stored down_sql for a migration - implements SQLExecutor interface
-func (r *Repo) GetDownSQL(ctx context.Context, tag, name string) (string, error) {
-	result, err := r.source.GetDownSQL(ctx, &revisions.GetDownSQLParams{
-		Tag:  tag,
-		Name: name,
-	})
+func (r *Repo) GetDownSQL(ctx context.Context, _, name string) (string, error) {
+	result, err := r.source.GetDownSQL(ctx, name)
 	if err != nil {
 		return "", err
 	}
