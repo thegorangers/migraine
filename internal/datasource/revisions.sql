@@ -60,7 +60,7 @@ ORDER BY mr.created_at DESC;
 -- name: GetDownSQL :one
 SELECT down_sql
 FROM migraine_revisions
-WHERE tag = @tag AND name = @name AND deleted_at IS NULL;
+WHERE name = @name AND deleted_at IS NULL;
 
 -- name: SoftDeleteRevisionByName :exec
 UPDATE migraine_revisions
