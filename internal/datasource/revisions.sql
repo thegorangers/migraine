@@ -12,6 +12,9 @@ create table if not exists migraine_revisions (
     deleted_at timestamptz
 );
 
+-- name: AddDownSqlColumn :exec
+ALTER TABLE migraine_revisions ADD COLUMN IF NOT EXISTS down_sql TEXT;
+
 -- name: CreateUniqueIndexMigraineRevisionsChecksum :exec
 CREATE UNIQUE INDEX IF NOT EXISTS migraine_revisions_checksum_active_uidx
     ON migraine_revisions (checksum)

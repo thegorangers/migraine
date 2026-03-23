@@ -40,9 +40,14 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	}
 
 	//nolint:exhaustruct
-	return r.WithTx(ctx, func(querier revisions.Querier) error {
+	if err := r.WithTx(ctx, func(querier revisions.Querier) error {
 		return querier.CreateMigraineRevisionsTable(ctx)
-	}, pgx.TxOptions{})
+	}, pgx.TxOptions{}); err != nil {
+		return err
+	}
+
+	// Ensure down_sql column exists on pre-existing tables
+	return r.source.AddDownSqlColumn(ctx)
 }
 
 func (r *Repo) GetRevisions(ctx context.Context) (*domains.Changelog, error) {
