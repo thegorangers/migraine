@@ -118,12 +118,35 @@ func (r *Repo) ExecSQL(ctx context.Context, sql string, inTransaction bool) erro
 }
 
 // RecordMigration records that a migration was applied - implements SQLExecutor interface
-func (r *Repo) RecordMigration(ctx context.Context, tag, name, checksum string) error {
+func (r *Repo) RecordMigration(ctx context.Context, tag, name, checksum, downSQL string) error {
+	var downSQLPtr *string
+	if downSQL != "" {
+		downSQLPtr = &downSQL
+	}
+
 	return r.InsertRevision(ctx, &revisions.InsertRevisionParams{
 		Tag:      tag,
 		Name:     name,
 		Checksum: checksum,
+		DownSql:  downSQLPtr,
 	})
+}
+
+// GetDownSQL retrieves stored down_sql for a migration - implements SQLExecutor interface
+func (r *Repo) GetDownSQL(ctx context.Context, tag, name string) (string, error) {
+	result, err := r.source.GetDownSQL(ctx, &revisions.GetDownSQLParams{
+		Tag:  tag,
+		Name: name,
+	})
+	if err != nil {
+		return "", err
+	}
+
+	if result == nil {
+		return "", nil
+	}
+
+	return *result, nil
 }
 
 // DeleteMigration removes a migration record - implements SQLExecutor interface
@@ -168,7 +191,7 @@ func (r *Repo) ApplyMigrationFromFile(
 		checksum = migration.Hash.Up
 	}
 
-	return r.RecordMigration(ctx, tag, migration.Name, checksum)
+	return r.RecordMigration(ctx, tag, migration.Name, checksum, "")
 }
 
 // RollbackMigrationFromFile executes a migration rollback from file and removes record

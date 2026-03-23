@@ -25,6 +25,7 @@ type recordCall struct {
 	tag      string
 	name     string
 	checksum string
+	downSQL  string
 }
 
 type deleteCall struct {
@@ -39,6 +40,8 @@ type mockSQLExecutor struct {
 	execErr     error
 	recordErr   error
 	deleteErr   error
+	downSQL     map[string]string // key: "tag/name" → down_sql content
+	getDownErr  error
 }
 
 func (m *mockSQLExecutor) ExecSQL(_ context.Context, sql string, inTransaction bool) error {
@@ -46,14 +49,27 @@ func (m *mockSQLExecutor) ExecSQL(_ context.Context, sql string, inTransaction b
 	return m.execErr
 }
 
-func (m *mockSQLExecutor) RecordMigration(_ context.Context, tag, name, checksum string) error {
-	m.recordCalls = append(m.recordCalls, recordCall{tag: tag, name: name, checksum: checksum})
+func (m *mockSQLExecutor) RecordMigration(_ context.Context, tag, name, checksum, downSQL string) error {
+	m.recordCalls = append(m.recordCalls, recordCall{tag: tag, name: name, checksum: checksum, downSQL: downSQL})
 	return m.recordErr
 }
 
 func (m *mockSQLExecutor) DeleteMigration(_ context.Context, tag, name string) error {
 	m.deleteCalls = append(m.deleteCalls, deleteCall{tag: tag, name: name})
 	return m.deleteErr
+}
+
+func (m *mockSQLExecutor) GetDownSQL(_ context.Context, tag, name string) (string, error) {
+	if m.getDownErr != nil {
+		return "", m.getDownErr
+	}
+
+	if m.downSQL != nil {
+		key := tag + "/" + name
+		return m.downSQL[key], nil
+	}
+
+	return "", nil
 }
 
 // --- helpers ---
@@ -276,13 +292,16 @@ func TestApplyMigration_FileInSubdirectory(t *testing.T) {
 
 // --- RollbackMigration tests ---
 
-func TestRollbackMigration_ReadsDownFileAndExecutes(t *testing.T) {
+func TestRollbackMigration_ReadsDownSQLFromDBAndExecutes(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeFile(t, dir, "create_users.down.sql", "DROP TABLE users;")
 
-	mock := &mockSQLExecutor{}
+	mock := &mockSQLExecutor{
+		downSQL: map[string]string{
+			"v1.0.0/create_users": "DROP TABLE users;",
+		},
+	}
 	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
 
 	migration := &domains.Migration{
@@ -292,7 +311,7 @@ func TestRollbackMigration_ReadsDownFileAndExecutes(t *testing.T) {
 	err := executor.RollbackMigration(t.Context(), "v1.0.0", migration)
 	require.NoError(t, err)
 
-	// ExecSQL called with down file content and inTransaction=true (default)
+	// ExecSQL called with DB-stored down_sql content and inTransaction=true (default)
 	require.Len(t, mock.execCalls, 1)
 	assert.Equal(t, "DROP TABLE users;", mock.execCalls[0].sql)
 	assert.True(t, mock.execCalls[0].inTx)
@@ -307,9 +326,12 @@ func TestRollbackMigration_TxConfigDownFalse(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeFile(t, dir, "drop_index.down.sql", "CREATE INDEX CONCURRENTLY idx ON users(id);")
 
-	mock := &mockSQLExecutor{}
+	mock := &mockSQLExecutor{
+		downSQL: map[string]string{
+			"v1/drop_index": "CREATE INDEX CONCURRENTLY idx ON users(id);",
+		},
+	}
 	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
 
 	migration := &domains.Migration{
@@ -328,9 +350,12 @@ func TestRollbackMigration_DeleteMigrationCalledWithTagAndName(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeFile(t, dir, "some_migration.down.sql", "SELECT 1;")
 
-	mock := &mockSQLExecutor{}
+	mock := &mockSQLExecutor{
+		downSQL: map[string]string{
+			"deploy-99/some_migration": "SELECT 1;",
+		},
+	}
 	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
 
 	migration := &domains.Migration{
@@ -345,13 +370,12 @@ func TestRollbackMigration_DeleteMigrationCalledWithTagAndName(t *testing.T) {
 	assert.Equal(t, "some_migration", mock.deleteCalls[0].name)
 }
 
-func TestRollbackMigration_FileNotFound(t *testing.T) {
+func TestRollbackMigration_NoDownSQLInDB(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	// No files created.
 
-	mock := &mockSQLExecutor{}
+	mock := &mockSQLExecutor{} // no downSQL stored
 	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
 
 	migration := &domains.Migration{
@@ -360,7 +384,7 @@ func TestRollbackMigration_FileNotFound(t *testing.T) {
 
 	err := executor.RollbackMigration(t.Context(), "v1", migration)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "missing.down.sql")
+	assert.Contains(t, err.Error(), "no down_sql stored for migration missing")
 	assert.Empty(t, mock.execCalls)
 	assert.Empty(t, mock.deleteCalls)
 }
@@ -369,10 +393,14 @@ func TestRollbackMigration_ExecSQLError(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeFile(t, dir, "fail.down.sql", "DROP TABLE fail;")
 
 	execErr := errors.New("permission denied")
-	mock := &mockSQLExecutor{execErr: execErr}
+	mock := &mockSQLExecutor{
+		execErr: execErr,
+		downSQL: map[string]string{
+			"v1/fail": "DROP TABLE fail;",
+		},
+	}
 	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
 
 	migration := &domains.Migration{
@@ -390,10 +418,14 @@ func TestRollbackMigration_DeleteMigrationError(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeFile(t, dir, "del_fail.down.sql", "DROP TABLE del_fail;")
 
 	deleteErr := errors.New("delete failed")
-	mock := &mockSQLExecutor{deleteErr: deleteErr}
+	mock := &mockSQLExecutor{
+		deleteErr: deleteErr,
+		downSQL: map[string]string{
+			"v1/del_fail": "DROP TABLE del_fail;",
+		},
+	}
 	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
 
 	migration := &domains.Migration{
@@ -486,4 +518,121 @@ func TestFindFile_EmptyDir(t *testing.T) {
 	err := executor.ApplyMigration(t.Context(), "v1", migration)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "anything.up.sql")
+}
+
+// --- down_sql storage tests ---
+
+func TestApplyMigration_StoresDownSQL(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	writeFile(t, dir, "create_users.up.sql", "CREATE TABLE users (id int);")
+	writeFile(t, dir, "create_users.down.sql", "DROP TABLE users;")
+
+	mock := &mockSQLExecutor{}
+	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
+
+	migration := &domains.Migration{
+		Name: "create_users",
+		Hash: &domains.MigrationHash{Up: "h1:abc123"},
+	}
+
+	err := executor.ApplyMigration(t.Context(), "v1.0.0", migration)
+	require.NoError(t, err)
+
+	// RecordMigration called with down_sql content
+	require.Len(t, mock.recordCalls, 1)
+	assert.Equal(t, "DROP TABLE users;", mock.recordCalls[0].downSQL)
+}
+
+func TestApplyMigration_NoDownFile_StoresEmpty(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	writeFile(t, dir, "create_users.up.sql", "CREATE TABLE users (id int);")
+	// No .down.sql file
+
+	mock := &mockSQLExecutor{}
+	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
+
+	migration := &domains.Migration{
+		Name: "create_users",
+		Hash: &domains.MigrationHash{Up: "h1:abc123"},
+	}
+
+	err := executor.ApplyMigration(t.Context(), "v1.0.0", migration)
+	require.NoError(t, err)
+
+	// RecordMigration called with empty down_sql
+	require.Len(t, mock.recordCalls, 1)
+	assert.Equal(t, "", mock.recordCalls[0].downSQL)
+}
+
+func TestRollbackMigration_ReadsDownSQLFromDB(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	// No .down.sql file on disk — rollback should work from DB content
+
+	mock := &mockSQLExecutor{
+		downSQL: map[string]string{
+			"v1.0.0/create_users": "DROP TABLE users;",
+		},
+	}
+	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
+
+	migration := &domains.Migration{
+		Name: "create_users",
+	}
+
+	err := executor.RollbackMigration(t.Context(), "v1.0.0", migration)
+	require.NoError(t, err)
+
+	require.Len(t, mock.execCalls, 1)
+	assert.Equal(t, "DROP TABLE users;", mock.execCalls[0].sql)
+	assert.True(t, mock.execCalls[0].inTx)
+
+	require.Len(t, mock.deleteCalls, 1)
+	assert.Equal(t, "v1.0.0", mock.deleteCalls[0].tag)
+	assert.Equal(t, "create_users", mock.deleteCalls[0].name)
+}
+
+func TestRollbackMigration_NoDownSQL_ReturnsError(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	mock := &mockSQLExecutor{} // no downSQL stored
+	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
+
+	migration := &domains.Migration{
+		Name: "create_users",
+	}
+
+	err := executor.RollbackMigration(t.Context(), "v1.0.0", migration)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no down_sql stored for migration create_users, rollback not possible")
+	assert.Empty(t, mock.execCalls)
+	assert.Empty(t, mock.deleteCalls)
+}
+
+func TestRollbackMigration_GetDownSQLError_ReturnsError(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	mock := &mockSQLExecutor{
+		getDownErr: errors.New("db connection lost"),
+	}
+	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
+
+	migration := &domains.Migration{
+		Name: "create_users",
+	}
+
+	err := executor.RollbackMigration(t.Context(), "v1.0.0", migration)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no down_sql stored for migration create_users, rollback not possible")
+	assert.Empty(t, mock.execCalls)
+	assert.Empty(t, mock.deleteCalls)
 }

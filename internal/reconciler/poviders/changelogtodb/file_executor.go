@@ -23,10 +23,13 @@ type SQLExecutor interface {
 	ExecSQL(ctx context.Context, sql string, inTransaction bool) error
 
 	// RecordMigration records that a migration was applied
-	RecordMigration(ctx context.Context, tag, name, checksum string) error
+	RecordMigration(ctx context.Context, tag, name, checksum, downSQL string) error
 
 	// DeleteMigration removes a migration record from the changelog_to_db
 	DeleteMigration(ctx context.Context, tag, name string) error
+
+	// GetDownSQL retrieves stored down_sql for a migration
+	GetDownSQL(ctx context.Context, tag, name string) (string, error)
 }
 
 // NewFileMigrationExecutor creates executor that reads SQL from files
@@ -60,6 +63,18 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 
 	sql := string(content)
 
+	// Best-effort read of .down.sql for storage
+	downSQL := ""
+	downFileName := fmt.Sprintf("%s.down.sql", migration.Name)
+
+	downFilePath, findErr := utils.FindFile(e.migrationDir, downFileName)
+	if findErr == nil {
+		downContent, readErr := os.ReadFile(downFilePath)
+		if readErr == nil {
+			downSQL = string(downContent)
+		}
+	}
+
 	// Determine transaction strategy from migration metadata
 	inTransaction := migration.ShouldUseTransactionForUp()
 
@@ -74,36 +89,26 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 		checksum = migration.Hash.Up
 	}
 
-	if err := e.dbExecutor.RecordMigration(ctx, tag, migration.Name, checksum); err != nil {
+	if err := e.dbExecutor.RecordMigration(ctx, tag, migration.Name, checksum, downSQL); err != nil {
 		return fmt.Errorf("failed to record migration: %w", err)
 	}
 
 	return nil
 }
 
-// RollbackMigration reads and executes .down.sql file
+// RollbackMigration retrieves stored down_sql from DB and executes it
 func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
-	// Find the migration file by walking the directory
-	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
-
-	filePath, err := utils.FindFile(e.migrationDir, fileName)
-	if err != nil {
-		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
+	// Retrieve down_sql from database
+	downSQL, err := e.dbExecutor.GetDownSQL(ctx, tag, migration.Name)
+	if err != nil || downSQL == "" {
+		return fmt.Errorf("no down_sql stored for migration %s, rollback not possible", migration.Name)
 	}
-
-	// Read SQL content
-	content, err := os.ReadFile(filePath)
-	if err != nil {
-		return fmt.Errorf("failed to read migration file %s: %w", filePath, err)
-	}
-
-	sql := string(content)
 
 	// Determine transaction strategy from migration metadata
 	inTransaction := migration.ShouldUseTransactionForDown()
 
 	// Execute SQL
-	if err := e.dbExecutor.ExecSQL(ctx, sql, inTransaction); err != nil {
+	if err := e.dbExecutor.ExecSQL(ctx, downSQL, inTransaction); err != nil {
 		return fmt.Errorf("failed to execute rollback: %w", err)
 	}
 
