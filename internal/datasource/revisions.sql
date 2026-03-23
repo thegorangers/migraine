@@ -46,11 +46,12 @@ set deleted_at = now()
 where tag = @tag and name = @name and deleted_at is null;
 
 -- name: GetRevisionsNewerThanTag :many
+-- If tag doesn't exist in DB, MAX returns NULL → created_at > NULL = FALSE → empty result → no rollback
 SELECT mr.id, mr.tag, mr.name, mr.checksum, mr.down_sql, mr.created_at, mr.deleted_at
 FROM migraine_revisions mr
 WHERE mr.deleted_at IS NULL
   AND mr.created_at > (
-    SELECT COALESCE(MAX(sub.created_at), '1970-01-01'::timestamptz)
+    SELECT MAX(sub.created_at)
     FROM migraine_revisions sub
     WHERE sub.tag = @tag AND sub.deleted_at IS NULL
   )
