@@ -3,6 +3,7 @@ create table if not exists migraine_revisions (
     tag varchar not null,
     name varchar not null,
     checksum varchar not null,
+    down_sql text,
     created_at timestamptz not null default now(),
     deleted_at timestamptz
 );
