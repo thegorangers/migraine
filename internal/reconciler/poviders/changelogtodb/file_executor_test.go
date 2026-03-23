@@ -632,7 +632,8 @@ func TestRollbackMigration_GetDownSQLError_ReturnsError(t *testing.T) {
 
 	err := executor.RollbackMigration(t.Context(), "v1.0.0", migration)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no down_sql stored for migration create_users, rollback not possible")
+	assert.Contains(t, err.Error(), "failed to get down_sql for migration create_users")
+	assert.Contains(t, err.Error(), "db connection lost")
 	assert.Empty(t, mock.execCalls)
 	assert.Empty(t, mock.deleteCalls)
 }

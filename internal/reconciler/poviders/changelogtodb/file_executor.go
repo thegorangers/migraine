@@ -100,7 +100,10 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	// Retrieve down_sql from database
 	downSQL, err := e.dbExecutor.GetDownSQL(ctx, tag, migration.Name)
-	if err != nil || downSQL == "" {
+	if err != nil {
+		return fmt.Errorf("failed to get down_sql for migration %s: %w", migration.Name, err)
+	}
+	if downSQL == "" {
 		return fmt.Errorf("no down_sql stored for migration %s, rollback not possible", migration.Name)
 	}
 
