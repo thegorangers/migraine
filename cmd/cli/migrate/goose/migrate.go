@@ -27,7 +27,7 @@ const (
 // migraineRepository is the subset of migraine.Repo methods needed for goose migration.
 type migraineRepository interface {
 	CreateMigraineRevisionsTable(ctx context.Context) error
-	RecordMigration(ctx context.Context, tag, name, checksum string) error
+	RecordMigration(ctx context.Context, tag, name, checksum, downSQL string) error
 }
 
 // gooseRepository is the subset of goose.Repo methods needed for goose migration.
@@ -118,7 +118,7 @@ func migrateFromGoose(
 
 	for _, mig := range migrations {
 		if mig.Done {
-			if err := migraineRepo.RecordMigration(ctx, mig.Tag, mig.Name, mig.Checksum); err != nil {
+			if err := migraineRepo.RecordMigration(ctx, mig.Tag, mig.Name, mig.Checksum, ""); err != nil {
 				return fmt.Errorf("on migrate : on RecordMigration : %w", err)
 			}
 		}
