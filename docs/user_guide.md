@@ -258,14 +258,25 @@ revisions:
 
 ### Changelog Format
 
-`changelog.yml` is a pure manifest — an ordered list of migration names. Checksums are computed at runtime from file contents.
+`changelog.yml` is a pure manifest — an ordered list of migration names with a version field. Checksums are computed at runtime from file contents.
 
 ```yaml
+version: v1.2.0
 revisions:
   - name: 20240115100000_create_users
   - name: 20240120090000_add_roles
   - name: 20240201140000_create_invoices
 ```
+
+The `version` field is used by CI to determine the migration tag for the `--tag` flag.
+
+### Rollback Support (down_sql)
+
+When migraine applies a migration, it reads the corresponding `.down.sql` file and stores its content in the `migraine_revisions.down_sql` column. On rollback, migraine reads `down_sql` from the database — **no files on disk are needed**.
+
+This enables declarative rollback: deploy an older version, and migraine automatically rolls back migrations newer than the target tag using the stored down SQL.
+
+If a `.down.sql` file doesn't exist at apply time, `down_sql` is stored as NULL and the migration cannot be rolled back.
 
 ## Workflow Examples
 
@@ -300,12 +311,15 @@ migraine apply --tag v1.1.0
 
 ### Rollback
 
-Tag-based rollback — rerun apply with an older tag:
+Tag-based declarative rollback — rerun apply with an older tag. migraine reads `down_sql` from the database (stored at apply time), executes it, and soft-deletes the migration record:
 
 ```bash
 # Currently at v1.2.0, rollback to v1.1.0
 migraine apply --yes --tag v1.1.0
+# → rolls back all migrations applied after v1.1.0 using stored down_sql
 ```
+
+No `.down.sql` files needed on disk — everything comes from the database.
 
 ### Migrating from Goose
 
