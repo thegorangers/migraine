@@ -181,6 +181,7 @@ func (r *Repo) ApplyMigrationFromFile(
 	tag string,
 	migration *domains.Migration,
 	sqlContent string,
+	downSQL string,
 ) error {
 	// Determine transaction strategy from migration metadata
 	inTransaction := migration.ShouldUseTransactionForUp()
@@ -190,13 +191,13 @@ func (r *Repo) ApplyMigrationFromFile(
 		return err
 	}
 
-	// Record migration
+	// Record migration with down_sql
 	checksum := ""
 	if migration.Hash != nil {
 		checksum = migration.Hash.Up
 	}
 
-	return r.RecordMigration(ctx, tag, migration.Name, checksum, "")
+	return r.RecordMigration(ctx, tag, migration.Name, checksum, downSQL)
 }
 
 // RollbackMigrationFromFile executes a migration rollback from file and removes record
