@@ -7,6 +7,7 @@ create table if not exists migraine_revisions (
     tag varchar not null,
     name varchar not null,
     checksum varchar not null,
+    down_sql text,
     created_at timestamptz not null default now(),
     deleted_at timestamptz
 );
@@ -17,14 +18,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS migraine_revisions_checksum_active_uidx
     WHERE deleted_at IS NULL;
 
 -- name: GetMigraineRevisions :many
-select id, tag, name, checksum, created_at, deleted_at
+select id, tag, name, checksum, down_sql, created_at, deleted_at
 from migraine_revisions
 where deleted_at is null
 order by created_at;
 
 -- name: InsertRevision :exec
-insert into migraine_revisions (tag, name, checksum)
-values (@tag, @name, @checksum);
+insert into migraine_revisions (tag, name, checksum, down_sql)
+values (@tag, @name, @checksum, @down_sql);
 
 -- name: CheckDuplicateMigration :one
 select id
@@ -42,7 +43,7 @@ set deleted_at = now()
 where tag = @tag and name = @name and deleted_at is null;
 
 -- name: GetRevisionsNewerThanTag :many
-SELECT mr.id, mr.tag, mr.name, mr.checksum, mr.created_at, mr.deleted_at
+SELECT mr.id, mr.tag, mr.name, mr.checksum, mr.down_sql, mr.created_at, mr.deleted_at
 FROM migraine_revisions mr
 WHERE mr.deleted_at IS NULL
   AND mr.created_at > (
@@ -51,6 +52,11 @@ WHERE mr.deleted_at IS NULL
     WHERE sub.tag = @tag AND sub.deleted_at IS NULL
   )
 ORDER BY mr.created_at DESC;
+
+-- name: GetDownSQL :one
+SELECT down_sql
+FROM migraine_revisions
+WHERE tag = @tag AND name = @name AND deleted_at IS NULL;
 
 -- name: SoftDeleteRevisionByName :exec
 UPDATE migraine_revisions
