@@ -16,7 +16,8 @@ type RevisionRepository interface {
 	revisions.DBTX
 	GetRevisions(ctx context.Context) (*domains.Changelog, error)
 	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
-	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
+	GetDownSQL(ctx context.Context, tag, name string) (string, error)
+	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent, downSQL string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
 }
 
@@ -70,7 +71,7 @@ func (p *StateProvider) WriteState(ctx context.Context, desired *domains.Changel
 	return fmt.Errorf("WriteState not implemented - use ApplyMigration/RollbackMigration instead")
 }
 
-// ApplyMigration reads and executes .up.sql file
+// ApplyMigration reads and executes .up.sql file, stores .down.sql in DB
 // This implements reconciler.MigrationExecutor interface
 func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	p.logger.DebugContext(ctx, "Reading migration file", "name", migration.Name, "type", "up")
@@ -89,10 +90,22 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migratio
 		return fmt.Errorf("failed to read migration file %s: %w", filePath, err)
 	}
 
+	// Best-effort read of .down.sql for storage in DB
+	downSQL := ""
+	downFileName := fmt.Sprintf("%s.down.sql", migration.Name)
+
+	downFilePath, findErr := utils.FindFile(p.migrationDir, downFileName)
+	if findErr == nil {
+		downContent, readErr := os.ReadFile(downFilePath)
+		if readErr == nil {
+			downSQL = string(downContent)
+		}
+	}
+
 	p.logger.DebugContext(ctx, "Executing migration", "name", migration.Name)
 
 	// Delegate to repository with deploy tag
-	if err := p.repo.ApplyMigrationFromFile(ctx, tag, migration, string(content)); err != nil {
+	if err := p.repo.ApplyMigrationFromFile(ctx, tag, migration, string(content), downSQL); err != nil {
 		return fmt.Errorf("failed to apply migration: %w", err)
 	}
 
@@ -101,29 +114,23 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migratio
 	return nil
 }
 
-// RollbackMigration reads and executes .down.sql file
+// RollbackMigration retrieves down_sql from DB and executes it
 // This implements reconciler.MigrationExecutor interface
 func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
-	p.logger.DebugContext(ctx, "Reading rollback migration file", "name", migration.Name, "type", "down")
+	p.logger.DebugContext(ctx, "Retrieving down_sql from database", "name", migration.Name)
 
-	// Find the migration file by walking the directory
-	fileName := fmt.Sprintf("%s.down.sql", migration.Name)
-
-	filePath, err := utils.FindFile(p.migrationDir, fileName)
+	downSQL, err := p.repo.GetDownSQL(ctx, tag, migration.Name)
 	if err != nil {
-		return fmt.Errorf("failed to find migration file %s: %w", fileName, err)
+		return fmt.Errorf("failed to get down_sql for migration %s: %w", migration.Name, err)
 	}
 
-	// Read SQL content
-	content, err := os.ReadFile(filePath)
-	if err != nil {
-		return fmt.Errorf("failed to read migration file %s: %w", filePath, err)
+	if downSQL == "" {
+		return fmt.Errorf("no down_sql stored for migration %s, rollback not possible", migration.Name)
 	}
 
 	p.logger.DebugContext(ctx, "Executing rollback migration", "name", migration.Name)
 
-	// Delegate to repository with deploy tag
-	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, string(content)); err != nil {
+	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, downSQL); err != nil {
 		return fmt.Errorf("failed to rollback migration: %w", err)
 	}
 

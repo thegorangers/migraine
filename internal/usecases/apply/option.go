@@ -26,7 +26,8 @@ type MigraineRepo interface {
 	revisions.DBTX
 	GetRevisions(ctx context.Context) (*domains.Changelog, error)
 	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
-	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
+	GetDownSQL(ctx context.Context, tag, name string) (string, error)
+	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent, downSQL string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
 }
 
