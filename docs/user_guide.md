@@ -145,18 +145,25 @@ The apply command performs two-phase reconciliation:
 **Flags:**
 - `-d, --dir` — directory containing migrations (default: `migrations`)
 - `--changelog` — changelog filename (default: `changelog.yml`)
-- `--tag` — deploy tag (e.g., `v1.2.0`) for rollback support
+- `--tag` — deploy tag (e.g., `v1.2.0`) for rollback support. Falls back to `version:` field in `changelog.yml` if not provided
 - `--dsn` — database connection string
 - `-y, --yes` — skip confirmation prompts (for CI/CD)
+
+**Tag resolution:** If `--tag` is not provided, migraine reads the `version:` field from `changelog.yml`. This means in most cases you don't need to pass `--tag` explicitly — just set `version:` in your changelog.
+
+**Baseline:** If the database has revisions with empty tags (from manual runs or pre-operator era), `apply --tag` automatically tags them before running. This is a one-time operation that enables rollback.
 
 ```bash
 # Apply all pending migrations with deploy tag
 migraine apply --tag v1.2.0
 
+# Tag is read from changelog.yml (same result if changelog has version: v1.2.0)
+migraine apply
+
 # Non-interactive (CI/CD)
 migraine apply --yes --tag v1.2.0
 
-# Rollback to previous version (runs DOWN migrations)
+# Rollback to previous version (runs DOWN migrations from DB)
 migraine apply --yes --tag v1.1.0
 ```
 

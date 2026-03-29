@@ -250,13 +250,64 @@ migraine apply
 
 Without database connection, only Phase 1 executes (local → changelog sync).
 
+## Tag Resolution
+
+The `--tag` flag identifies the deploy version for migration tracking. It controls which revisions get tagged in `migraine_revisions` and enables rollback.
+
+**Resolution chain:**
+1. `--tag v0.0.5` — explicit flag (highest priority)
+2. `changelog.yml` → `version: v0.0.5` — automatic fallback
+3. Empty — migrations still apply but without tag (rollback will not work)
+
+When running via migraine-operator, the operator always passes `--tag` from the `migrationTagFrom` ConfigMap key.
+
+### Baseline of Untagged Revisions
+
+If revisions exist in the database with an empty tag (from pre-operator era or manual runs), `apply --tag` automatically tags them before running the main migration logic:
+
+```
+INFO Baseline: tagged untagged revisions  count=14 tag=v0.0.5
+```
+
+This is a one-time operation per service that enables rollback for existing migrations.
+
+## Rollback
+
+Rollback is triggered when `--tag` points to a version that is OLDER than what was last applied.
+
+**How it works:**
+1. `migraine apply --tag v0.0.1` is called
+2. CLI queries `GetRevisionsNewerThanTag("v0.0.1")` — finds all revisions with `created_at` after the last v0.0.1 revision
+3. For each newer revision (in reverse order): reads `down_sql` from `migraine_revisions` table (stored at apply time)
+4. Executes the down SQL, soft-deletes the revision record
+
+**Key property:** Down SQL is read from the database, not from disk. This means rollback works even if the migration files on disk have changed or been removed.
+
+```bash
+# Rollback to v0.0.1
+migraine apply --tag v0.0.1 --yes -d ./migrations
+
+# Output:
+# Rolling back migrations newer than target tag  tag=v0.0.1 count=2
+#
+# Migration Plan
+# ==============
+#   [<] Rollback migration 20260329_add_categories (tag: v0.0.1)
+#   [<] Rollback migration 20260328_add_orders (tag: v0.0.1)
+#
+# Migration rolled back successfully  name=20260329_add_categories
+# Migration rolled back successfully  name=20260328_add_orders
+```
+
 ## Configuration
 
 ### Flags
 
+- `--tag <version>` - Deploy tag for this migration run (e.g., v0.0.5). Falls back to `changelog.yml` `version:` field if not provided
 - `--change-set <version>` - Target change-set version (e.g., v0.0.2)
 - `--changelog <file>` - Changelog file name (default: changelog.yml)
 - `-d, --dir <path>` - Directory containing migrations (default: migrations)
+- `--yes, -y` - Automatic yes to prompts
 
 ### Config File (migraine.yaml)
 
