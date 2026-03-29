@@ -2,6 +2,7 @@ package apply
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	ltc "github.com/thegorangers/migraine/internal/reconciler/poviders/localtochangelog"
@@ -99,6 +100,17 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 
 	if uc.opts.tag != "" {
 		uc.opts.logger.InfoContext(ctx, "Applying migrations with deploy tag", "tag", uc.opts.tag)
+	}
+
+	// Baseline: tag any untagged revisions so rollback works.
+	if uc.opts.tag != "" {
+		count, bErr := uc.opts.repo.BaselineUntaggedRevisions(ctx, uc.opts.tag)
+		if bErr != nil {
+			return fmt.Errorf("failed to baseline untagged revisions: %w", bErr)
+		}
+		if count > 0 {
+			uc.opts.logger.InfoContext(ctx, "Baseline: tagged untagged revisions", "count", count, "tag", uc.opts.tag)
+		}
 	}
 
 	// Build reconciler options

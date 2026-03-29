@@ -29,6 +29,7 @@ type MigraineRepo interface {
 	GetDownSQL(ctx context.Context, tag, name string) (string, error)
 	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent, downSQL string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
+	BaselineUntaggedRevisions(ctx context.Context, tag string) (int64, error)
 }
 
 type options struct {
