@@ -66,3 +66,8 @@ WHERE name = @name AND deleted_at IS NULL;
 UPDATE migraine_revisions
 SET deleted_at = now()
 WHERE name = @name AND deleted_at IS NULL;
+
+-- name: BaselineUntaggedRevisions :execrows
+UPDATE migraine_revisions
+SET tag = @tag
+WHERE tag = '' AND deleted_at IS NULL;

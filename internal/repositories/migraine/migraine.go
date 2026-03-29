@@ -242,3 +242,8 @@ func (r *Repo) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*dom
 func (r *Repo) SoftDeleteRevisionByName(ctx context.Context, name string) error {
 	return r.source.SoftDeleteRevisionByName(ctx, name)
 }
+
+// BaselineUntaggedRevisions sets tag for all active revisions that have an empty tag.
+func (r *Repo) BaselineUntaggedRevisions(ctx context.Context, tag string) (int64, error) {
+	return r.source.BaselineUntaggedRevisions(ctx, tag)
+}
