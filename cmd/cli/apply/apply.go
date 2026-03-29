@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
@@ -65,6 +68,15 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 		migrationDir := v.GetString(consts.DirFlag)
 		changelogFile := v.GetString(changelogFileFlag)
 		tag := v.GetString(tagFlag)
+
+		// Fallback: read version from changelog.yml if --tag not provided.
+		if tag == "" {
+			tag = resolveTagFromChangelog(migrationDir, changelogFile)
+			if tag != "" {
+				logger.Info("Using tag from changelog.yml", "tag", tag)
+			}
+		}
+
 		autoYes := v.GetBool(yesFlag)
 
 		pool, err := pgxpool.New(ctx, v.GetString(consts.DSNFlag))
@@ -103,4 +115,22 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 
 		return uc.Execute(ctx)
 	}
+}
+
+// resolveTagFromChangelog reads the version field from changelog.yml.
+func resolveTagFromChangelog(migrationDir, changelogFile string) string {
+	path := filepath.Join(migrationDir, changelogFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+
+	var parsed struct {
+		Version string `yaml:"version"`
+	}
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		return ""
+	}
+
+	return parsed.Version
 }
