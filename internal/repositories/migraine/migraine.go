@@ -3,6 +3,7 @@ package migraine
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -88,23 +89,36 @@ func (r *Repo) WithTx(ctx context.Context, f func(_ revisions.Querier) error, op
 }
 
 func (r *Repo) ExecMigration(ctx context.Context, migration string, isTxQuery bool) error {
-	exec := func(_ revisions.Querier) error {
-		if _, err := r.conn.Exec(ctx, migration); err != nil {
-			return err
-		}
-
-		return nil
-	}
-
 	if isTxQuery {
-		return r.WithTx(ctx, exec, pgx.TxOptions{})
-	} else {
-		if _, err := r.conn.Exec(ctx, migration); err != nil {
+		return r.execInTx(ctx, func(tx pgx.Tx, _ revisions.Querier) error {
+			_, err := tx.Exec(ctx, migration)
 			return err
-		}
+		}, pgx.TxOptions{})
 	}
 
-	return nil
+	_, err := r.conn.Exec(ctx, migration)
+
+	return err
+}
+
+// execInTx runs fn inside a transaction, passing both the raw tx (for arbitrary SQL)
+// and a sqlc Querier bound to the tx (for generated queries). On error, the tx is
+// rolled back; otherwise it is committed.
+func (r *Repo) execInTx(
+	ctx context.Context,
+	fn func(tx pgx.Tx, q revisions.Querier) error,
+	opts pgx.TxOptions,
+) error {
+	tx, err := r.conn.BeginTx(ctx, opts)
+	if err != nil {
+		return err
+	}
+
+	if _err := fn(tx, r.source.WithTx(tx)); _err != nil {
+		return errors.Join(_err, tx.Rollback(ctx))
+	}
+
+	return tx.Commit(ctx)
 }
 
 // InsertRevision inserts a migration revision record
@@ -172,7 +186,9 @@ func (r *Repo) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	return r.conn.QueryRow(ctx, sql, args...)
 }
 
-// ApplyMigrationFromFile executes a migration from file and records it
+// ApplyMigrationFromFile executes a migration from file and records it.
+// When the migration supports transactional execution, the SQL and the revision
+// INSERT run in a single transaction so they commit or roll back together.
 func (r *Repo) ApplyMigrationFromFile(
 	ctx context.Context,
 	tag string,
@@ -180,21 +196,49 @@ func (r *Repo) ApplyMigrationFromFile(
 	sqlContent string,
 	downSQL string,
 ) error {
-	// Determine transaction strategy from migration metadata
 	inTransaction := migration.ShouldUseTransactionForUp()
 
-	// Execute SQL
-	if err := r.ExecMigration(ctx, sqlContent, inTransaction); err != nil {
-		return err
-	}
-
-	// Record migration with down_sql
 	checksum := ""
 	if migration.Hash != nil {
 		checksum = migration.Hash.Up
 	}
 
-	return r.RecordMigration(ctx, tag, migration.Name, checksum, downSQL)
+	var downSQLPtr *string
+	if downSQL != "" {
+		downSQLPtr = &downSQL
+	}
+
+	params := &revisions.InsertRevisionParams{
+		Tag:      tag,
+		Name:     migration.Name,
+		Checksum: checksum,
+		DownSql:  downSQLPtr,
+	}
+
+	if inTransaction {
+		return r.execInTx(ctx, func(tx pgx.Tx, q revisions.Querier) error {
+			if _, err := tx.Exec(ctx, sqlContent); err != nil {
+				return fmt.Errorf("failed to execute migration: %w", err)
+			}
+
+			if err := q.InsertRevision(ctx, params); err != nil {
+				return fmt.Errorf("failed to record migration: %w", err)
+			}
+
+			return nil
+		}, pgx.TxOptions{})
+	}
+
+	// Non-transactional path (e.g. CREATE INDEX CONCURRENTLY): can't wrap in tx.
+	if _, err := r.conn.Exec(ctx, sqlContent); err != nil {
+		return fmt.Errorf("failed to execute migration: %w", err)
+	}
+
+	if err := r.source.InsertRevision(ctx, params); err != nil {
+		return fmt.Errorf("failed to record migration: %w", err)
+	}
+
+	return nil
 }
 
 // RollbackMigrationFromFile executes a migration rollback from file and removes record

@@ -18,7 +18,7 @@ type TxConfig struct {
 type Migration struct {
 	Name          string         `yaml:"name"`
 	Transactional *TxConfig      `yaml:"transactional,omitempty"`
-	Hash          *MigrationHash `yaml:"-"`
+	Hash          *MigrationHash `yaml:"hash,omitempty"`
 }
 
 // ShouldUseTransactionForUp returns true if UP migration should run in transaction.
