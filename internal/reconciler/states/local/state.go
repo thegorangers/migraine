@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/thegorangers/migraine/internal/domains"
+	"github.com/thegorangers/migraine/internal/utils"
 )
 
 // StateProvider provides state from local_to_changelog migration files
@@ -30,7 +31,12 @@ func NewStateProvider(opts ...Option) *StateProvider {
 // Files are collected from all subdirectories and sorted by name
 // (timestamp prefix ensures chronological order regardless of directory layout).
 func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) {
-	var names []string
+	type entry struct {
+		name   string
+		upPath string
+	}
+
+	var entries []entry
 
 	err := filepath.Walk(p.opts.migrationDir, func(file string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -45,11 +51,10 @@ func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) 
 			return nil
 		}
 
-		// Extract migration name: strip directory prefix and ".up.sql" suffix
 		base := filepath.Base(file)
 		name := strings.TrimSuffix(base, ".up.sql")
 
-		names = append(names, name)
+		entries = append(entries, entry{name: name, upPath: file})
 
 		return nil
 	})
@@ -57,11 +62,30 @@ func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) 
 		return nil, fmt.Errorf("failed to walk directory: %w", err)
 	}
 
-	sort.Strings(names)
+	sort.Slice(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
 
 	var changelog domains.Changelog
-	for _, name := range names {
-		changelog.Add(name)
+	for _, e := range entries {
+		upHash, hErr := utils.CalcH1ByPath(e.upPath)
+		if hErr != nil {
+			return nil, fmt.Errorf("failed to hash %s: %w", e.upPath, hErr)
+		}
+
+		downHash := ""
+		downPath := strings.TrimSuffix(e.upPath, ".up.sql") + ".down.sql"
+		if _, statErr := os.Stat(downPath); statErr == nil {
+			dh, dhErr := utils.CalcH1ByPath(downPath)
+			if dhErr != nil {
+				return nil, fmt.Errorf("failed to hash %s: %w", downPath, dhErr)
+			}
+			downHash = dh
+		}
+
+		//nolint:exhaustruct // Transactional defaults to nil
+		changelog.Revisions = append(changelog.Revisions, &domains.Migration{
+			Name: e.name,
+			Hash: &domains.MigrationHash{Up: upHash, Down: downHash},
+		})
 	}
 
 	return &changelog, nil
