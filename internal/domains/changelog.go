@@ -69,8 +69,20 @@ func (c *Changelog) ReadFrom(path string) (_ *Changelog, err error) {
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 
-	if _err := yaml.NewDecoder(file).Decode(c); _err != nil {
-		return nil, fmt.Errorf("failed to decode changelog: %w", _err)
+	dec := yaml.NewDecoder(file)
+	dec.KnownFields(true)
+	if _err := dec.Decode(c); _err != nil {
+		return nil, fmt.Errorf("failed to decode changelog %s: %w", path, _err)
+	}
+
+	for i, rev := range c.Revisions {
+		if rev == nil || rev.Name == "" {
+			return nil, fmt.Errorf(
+				"changelog %s: revision[%d] has empty name — does the file use the legacy `id`/`h1` schema? "+
+					"current schema is `name:` + `hash: {up, down}` (see internal/domains/migration.go)",
+				path, i,
+			)
+		}
 	}
 
 	return c, nil
