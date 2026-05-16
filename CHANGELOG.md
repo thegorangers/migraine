@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.4.0] - 2026-05-17
+
+### Added
+
+- Three new policy linters under `pkg/lint/drivers/postgresql/policy/`, opt-in via the `linters:` config or force-enabled by `--strict`:
+  - `policy.no_dml` (**PG01**): rejects `INSERT` / `UPDATE` / `DELETE` / `MERGE` / `COPY ... FROM`. `COPY ... TO` is allowed. CTE-nested and `EXPLAIN`-wrapped DML are caught.
+  - `policy.no_triggers` (**PG02**): rejects `CREATE TRIGGER` and `CREATE CONSTRAINT TRIGGER`. `CREATE EVENT TRIGGER` is out of scope for v0.4.0.
+  - `policy.no_stored_routines` (**PG03**): rejects `CREATE FUNCTION` / `CREATE PROCEDURE` (any return type, any language). Closes the loophole where DML inside a function's `$$..$$` body is opaque to the no-dml AST walker.
+- `migraine fmt` subcommand: walks `migrations/<version>/*.sql`, computes h1 hashes via `internal/utils.CalcH1`, and rewrites `changelog.yml` in place. `--check` mode exits 1 if hashes would change, for CI use.
+- `--strict` flag in `migraine lint` (previously declared but inert) now force-enables all three policy linters regardless of `linters:` config. Layout-rule semantics unchanged.
+
+### Internal
+
+- New `pkg/lint/drivers/postgresql/policy/` subpackage with shared `ErrorChecker` + ANTLR4 listener pattern; keeps policy rules cleanly separated from style/layout rules.
+- `postgresql.PolicyLinters` slice exported so the CLI can iterate without duplicating rule-key string constants.
+- `internal/usecases/fmt/` reuses `internal/reconciler/states/local.StateProvider` for SQL-file discovery + h1 computation — no new walker logic.
+
 ## [v0.3.2] - 2026-04-27
 
 ### Fixed
