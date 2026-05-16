@@ -1,0 +1,51 @@
+package policy
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestNoDML(t *testing.T) {
+	cases := []struct {
+		file       string
+		wantPass   bool
+		wantSubstr string
+	}{
+		{"plain_create_table.sql", true, ""},
+		{"insert.sql", false, "INSERT forbidden"},
+		{"update.sql", false, "UPDATE forbidden"},
+		{"delete.sql", false, "DELETE forbidden"},
+		{"merge.sql", false, "MERGE forbidden"},
+		{"copy_from.sql", false, "COPY FROM forbidden"},
+		{"copy_to.sql", true, ""},
+		{"cte_insert.sql", false, "INSERT forbidden"},
+		{"explain_insert.sql", false, "INSERT forbidden"},
+	}
+
+	rule := NewNoDML()
+	for _, tc := range cases {
+		t.Run(tc.file, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata/no_dml", tc.file))
+			if err != nil {
+				t.Fatalf("read fixture: %v", err)
+			}
+
+			err = rule.Lint(context.Background(), string(data))
+			if tc.wantPass {
+				if err != nil {
+					t.Errorf("expected pass, got: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected violation, got nil")
+			}
+			if !strings.Contains(err.Error(), tc.wantSubstr) {
+				t.Errorf("expected substring %q in error %q", tc.wantSubstr, err.Error())
+			}
+		})
+	}
+}
