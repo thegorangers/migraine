@@ -1,0 +1,1 @@
+CREATE FUNCTION trigfn() RETURNS trigger AS $$ BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql;
