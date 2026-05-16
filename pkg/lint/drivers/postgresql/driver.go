@@ -11,6 +11,7 @@ import (
 
 	"github.com/thegorangers/migraine/pkg/lint/drivers"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/policy"
 )
 
 // @see:https://docs.sqlfluff.com/en/stable/reference/rules.html
@@ -32,7 +33,22 @@ const (
 	layoutStartOfFile     = "layout.start_of_file"    // LT13
 	layoutKeywordNewline  = "layout.keyword_newline"  // LT14
 	layoutNewlines        = "layout.newlines"         // LT15
+
+	// Policies — workspace HARD RULE enforcement. Opt-in via the linters:
+	// config OR via the --strict CLI flag (force-enables all PG* rules).
+	policyNoDML            = "policy.no_dml"             // PG01
+	policyNoTriggers       = "policy.no_triggers"        // PG02
+	policyNoStoredRoutines = "policy.no_stored_routines" // PG03
 )
+
+// PolicyLinters is the list of policy rule keys force-enabled by --strict.
+// Exposed so cmd/cli/lint can populate the settings map without duplicating
+// the string constants.
+var PolicyLinters = []string{
+	policyNoDML,
+	policyNoTriggers,
+	policyNoStoredRoutines,
+}
 
 type Driver struct {
 	linters map[string]drivers.Linter
@@ -104,6 +120,18 @@ func NewDriver(settings map[string]map[string]any, logger *slog.Logger) *Driver 
 			layoutNewlines: layout.NewNewlines(
 				layout.WithLogger(logger.With("linter", layoutNewlines)),
 				layout.WithSettings(settings[layoutNewlines]),
+			),
+			policyNoDML: policy.NewNoDML(
+				policy.WithLogger(logger.With("linter", policyNoDML)),
+				policy.WithSettings(settings[policyNoDML]),
+			),
+			policyNoTriggers: policy.NewNoTriggers(
+				policy.WithLogger(logger.With("linter", policyNoTriggers)),
+				policy.WithSettings(settings[policyNoTriggers]),
+			),
+			policyNoStoredRoutines: policy.NewNoStoredRoutines(
+				policy.WithLogger(logger.With("linter", policyNoStoredRoutines)),
+				policy.WithSettings(settings[policyNoStoredRoutines]),
 			),
 		},
 	}
