@@ -1,0 +1,1 @@
+MERGE INTO x USING y ON x.id = y.id WHEN MATCHED THEN UPDATE SET id = y.id;
