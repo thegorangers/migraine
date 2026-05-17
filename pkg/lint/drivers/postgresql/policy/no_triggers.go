@@ -33,7 +33,7 @@ type noTriggersChecker struct {
 // EnterCreatetrigstmt catches both CREATE TRIGGER and CREATE CONSTRAINT
 // TRIGGER — the PG grammar shares one production for both forms.
 // CREATE EVENT TRIGGER has its own grammar rule (Createeventtrigstmt)
-// but is out of scope for v0.4.0 (no example service uses event triggers;
+// but is out of scope for v0.4.0 (event triggers are rare in practice;
 // add the listener method when there's a concrete need).
 func (c *noTriggersChecker) EnterCreatetrigstmt(ctx *parser.CreatetrigstmtContext) {
 	c.Add(ctx.GetStart().GetLine(), ctx.GetStart().GetColumn(), RuleCodeNoTriggers, ErrTriggerForbidden)
