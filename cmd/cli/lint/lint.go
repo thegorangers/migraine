@@ -47,6 +47,20 @@ func runE(v *viper.Viper) ExecuteCommand {
 			return err
 		}
 
+		// --strict force-enables every policy linter regardless of the
+		// linters: config. Without --strict, policies only run when the
+		// user opts in via config (same semantics as layout rules).
+		if v.GetBool(StrictFlag) {
+			if lintSettings == nil {
+				lintSettings = make(map[string]map[string]any)
+			}
+			for _, key := range postgresql.PolicyLinters {
+				if _, ok := lintSettings[key]; !ok {
+					lintSettings[key] = map[string]any{}
+				}
+			}
+		}
+
 		linter := lint.NewLinter(
 			lint.WithDirectory(v.GetString(consts.DirFlag)),
 			lint.WithDriver("postgresql", postgresql.NewDriver(lintSettings, slog.Default())),
