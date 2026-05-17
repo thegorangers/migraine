@@ -131,23 +131,17 @@ func TestApply_ConcurrentInvocations_Serialize(t *testing.T) {
 		"SELECT count(*) FROM migraine_revisions WHERE name = '0001_init'").Scan(&count))
 	require.Equal(t, 1, count, "expected exactly one revision row; lock did not serialize")
 
-	// And total elapsed wall-clock should be at least ~1s (one pg_sleep(1)),
-	// not ~2s (would mean strict serialization including the loser re-doing
-	// work) and not <1s (would mean both ran in parallel without contention).
-	earliestStart := windows[0].start
-	latestEnd := windows[0].end
-	for _, w := range windows[1:] {
-		if w.start.Before(earliestStart) {
-			earliestStart = w.start
-		}
-		if w.end.After(latestEnd) {
-			latestEnd = w.end
-		}
-	}
-	elapsed := latestEnd.Sub(earliestStart)
-	t.Logf("two concurrent applies, total elapsed = %s", elapsed)
-	require.GreaterOrEqual(t, elapsed, 900*time.Millisecond,
-		"too fast — lock may not be engaging (winner runs pg_sleep(1))")
+	// Note: we deliberately do NOT assert on wall-clock elapsed time here.
+	// Both goroutines start in parallel via `startBarrier`, so the windows
+	// overlap by construction regardless of lock state. The loser's
+	// post-unblock work is a no-op (skip-if-unchanged), so total elapsed is
+	// ~1s in BOTH the locked and unlocked cases — an elapsed assertion
+	// would give false confidence. The real proof of serialization is the
+	// pair above: both `Execute()` calls return nil (no duplicate-key
+	// SQLSTATE 23505 from racing CREATE TABLE / INSERT) AND exactly one
+	// revision row was recorded. Without the lock, one goroutine would
+	// fail with a unique-constraint violation on `migraine_revisions`.
+	t.Logf("two concurrent applies serialized correctly; %d windows recorded", len(windows))
 }
 
 // setupMigrationDir writes a minimal migration tree under t.TempDir():
