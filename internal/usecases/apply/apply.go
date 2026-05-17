@@ -43,7 +43,16 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 		return nil
 	}
 
-	// Step 3: Sync changelog to database
+	// Step 3: Serialize concurrent apply runs via session-scoped advisory lock.
+	// See docs/concurrency.md. Blocks if another session holds the lock; the
+	// loser then re-reads the changelog and finds nothing to apply.
+	release, err := uc.opts.repo.AcquireApplySessionLock(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire apply lock: %w", err)
+	}
+	defer release()
+
+	// Step 4: Sync changelog to database
 	return uc.syncChangelogToDatabase(ctx)
 }
 
