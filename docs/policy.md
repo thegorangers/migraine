@@ -50,11 +50,11 @@ shape. DML in migrations couples deployment to data state:
 - `COPY ... FROM` is bulk-INSERT; same problems plus implicit dependency
   on a file path or stdin pipe.
 
-**Where data manipulation belongs:** an idempotent seed CLI subcommand
-(`<svc> seed`) invoked by a Helm post-install/post-upgrade Job, or an
-admin CLI subcommand for one-shot operational fixes. Both pull data from
-known sources (config, Vault) into a known target state; both can be
-re-run safely.
+**Where data manipulation belongs:** an idempotent seed step (e.g. an
+application-level `seed` subcommand run on deploy) for bootstrap data,
+or a one-shot admin/ops command for prod data fixes. Both should pull
+data from known sources (config, secrets) into a known target state,
+and both should be safe to re-run.
 
 ### PG02 — `policy.no_triggers`
 

@@ -1,3 +1,11 @@
+# Early notes (historical)
+
+These are author's pre-v0.1 brainstorming notes, kept for context.
+Not authoritative documentation — see `docs/user_guide.md` for current
+behavior.
+
+---
+
 # BrainStorming
 
 ## cli
