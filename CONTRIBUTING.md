@@ -1,203 +1,65 @@
 # Contributing to Migraine
 
-Thank you for your interest in contributing to Migraine! We appreciate your help in making this project better.
+Thanks for your interest! Migraine is a small project maintained in spare time, so contributions — bug reports, docs fixes, features — are very welcome. This guide is intentionally short: read it once, then file the PR.
 
-## Before You Start
+## Before you start
 
-- **Check existing issues and PRs** to avoid duplicating work
-- **For significant changes**, create an issue first to discuss your idea and approach
-- **Follow our Code of Conduct** (see [CODE_OF_CONDUCT](CODE_OF_CONDUCT.md))
+- **Search existing [issues](https://github.com/thegorangers/migraine/issues) and [PRs](https://github.com/thegorangers/migraine/pulls)** to avoid duplicate work.
+- **Open an issue first** for anything bigger than a small bugfix or docs tweak — it saves you from writing code that won't be merged.
+- For **major changes** (new commands, breaking flag changes, new storage backends, public-API additions), open an issue with the prefix `rfc:` and let the discussion settle before writing code. There's no formal RFC document — the issue thread is enough.
 
-## Development Environment
+## Local development
 
 ### Prerequisites
 
-- **Go version**: Use the version specified in `go.mod` (check the `go` directive)
-- **Task**: Install [Task](https://taskfile.dev/) for running development commands
-- **golangci-lint v2.0.2**: Required for linting
-- **sqlc**: Required if modifying database schemas
-- **Docker**: Optional, for running PostgreSQL locally
+- **Go** — version pinned in `go.mod` (`go` directive, currently 1.24+).
+- **[Task](https://taskfile.dev/)** — task runner.
+- **golangci-lint v2.8.0** — `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.8.0`.
+- **Docker** — required for integration tests (testcontainers spins up Postgres).
+- **sqlc** — only if you touch SQL in `internal/storages/`.
 
-### Setup
+### Build & test
 
-1. Fork the repository and clone your fork
-2. Install dependencies:
-   ```bash
-   go mod download
-   ```
-
-3. Verify your setup:
-   ```bash
-   task build
-   task test
-   task lint
-   ```
-
-## Development Workflow
-
-### Creating a Branch
-
-Create a feature branch from `master`:
-
-- `feature/<issue-number>-description` — new features
-- `bugfix/<issue-number>-description` — bug fixes
-- `docs/<description>` — documentation updates
-- `refactor/<description>` — code refactoring
-
-Example: `feature/42-add-mysql-support`
-
-### Making Changes
-
-1. **Write code** following project conventions:
-   - Follow existing code style and patterns
-   - Keep functions focused and reasonably sized
-   - Use meaningful variable and function names
-
-2. **Run quality checks** before committing:
-   ```bash
-   task generate  # If you modified SQL schemas
-   task lint      # Run golangci-lint
-   task test      # Run tests with race detector
-   task build     # Verify the build succeeds
-   ```
-
-3. **Write tests**:
-   - Add unit tests for new functionality
-   - Use table-driven tests where appropriate
-   - Ensure tests pass with `-race` flag
-   - Maintain or improve code coverage
-
-4. **Update documentation**:
-   - Update `README.md` if adding user-facing features
-   - Add/update command documentation in `docs/commands/`
-   - Include code comments for complex logic
-
-### Commit Guidelines
-
-We follow [Conventional Commits](https://www.conventionalcommits.org/):
-
-- `feat: add MySQL support` — new features
-- `fix: resolve race condition in migration runner` — bug fixes
-- `docs: update installation guide` — documentation
-- `refactor: simplify changelog parser` — code refactoring
-- `test: add tests for diff command` — tests
-- `chore: update dependencies` — maintenance tasks
-
-**Commit message format:**
-```
-<type>: <short description>
-
-[optional body with more details]
-
-[optional footer: "Fixes #123" or "Closes #456"]
+```bash
+go mod download
+task build   # builds ./bin/migraine
+task test    # unit + integration (race detector on)
+task lint    # golangci-lint
 ```
 
-### Code Quality Standards
+If any of these fail on `master`, that's a bug — please file an issue.
 
-**Linting**: All code must pass `golangci-lint` checks
-- Configuration: `.golangci.yml`
-- All linters enabled except: godox, ireturn, varnamelen, wrapcheck, cyclop, err113, funlen, nestif
-- Custom import ordering: standard > third-party > github.com/thegorangers/migraine
+## Code style
 
-**Testing**:
-- Always run tests with `-race` flag
-- Aim for meaningful test coverage
-- Test edge cases and error conditions
+- **`gofmt -s`** — non-negotiable. CI rejects unformatted code.
+- **`golangci-lint`** — config in `.golangci.yml`. All enabled linters must pass. Don't disable linters in PRs without discussion.
+- **Naming** — standard Go conventions. Exported identifiers need doc comments. Acronyms are uppercase (`URL`, `ID`, `SQL`).
+- **Imports** — three groups: stdlib, third-party, `github.com/thegorangers/migraine/...`. `goimports` order, enforced by the linter.
+- **Errors** — wrap with `fmt.Errorf("context: %w", err)`; combine with `errors.Join`. No bare `err.Error()` log lines.
+- **Logging** — structured `log/slog`; no `fmt.Println` in library code.
 
-**Dependencies**:
-- Minimize external dependencies
-- Check `depguard` rules in `.golangci.yml` for allowed packages
-- Justify any new dependencies in your PR
+## Pull request process
 
-**Code Generation**:
-- If you modify SQL schemas, run `task generate` to regenerate sqlc code
-- Commit generated code along with your changes
+1. **Link an issue.** Every PR description must reference one (`Fixes #123` / `Refs #456`). Exception: trivial typo fixes.
+2. **TDD encouraged.** Write the failing test first, then the fix. Bug PRs without a regression test will usually be asked to add one.
+3. **CHANGELOG entry required** for anything user-visible. Add a line under `[Unreleased]` in `CHANGELOG.md` following the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format (`Added` / `Changed` / `Fixed` / `Removed` / `Deprecated` / `Security`). Internal refactors and test-only changes can skip this.
+4. **Keep PRs focused** — one logical change per PR. Split mechanical refactors from behavioral changes.
+5. **Conventional Commits** for commit subjects (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`). Body optional.
+6. **Pass CI** — tests, lint, build. If CI is flaky, say so in the PR; don't just re-push.
 
-## Pull Request Process
+### Breaking changes
 
-### Before Submitting
+If a change alters CLI flags, command output, exit codes, file formats (changelog YAML, migration directory layout), or the `migraine_revisions` table schema, **call it out explicitly** in the PR description and CHANGELOG. Migraine follows semver post-v1.0; breaking changes need a major bump and a migration note.
 
-Ensure your PR meets these requirements:
+## Reporting security issues
 
-- [ ] Tests added/updated and passing locally (`task test`)
-- [ ] Code formatted and linted (`task lint`)
-- [ ] Dependencies tidied (`go mod tidy`)
-- [ ] Documentation updated if needed
-- [ ] Commit messages follow Conventional Commits
-- [ ] Branch is up to date with `master`
+**Do not file public issues for vulnerabilities.** See [`SECURITY.md`](SECURITY.md) for the private-disclosure process.
 
-### PR Guidelines
+## Getting help
 
-- **Keep PRs focused** — one feature or fix per PR
-- **Write a clear description**:
-  - What does this PR do?
-  - Why is this change needed?
-  - Link to related issues
-- **Small PRs are better** — easier to review and merge
-- **Include examples** if adding new commands or features
-- **Update CHANGELOG** if applicable
-
-### Review Process
-
-- Maintainers will review your PR as soon as possible
-- Be responsive to feedback and questions
-- Keep discussions focused and professional
-- Be patient — thorough reviews take time
-
-### CI/CD
-
-All PRs must pass CI checks:
-- Tests on Linux, macOS, and Windows
-- Linting with golangci-lint
-- Build verification
-
-If CI fails, review the logs and fix the issues.
-
-## Project-Specific Guidelines
-
-### Architecture Patterns
-
-- **Repository pattern** for database access (see `internal/storages/`)
-- **Use case pattern** for business logic (see `internal/usecases/`)
-- **Dependency injection** via `internal/app/app.go`
-
-### Error Handling
-
-- Use `errors.Join` for combining multiple errors
-- Wrap errors with context using `fmt.Errorf` with `%w`
-- Handle rollback scenarios properly in transaction code
-
-### Logging
-
-- Use structured logging with `slog`
-- Log at appropriate levels (debug, info, warn, error)
-- Include relevant context in log messages
-
-### SQL and Migrations
-
-- Use sqlc for type-safe database access
-- Write both `up` and `down` migrations
-- Configure transaction behavior in `changelog.yml` (not in migration files)
-- Test migrations both up and down
-
-## Reporting Security Issues
-
-**Do not report security vulnerabilities publicly.**
-
-- Use GitHub Security Advisories (if enabled)
-- Or contact maintainers privately at: [devs@gorangers.dev](mailto:devs+github@gorangers.dev)
-- Provide detailed information to help us reproduce and fix the issue
-
-## Getting Help
-
-- **Questions?** Open a [discussion](https://github.com/thegorangers/migraine/discussions)
-- **Found a bug?** Open an [issue](https://github.com/thegorangers/migraine/issues)
-- **Need support?** Check existing issues or create a new one
+- Questions: [GitHub Discussions](https://github.com/thegorangers/migraine/discussions).
+- Bugs / feature requests: open an issue using the templates.
 
 ## License
 
-By contributing to Migraine, you agree that your contributions will be licensed under the same license as the project (see `LICENSE` file).
-
----
-
-Thank you for contributing to Migraine! Your efforts help make database migrations less painful for everyone.
+By contributing, you agree your contribution is licensed under the project's Apache 2.0 license (see [`LICENSE`](LICENSE)).
