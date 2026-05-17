@@ -4,16 +4,31 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/domains"
 )
 
+// applyLockKey is the int64 key passed to pg_advisory_lock to serialize
+// concurrent `migraine apply` invocations against the same database.
+//
+// This is an arbitrary constant chosen once for this project; it is NOT
+// derived from any standard hash of "migraine-apply" or similar. If you
+// need to avoid a collision with another tool using advisory locks in
+// your database, file an issue and we'll consider relocating it (the key
+// is exposed in docs/concurrency.md so operators can audit pg_locks).
+const applyLockKey int64 = 7392040847
+
 type ConnectionPool interface {
+	// Acquire pins a connection from the pool. Required by AcquireApplySessionLock
+	// because pg_advisory_lock is session-scoped (tied to a single connection).
+	Acquire(ctx context.Context) (*pgxpool.Conn, error)
 	BeginTx(ctx context.Context, txOptions pgx.TxOptions) (pgx.Tx, error)
 	revisions.DBTX
 }
@@ -33,6 +48,40 @@ func NewRepo(conn ConnectionPool) *Repo {
 		conn:   conn,
 		source: revisions.New(conn),
 	}
+}
+
+// AcquireApplySessionLock takes a session-scoped PostgreSQL advisory lock that
+// serializes concurrent `migraine apply` invocations against this database.
+// The lock is held on a pinned connection from the pool for the duration of
+// the apply session. It BLOCKS if another session holds the lock — the loser
+// unblocks after the winner finishes and finds nothing to apply (matching the
+// existing skip-if-unchanged contract).
+//
+// The returned release function MUST be called (deferred) to release the lock
+// and return the connection to the pool. We explicitly invoke pg_advisory_unlock
+// before Release() rather than relying on pool internals for teardown.
+func (r *Repo) AcquireApplySessionLock(ctx context.Context) (release func(), err error) {
+	conn, err := r.conn.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("acquire connection for apply lock: %w", err)
+	}
+
+	if _, lockErr := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", applyLockKey); lockErr != nil {
+		conn.Release()
+		return nil, fmt.Errorf("acquire apply lock: %w", lockErr)
+	}
+
+	return func() {
+		// Best-effort unlock; if it fails (e.g. connection already broken), the
+		// lock auto-releases when the underlying TCP session closes. We still
+		// always return the conn to the pool.
+		// Use a background ctx for unlock so cancellation of the apply ctx does
+		// not strand the lock on a still-healthy connection.
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = conn.Exec(unlockCtx, "SELECT pg_advisory_unlock($1)", applyLockKey)
+		conn.Release()
+	}, nil
 }
 
 func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
