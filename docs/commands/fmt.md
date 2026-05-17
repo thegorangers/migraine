@@ -25,9 +25,19 @@ migraine fmt --dir migrations --check  # CI mode — exit 1 if changelog is out 
 3. For each revision in changelog, compares stored hash vs. fresh disk hash:
    - missing/empty/stale → marked "updated"
    - referenced revision has no `.up.sql` on disk → "missing"
-4. In write mode: rewrites `changelog.yml` if any revisions changed. Otherwise
-   prints `Changelog unchanged.`
-5. In `--check` mode: never writes; exits 1 if any updates or missing.
+4. **Missing on disk is a hard error in both modes** (write and `--check`).
+   `migraine fmt` refuses to "format" past a changelog entry whose SQL file
+   doesn't exist — that's a broken state worth surfacing, not papering over.
+5. In write mode: rewrites `changelog.yml` if any revisions changed.
+   Otherwise prints `Changelog unchanged.`
+6. In `--check` mode: never writes; exits 1 if any updates would be needed.
+
+## Caveat — YAML round-trip drops comments
+
+`changelog.yml` is rewritten via the standard YAML encoder, which does
+not preserve comments or non-canonical formatting. If your CI relies on
+header comments in `changelog.yml`, hoist them into a sibling file
+(e.g. `migrations/README.md`).
 
 ## CI integration
 

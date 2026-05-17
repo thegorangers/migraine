@@ -23,6 +23,10 @@ func TestNoDML(t *testing.T) {
 		{"copy_to.sql", true, ""},
 		{"cte_insert.sql", false, "INSERT forbidden"},
 		{"explain_insert.sql", false, "INSERT forbidden"},
+		// Multi-statement: walker must visit each top-level stmt independently.
+		{"mixed_ddl_and_dml.sql", false, "INSERT forbidden"},
+		// False positive guard: lexer must classify keywords inside comments as comment tokens.
+		{"comment_mentions_insert.sql", true, ""},
 	}
 
 	rule := NewNoDML()
