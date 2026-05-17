@@ -18,6 +18,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify CHANGELOG entry
+        run: |
+          if ! grep -q "\[$(echo ${{ github.ref_name }} | sed 's/v//')\]" CHANGELOG.md; then
+            echo "::error::No CHANGELOG entry for ${{ github.ref_name }}"
+            exit 1
+          fi
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
