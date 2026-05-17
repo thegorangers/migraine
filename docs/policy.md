@@ -121,6 +121,21 @@ The three rules cover overlapping concerns deliberately:
 Enabling all three (or `--strict`) is the recommended baseline for
 projects following "DDL-only migrations".
 
+## Rule code stability
+
+Rule keys (`policy.no_dml`, `policy.no_triggers`, `policy.no_stored_routines`)
+and their numeric codes (PG01/PG02/PG03) are **stable** across migraine
+v0.x versions. Renaming or renumbering them would invalidate user
+configs, so any future change goes through a deprecation cycle:
+
+1. New name accepted as alias for the old name for one minor version.
+2. Old name emits a deprecation warning in lint output for one more
+   minor version.
+3. Old name removed in a major bump.
+
+Same promise applies to new policy rules added later — once shipped,
+the key + code is permanent.
+
 ## Known gaps
 
 - `CREATE EVENT TRIGGER` — separate grammar rule, not yet covered. Open
