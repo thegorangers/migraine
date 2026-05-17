@@ -15,6 +15,7 @@ import (
 	"github.com/thegorangers/migraine/cmd/cli/apply"
 	"github.com/thegorangers/migraine/cmd/cli/create"
 	"github.com/thegorangers/migraine/cmd/cli/diff"
+	fmtcmd "github.com/thegorangers/migraine/cmd/cli/fmt"
 	"github.com/thegorangers/migraine/cmd/cli/initcmd"
 	"github.com/thegorangers/migraine/cmd/cli/lint"
 	"github.com/thegorangers/migraine/cmd/cli/migrate"
@@ -59,6 +60,7 @@ func execute(ctx context.Context, v *viper.Viper) error {
 		migrate.NewCommand,
 		apply.NewCommand,
 		diff.NewCommand,
+		fmtcmd.NewCommand,
 	}
 
 	rootCmd, err := root.NewCommand(v)
