@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `migraine apply` now serializes concurrent invocations against the same database via a session-scoped PostgreSQL advisory lock (key `7392040847`). A concurrent loser blocks until the winner finishes, then re-reads the changelog and exits as a no-op. See [`docs/concurrency.md`](docs/concurrency.md). Integration test in `internal/usecases/apply/concurrent_test.go` (build tag `integration`, testcontainers-based).
+
 ## [v0.4.0] - 2026-05-17
 
 ### Added
