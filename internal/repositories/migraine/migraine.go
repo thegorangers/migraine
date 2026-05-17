@@ -15,9 +15,14 @@ import (
 	"github.com/thegorangers/migraine/internal/domains"
 )
 
-// applyLockKey is the deterministic int64 key passed to pg_advisory_lock to
-// serialize concurrent `migraine apply` invocations against the same database.
-// Documented in docs/concurrency.md so operators can audit conflicts via pg_locks.
+// applyLockKey is the int64 key passed to pg_advisory_lock to serialize
+// concurrent `migraine apply` invocations against the same database.
+//
+// This is an arbitrary constant chosen once for this project; it is NOT
+// derived from any standard hash of "migraine-apply" or similar. If you
+// need to avoid a collision with another tool using advisory locks in
+// your database, file an issue and we'll consider relocating it (the key
+// is exposed in docs/concurrency.md so operators can audit pg_locks).
 const applyLockKey int64 = 7392040847
 
 type ConnectionPool interface {

@@ -3,6 +3,10 @@
 `migraine apply` serializes concurrent invocations against the same database
 via a session-scoped PostgreSQL advisory lock with key `7392040847`.
 
+The key is an **arbitrary constant** chosen once for this project — it is not
+derived from a hash of any string. If it collides with another tool's advisory
+lock usage in your database, file an issue and we'll consider relocating it.
+
 ## Behavior
 
 When two `migraine apply` processes start at roughly the same time:
@@ -49,6 +53,14 @@ file an issue — we'll consider relocating it.
   single writer producing the changelog before deploy.
 - Locks are per-database. Two `migraine apply` invocations against
   different databases never block each other.
+
+## What happens if the process dies while holding the lock
+
+PostgreSQL releases all session-scoped advisory locks when the backing
+TCP session terminates. If a `migraine apply` process is killed (SIGKILL,
+panic, network drop) while holding the lock, PG drops it within a few
+seconds of detecting the broken connection. Subsequent `migraine apply`
+invocations proceed normally. No manual cleanup required.
 
 ## Implementation reference
 
