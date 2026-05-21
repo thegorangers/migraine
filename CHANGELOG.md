@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`SECURITY.md`** — vulnerability reporting policy, supported versions, and scope.
 - **CI test workflow** (`.github/workflows/test.yml`) — runs `go test -race` with coverage on every push/PR and uploads to Codecov. `codecov.yml` enforces no-regression on total coverage and an 80% bar on new (patch) code.
+- **Release images are cosign-signed.** `release.yml` keyless-signs both the chainguard and alpine multi-arch images via Sigstore (GitHub Actions OIDC → Fulcio → Rekor) — no long-lived signing key. Each image gets a signed SPDX SBOM attestation, and the SBOMs are attached to the GitHub release.
+- **`release-verify.yml`** runs after every published release and independently asserts the cosign signature, the SBOM attestation, and the well-formedness of the attached SBOM asset.
 - `migraine apply` now serializes concurrent invocations against the same database via a session-scoped PostgreSQL advisory lock (key `7392040847`). A concurrent loser blocks until the winner finishes, then re-reads the changelog and exits as a no-op. See [`docs/concurrency.md`](docs/concurrency.md). Integration test in `internal/usecases/apply/concurrent_test.go` (build tag `integration`, testcontainers-based).
 
 ## [v0.4.0] - 2026-05-17
