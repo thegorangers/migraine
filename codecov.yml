@@ -1,0 +1,31 @@
+# Coverage policy.
+#
+# project: `auto` — a PR may not drop total coverage below the current
+#   baseline (~50% as of v0.5). This ratchets: coverage can only go up.
+#   The roadmap's flat 80% target was aspirational; the codebase is not
+#   there yet, and a gate that fails on day one gates nothing.
+# patch: 80% — NEW code in a PR must be well-tested. This is where the
+#   80% bar actually bites, and it pulls the project total upward over
+#   time without a big-bang test-writing effort.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: 80%
+        threshold: 5%
+
+ignore:
+  - "**/*.pb.go"
+  - "**/zz_generated_*.go"
+  - "cmd/cli/main.go"
+  - "internal/datasource/revisions/**"
+  - "internal/datasource/goose_revisions/**"
+  - "tests/**"
+
+comment:
+  layout: "reach,diff,flags,files,footer"
+  behavior: default
