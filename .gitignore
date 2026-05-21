@@ -47,3 +47,6 @@ migraine.yaml
 .ai
 .claude
 CLAUDE.md
+
+# Git worktrees (local dev)
+.worktrees/
