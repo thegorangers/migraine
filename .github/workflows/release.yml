@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
   packages: write
+  # id-token is required for keyless cosign signing: the docker job
+  # exchanges a GitHub OIDC token for a short-lived Sigstore Fulcio cert.
+  # No long-lived signing key is stored anywhere.
+  id-token: write
 
 jobs:
   release:
@@ -81,12 +85,20 @@ jobs:
       - name: Install ko
         uses: ko-build/setup-ko@v0.7
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3.7.0
+
       - name: Build and push images (chainguard)
+        id: chainguard
         env:
           KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
           KO_DEFAULTBASEIMAGE: cgr.dev/chainguard/static:latest
         run: |
           VERSION=${GITHUB_REF_NAME#v}
+          # ko prints build logs to stderr and the single published image
+          # reference to stdout. For a multi-platform build that stdout ref
+          # is the multi-arch INDEX digest — the digest the :VERSION/:latest
+          # tags resolve to. Capture it for cosign to sign.
           ko build ./cmd/cli \
             --bare \
             --platform=linux/amd64,linux/arm64 \
@@ -95,9 +107,18 @@ jobs:
             --image-label="org.opencontainers.image.source=https://github.com/thegorangers/migraine" \
             --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL" \
             --image-label="org.opencontainers.image.licenses=MIT" \
-            --image-label="org.opencontainers.image.version=${VERSION}"
+            --image-label="org.opencontainers.image.version=${VERSION}" \
+            > image-ref.txt
+          DIGEST=$(cat image-ref.txt)
+          echo "Resolved chainguard image digest: ${DIGEST}"
+          case "${DIGEST}" in
+            *@sha256:*) ;;
+            *) echo "::error::ko did not return a digest ref: ${DIGEST}"; exit 1 ;;
+          esac
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push images (alpine)
+        id: alpine
         env:
           KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
           KO_DEFAULTBASEIMAGE: alpine:3.21
@@ -111,4 +132,45 @@ jobs:
             --image-label="org.opencontainers.image.source=https://github.com/thegorangers/migraine" \
             --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL (Alpine)" \
             --image-label="org.opencontainers.image.licenses=MIT" \
-            --image-label="org.opencontainers.image.version=${VERSION}"
+            --image-label="org.opencontainers.image.version=${VERSION}" \
+            > image-ref-alpine.txt
+          DIGEST=$(cat image-ref-alpine.txt)
+          echo "Resolved alpine image digest: ${DIGEST}"
+          case "${DIGEST}" in
+            *@sha256:*) ;;
+            *) echo "::error::ko did not return a digest ref: ${DIGEST}"; exit 1 ;;
+          esac
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Sign images (keyless)
+        run: |
+          cosign sign --yes "${{ steps.chainguard.outputs.digest }}"
+          cosign sign --yes "${{ steps.alpine.outputs.digest }}"
+
+      - name: Generate SBOM (chainguard)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.chainguard.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+
+      - name: Generate SBOM (alpine)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.alpine.outputs.digest }}
+          format: spdx-json
+          output-file: sbom-alpine.spdx.json
+
+      - name: Attest SBOMs (keyless)
+        run: |
+          cosign attest --yes --type spdxjson \
+            --predicate sbom.spdx.json "${{ steps.chainguard.outputs.digest }}"
+          cosign attest --yes --type spdxjson \
+            --predicate sbom-alpine.spdx.json "${{ steps.alpine.outputs.digest }}"
+
+      - name: Attach SBOMs to GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            sbom.spdx.json
+            sbom-alpine.spdx.json
