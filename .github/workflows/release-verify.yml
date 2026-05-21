@@ -1,0 +1,48 @@
+name: Release verify
+
+# Independent post-release check: asserts the image published by
+# release.yml is cosign-signed, carries a signed SPDX SBOM attestation,
+# and that the SBOM asset attached to the GitHub release is well-formed.
+# Runs after the release is published so it sees the final artifacts.
+on:
+  release:
+    types: [published]
+
+permissions:
+  id-token: read
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3.7.0
+
+      - name: Verify image signature
+        run: |
+          cosign verify \
+            --certificate-identity-regexp '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "ghcr.io/thegorangers/migraine:${{ github.event.release.tag_name }}"
+
+      - name: Verify SBOM attestation
+        run: |
+          cosign verify-attestation \
+            --type spdxjson \
+            --certificate-identity-regexp '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "ghcr.io/thegorangers/migraine:${{ github.event.release.tag_name }}"
+
+      - name: Download SBOM release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "${{ github.event.release.tag_name }}" \
+            --repo "${{ github.repository }}" \
+            --pattern 'sbom.spdx.json'
+
+      - name: Validate SBOM well-formedness
+        run: |
+          jq -e '.spdxVersion' sbom.spdx.json
+          jq -e '.packages | length > 0' sbom.spdx.json
