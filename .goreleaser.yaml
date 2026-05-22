@@ -57,6 +57,10 @@ release:
   draft: false
   prerelease: auto
   name_template: "v{{.Version}}"
+  # Replace assets if the release already exists. Without this, re-running
+  # the release workflow on an existing tag (e.g. a retag to pick up a CI
+  # fix) fails with 422 already_exists on every asset.
+  mode: replace
 
 # Linux packages (.deb, .rpm)
 nfpms:
