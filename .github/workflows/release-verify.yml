@@ -1,51 +1,84 @@
 name: Release verify
 
-# Independent post-release check: asserts the image published by
-# release.yml is cosign-signed, carries a signed SPDX SBOM attestation,
+# Independent post-release check: asserts the images published by
+# release.yml are cosign-signed, carry a signed SPDX SBOM attestation,
 # and that the SBOM asset attached to the GitHub release is well-formed.
-# Runs after the release is published so it sees the final artifacts.
+#
+# Triggered via workflow_run, NOT `release: published`: GoReleaser
+# creates the release with GITHUB_TOKEN, and releases created by
+# GITHUB_TOKEN do not emit `release` events (GitHub's recursion guard).
+# workflow_run fires reliably once the Release workflow finishes.
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
 
-# cosign verify / verify-attestation check signatures against the public
-# Sigstore transparency log — no OIDC token needed, so no id-token.
-# (id-token only accepts 'write' or 'none'; 'read' is invalid and made
-# GitHub reject the whole workflow file.)
 permissions:
   contents: read
 
 jobs:
   verify:
+    # Only verify successful release runs that were triggered by a tag.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve tags
+        id: tags
+        run: |
+          GIT_TAG='${{ github.event.workflow_run.head_branch }}'
+          # ko tags images with the v-stripped version (release.yml does
+          # VERSION=${GITHUB_REF_NAME#v}); the GitHub release keeps the v.
+          echo "git_tag=${GIT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${GIT_TAG#v}" >> "$GITHUB_OUTPUT"
+
       - name: Install cosign
         uses: sigstore/cosign-installer@v3.7.0
 
-      - name: Verify image signature
+      - name: Verify image signatures
+        env:
+          IDENTITY: '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$'
+          ISSUER: https://token.actions.githubusercontent.com
         run: |
-          cosign verify \
-            --certificate-identity-regexp '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "ghcr.io/thegorangers/migraine:${{ github.event.release.tag_name }}"
+          for ref in \
+            "ghcr.io/thegorangers/migraine:${{ steps.tags.outputs.image_tag }}" \
+            "ghcr.io/thegorangers/migraine:${{ steps.tags.outputs.image_tag }}-alpine"; do
+            echo "Verifying signature: ${ref}"
+            cosign verify \
+              --certificate-identity-regexp "${IDENTITY}" \
+              --certificate-oidc-issuer "${ISSUER}" \
+              "${ref}"
+          done
 
-      - name: Verify SBOM attestation
+      - name: Verify SBOM attestations
+        env:
+          IDENTITY: '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$'
+          ISSUER: https://token.actions.githubusercontent.com
         run: |
-          cosign verify-attestation \
-            --type spdxjson \
-            --certificate-identity-regexp '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "ghcr.io/thegorangers/migraine:${{ github.event.release.tag_name }}"
+          for ref in \
+            "ghcr.io/thegorangers/migraine:${{ steps.tags.outputs.image_tag }}" \
+            "ghcr.io/thegorangers/migraine:${{ steps.tags.outputs.image_tag }}-alpine"; do
+            echo "Verifying SBOM attestation: ${ref}"
+            cosign verify-attestation \
+              --type spdxjson \
+              --certificate-identity-regexp "${IDENTITY}" \
+              --certificate-oidc-issuer "${ISSUER}" \
+              "${ref}"
+          done
 
-      - name: Download SBOM release asset
+      - name: Download SBOM release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "${{ github.event.release.tag_name }}" \
+          gh release download "${{ steps.tags.outputs.git_tag }}" \
             --repo "${{ github.repository }}" \
-            --pattern 'sbom.spdx.json'
+            --pattern 'sbom*.spdx.json'
 
       - name: Validate SBOM well-formedness
         run: |
-          jq -e '.spdxVersion' sbom.spdx.json
-          jq -e '.packages | length > 0' sbom.spdx.json
+          for f in sbom.spdx.json sbom-alpine.spdx.json; do
+            echo "Validating ${f}"
+            jq -e '.spdxVersion' "${f}"
+            jq -e '.packages | length > 0' "${f}"
+          done
