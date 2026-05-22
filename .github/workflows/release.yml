@@ -24,7 +24,11 @@ jobs:
 
       - name: Verify CHANGELOG entry
         run: |
-          if ! grep -q "\[$(echo ${{ github.ref_name }} | sed 's/v//')\]" CHANGELOG.md; then
+          # CHANGELOG headings are v-prefixed (## [vX.Y.Z]), so match the
+          # tag verbatim. The old check stripped the 'v' and grepped
+          # [X.Y.Z], which never matched any heading — it just never ran
+          # before v0.5.0 (the gate was added after the v0.4.0 release).
+          if ! grep -qF "[${{ github.ref_name }}]" CHANGELOG.md; then
             echo "::error::No CHANGELOG entry for ${{ github.ref_name }}"
             exit 1
           fi
