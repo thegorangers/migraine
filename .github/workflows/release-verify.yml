@@ -8,8 +8,11 @@ on:
   release:
     types: [published]
 
+# cosign verify / verify-attestation check signatures against the public
+# Sigstore transparency log — no OIDC token needed, so no id-token.
+# (id-token only accepts 'write' or 'none'; 'read' is invalid and made
+# GitHub reject the whole workflow file.)
 permissions:
-  id-token: read
   contents: read
 
 jobs:
