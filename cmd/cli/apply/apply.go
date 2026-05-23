@@ -79,6 +79,16 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 
 		autoYes := v.GetBool(yesFlag)
 
+		// Fail fast before opening a DB connection if there's no way to
+		// confirm: without -y on a closed stdin the prompt silently returns
+		// the false default and cancels the apply, which looks like
+		// "nothing happened" in scripts and CI.
+		if !autoYes {
+			if fi, statErr := os.Stdin.Stat(); statErr != nil || (fi.Mode()&os.ModeCharDevice) == 0 {
+				return fmt.Errorf("apply requires confirmation; pass --yes/-y for non-interactive use")
+			}
+		}
+
 		pool, err := pgxpool.New(ctx, v.GetString(consts.DSNFlag))
 		if err != nil {
 			return fmt.Errorf("failed to connect to database: %w", err)

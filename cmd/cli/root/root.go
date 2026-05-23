@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/thegorangers/migraine/cmd/cli/version"
 	"github.com/thegorangers/migraine/internal/consts"
 )
 
@@ -27,6 +28,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	cmd := &cobra.Command{
 		Use:           commandName,
 		Short:         "The best medicine for migraine with migutils",
+		Version:       version.Format(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -43,6 +45,10 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 			return nil
 		},
 	}
+
+	// Override cobra's default `{name} version {version}\n` template so
+	// `migraine --version` prints the same line as `migraine version`.
+	cmd.SetVersionTemplate("{{.Version}}\n")
 
 	return cmd, setConfig(cmd, v)
 }
