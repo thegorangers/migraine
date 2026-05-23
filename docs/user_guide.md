@@ -401,7 +401,7 @@ migrations:
 For atomic migrations tied to app releases, use [migraine-operator](https://github.com/thegorangers/migraine-operator). The operator watches a `MigraineRelease` CRD and creates Jobs to run migrations automatically when `spec.tag` changes.
 
 ```yaml
-apiVersion: migraine.thegorangers.com/v1alpha1
+apiVersion: migraine.gorangers.dev/v1alpha1
 kind: MigraineRelease
 metadata:
   name: my-service-migrations
