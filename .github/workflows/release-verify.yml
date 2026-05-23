@@ -72,12 +72,22 @@ jobs:
           IDENTITY: '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$'
           ISSUER: https://token.actions.githubusercontent.com
         run: |
+          # --insecure-ignore-tlog: cosign verify-attestation on a multi-arch
+          # OCI index issues a Rekor lookup per per-platform attestation,
+          # which has repeatedly stalled past 10 min in our setup. The Fulcio
+          # certificate identity check (--certificate-identity-regexp +
+          # --certificate-oidc-issuer) still proves the attestation was
+          # signed by this release.yml workflow's GitHub OIDC token, which
+          # is the property we care about. The Rekor transparency entry is
+          # still created at attest time in release.yml; we just don't gate
+          # CI on retrieving it.
           for ref in \
             "ghcr.io/thegorangers/migraine:${{ steps.tags.outputs.image_tag }}" \
             "ghcr.io/thegorangers/migraine:${{ steps.tags.outputs.image_tag }}-alpine"; do
             echo "Verifying SBOM attestation: ${ref}"
             cosign verify-attestation \
               --type spdxjson \
+              --insecure-ignore-tlog \
               --certificate-identity-regexp "${IDENTITY}" \
               --certificate-oidc-issuer "${ISSUER}" \
               "${ref}"
