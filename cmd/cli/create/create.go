@@ -61,7 +61,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 
 		uc := create.New(
 			create.WithMigrationDir(dirAnswer.Get(ctx)),
-			create.WithMigrationName(nameAnswer.Prompt(ctx)),
+			create.WithMigrationName(nameAnswer.Get(ctx)),
 			create.WithChangelogFile(v.GetString(changelogFileFlag)),
 			create.WithFolder(v.GetString(folderFlag)),
 			create.WithLogger(logger),

@@ -24,18 +24,27 @@ Database migration tool for PostgreSQL with deploy-time tagging, SQL linting, an
 # Install
 curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s
 
-# Initialize
+# Initialize a project (writes migraine.yaml)
 migraine init --dsn "postgres://user:pass@localhost:5432/mydb?sslmode=disable"
 
-# Create a migration
+# Create the first migration, edit the generated .up.sql / .down.sql, then apply
 migraine create --name create_users
+$EDITOR migrations/*_create_users.up.sql migrations/*_create_users.down.sql
+migraine apply --tag v1.0.0 -y
 
-# Edit the generated SQL files, then apply
-migraine apply --tag v1.0.0
+# Ship a second migration under a new release tag
+migraine create --name add_users_email
+$EDITOR migrations/*_add_users_email.up.sql migrations/*_add_users_email.down.sql
+migraine apply --tag v1.1.0 -y
 
-# Rollback to previous version
-migraine apply --tag v0.9.0
+# Roll the database back to the v1.0.0 snapshot — migraine runs the
+# v1.1.0 .down.sql to take you from v1.1.0 to v1.0.0.
+migraine apply --tag v1.0.0 -y
 ```
+
+> Rollback only undoes migrations that were previously applied under a later tag. Re-applying a tag that no version of the schema has ever sat at is a no-op (`Database is already up to date`).
+>
+> `--yes/-y` is required for non-interactive use; without it `apply` prompts for confirmation.
 
 ## Installation
 

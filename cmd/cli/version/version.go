@@ -1,6 +1,8 @@
 package version
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -13,6 +15,13 @@ var (
 	date = ""
 )
 
+// Format returns the version line shown by both the `version` subcommand and
+// the root `--version` flag. Exported so root.NewCommand can wire the same
+// string into cobra's built-in version flag.
+func Format() string {
+	return fmt.Sprintf("Migraine %s (git: %s) build_date: %s", version, commit, date)
+}
+
 func NewCommand(_ *viper.Viper) (*cobra.Command, error) {
 	const commandName = "version"
 
@@ -21,7 +30,7 @@ func NewCommand(_ *viper.Viper) (*cobra.Command, error) {
 		Use:   commandName,
 		Short: "Print the migraine version",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cmd.Printf("Migraine %s (git: %s) build_date: %s\n", version, commit, date)
+			cmd.Println(Format())
 
 			return nil
 		},
