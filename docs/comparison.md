@@ -13,7 +13,7 @@ This document exists so you can decide which camp you're in before you adopt.
 |---|---|---|---|---|---|---|---|
 | **1. Driver scope** | ⚠️ PG today (multi-driver architecture) | ✅ 12+ engines | ✅ 50+ via JDBC | ✅ 60+ engines | ✅ ~12 engines | ✅ ~12 engines | ✅ 20+ engines |
 | **2. Schema language** | ✅ Raw SQL | ⚠️ Raw SQL or HCL/DSL | ✅ Raw SQL (+Java/Python callbacks) | ⚠️ XML/JSON/YAML/SQL | ✅ Raw SQL (+Go funcs) | ✅ Raw SQL | ✅ Raw SQL |
-| **3. Declarative reconcile (kubectl-apply model)** | ✅ Yes | ✅ Yes (state-based) | ❌ Imperative | ❌ Imperative | ❌ Imperative | ❌ Imperative (plan/deploy) | ❌ Imperative |
+| **3. Declarative reconcile** | ✅ Yes | ✅ Yes (state-based) | ❌ Imperative | ❌ Imperative | ❌ Imperative | ❌ Imperative (plan/deploy) | ❌ Imperative |
 | **4. Deploy-time tagging + rollback by tag** | ✅ Yes | ❌ No | ❌ No (version-by-version) | ⚠️ Per-changeset `<rollback>` | ❌ No | ⚠️ Revert by change name | ❌ No |
 | **5. SQL linting built-in** | ✅ 15+ rules | ✅ Yes (Atlas lint) | ⚠️ Paid (Enterprise) | ⚠️ Paid (Secure) | ❌ No | ❌ No | ❌ No |
 | **6. DDL-only enforcement** | ✅ Yes (PG01/PG02/PG03) | ❌ No | ❌ No | ❌ No | ❌ No | ❌ No | ❌ No |
@@ -21,7 +21,7 @@ This document exists so you can decide which camp you're in before you adopt.
 | **8. Auto schema diff / DDL generation** | ❌ No | ✅ Yes | ❌ No | ⚠️ `diff` cmd (limited) | ❌ No | ❌ No | ❌ No |
 | **9. SaaS / Web UI** | ❌ No | ✅ Atlas Cloud (paid) | ⚠️ Redgate platform (paid) | ⚠️ Liquibase Secure (paid) | ❌ No | ❌ No | ❌ No |
 | **10. License** | Apache 2.0 | Apache 2.0 + paid Cloud | Apache 2.0 + paid Enterprise | Apache 2.0 + paid Secure | MIT | MIT | MIT |
-| **11. Maturity / age** | beta (pre-1.0) | ~4y | ~16y (since 2010) | mature (~15y+) | mature (~8y) | ~14y (since 2012) | mature (~9y) |
+| **11. Maturity / age** | beta (pre-1.0) | ~4y (since 2022) | ~16y (since 2010) | ~20y (since 2006) | ~13y (since ~2013) | ~14y (since 2012) | ~9y (since 2017) |
 | **12. Implementation language** | Go | Go | Java (JVM) | Java (JVM) | Go | Perl | Go |
 
 Legend: ✅ supported · ⚠️ supported with caveat · ❌ not supported.
@@ -59,7 +59,7 @@ coverage with predictable behavior across them, Flyway is the safe pick.
 
 Pick Flyway when you want:
 
-- **16 years of production track record** — most operational edge cases
+- **Well over a decade of production track record** — most operational edge cases
   have been hit, documented, and fixed by someone before you.
 - **JDBC driver breadth** — 50+ engines including Oracle, DB2, Snowflake,
   BigQuery, Sybase, Informix.
@@ -107,8 +107,8 @@ Pick goose when you want:
   in-process on service startup.
 - **No workflow opinion** — no changelog file, no deploy tagging, no
   declarative reconciler to learn.
-- **Multi-driver Go-native support** (Postgres, MySQL, SQLite, ClickHouse,
-  Spanner, MSSQL, and others) under MIT.
+- **Broad multi-driver support** (Postgres, MySQL, SQLite, and ~10 others)
+  under MIT.
 
 Where migraine still differs: deploy-time tagging with rollback-by-redeploy,
 a SQL linter with DDL-only enforcement, and a K8s operator that ships
@@ -146,9 +146,8 @@ this is the tool.
 Pick golang-migrate when you want:
 
 - **Minimal surface area** — one binary, one job.
-- **Broad driver support**: PostgreSQL, MySQL, SQLite, MongoDB, Cassandra,
-  Spanner, CockroachDB, Neo4j, ClickHouse, and 15+ more.
-- **Trivially embeddable** as a Go library (`migrate.New(sourceURL, dbURL)`).
+- **Trivially embeddable; broad driver support** (Postgres, MySQL, SQLite,
+  MongoDB, and 20+ more) as a Go library (`migrate.New(sourceURL, dbURL)`).
 - **MIT-licensed**, no vendor, no SaaS, no operator overhead.
 
 Where migraine still differs: deploy-time tagging, SQL linting, DDL-only
