@@ -24,6 +24,9 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-latest
+    # Hard cap to prevent indefinite hangs (we saw cosign verify-attestation
+    # against an OCI image index hang for >10 min in 26330008993).
+    timeout-minutes: 10
     steps:
       - name: Resolve tags
         id: tags
@@ -64,6 +67,7 @@ jobs:
           done
 
       - name: Verify SBOM attestations
+        timeout-minutes: 4
         env:
           IDENTITY: '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$'
           ISSUER: https://token.actions.githubusercontent.com
