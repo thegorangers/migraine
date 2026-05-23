@@ -10,12 +10,12 @@ PostgreSQL migrations that work like kubectl deployments: tag every migration wi
 ## Install
 
 ```bash
-curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh
+curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s
 brew install thegorangers/tap/migraine
 docker pull ghcr.io/thegorangers/migraine:latest
 ```
 
-See [Installation Guide](docs/installation.md) for Debian/RPM, Windows, build-from-source.
+See [Installation Guide](docs/installation.md) for Debian/RPM, Windows, build from source.
 
 ## 30-second demo
 
@@ -37,7 +37,7 @@ migraine apply --tag v1.0.0 -y
 ## Why migraine
 
 - **Deploy-time tagging** — rollback = redeploy old tag.
-- **SQL linting** — 15+ rules, DDL-only enforcement.
+- **SQL linting** — 18 rules, DDL-only enforcement.
 - **Declarative reconcile** — files → changelog → DB sync, like `kubectl apply`.
 
 ## How it compares
