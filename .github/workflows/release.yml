@@ -57,6 +57,11 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    # GoReleaser in `release` job creates the GitHub release. softprops below
+    # then attaches SBOMs to the existing release. Without `needs`, both jobs
+    # race and softprops can create a partial release that GoReleaser cannot
+    # PATCH (422 tag_name already_exists).
+    needs: release
     steps:
       - name: Checkout
         uses: actions/checkout@v4
