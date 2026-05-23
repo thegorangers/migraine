@@ -15,7 +15,7 @@ This document exists so you can decide which camp you're in before you adopt.
 | **2. Schema language** | ✅ Raw SQL | ⚠️ Raw SQL or HCL/DSL | ✅ Raw SQL (+Java/Python callbacks) | ⚠️ XML/JSON/YAML/SQL | ✅ Raw SQL (+Go funcs) | ✅ Raw SQL | ✅ Raw SQL |
 | **3. Declarative reconcile** | ✅ Yes | ✅ Yes (state-based) | ❌ Imperative | ❌ Imperative | ❌ Imperative | ❌ Imperative (plan/deploy) | ❌ Imperative |
 | **4. Deploy-time tagging + rollback by tag** | ✅ Yes | ❌ No | ❌ No (version-by-version) | ⚠️ Per-changeset `<rollback>` | ❌ No | ⚠️ Revert by change name | ❌ No |
-| **5. SQL linting built-in** | ✅ 15+ rules | ✅ Yes (Atlas lint) | ⚠️ Paid (Enterprise) | ⚠️ Paid (Secure) | ❌ No | ❌ No | ❌ No |
+| **5. SQL linting built-in** | ✅ 18 rules | ✅ Yes (Atlas lint) | ⚠️ Paid (Enterprise) | ⚠️ Paid (Secure) | ❌ No | ❌ No | ❌ No |
 | **6. DDL-only enforcement** | ✅ Yes (PG01/PG02/PG03) | ❌ No | ❌ No | ❌ No | ❌ No | ❌ No | ❌ No |
 | **7. Kubernetes operator** | ✅ Yes (CRD `v1beta1`) | ✅ Yes (Atlas Operator) | ❌ No (community) | ❌ No (community) | ❌ No | ❌ No | ❌ No |
 | **8. Auto schema diff / DDL generation** | ❌ No | ✅ Yes | ❌ No | ⚠️ `diff` cmd (limited) | ❌ No | ❌ No | ❌ No |
