@@ -10,7 +10,7 @@
 
 ## Reporting a Vulnerability
 
-Email `security@thegorangers.com` (private). Acknowledgement within 48h. Public disclosure happens after a fix is shipped, with a 30-day grace period for users to upgrade.
+Email `security@gorangers.dev` (private). Acknowledgement within 48h. Public disclosure happens after a fix is shipped, with a 30-day grace period for users to upgrade.
 
 **Do NOT open public GitHub issues for security reports.**
 
