@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.0] - 2026-05-25
+
+First stable release. No code changes since v0.5.0; this rebrands the OSS
+contract from "early access" to "stable" after passing the pre-v1.0 launch
+gates documented in `docs/plans/2026-05-17-oss-v1.0-roadmap-design.md`.
+
+### Added
+
+- **`docs/comparison.md`** — honest comparison vs Atlas, Flyway, Liquibase,
+  goose, sqitch, and golang-migrate. Hybrid format: 12×7 feature matrix +
+  per-tool "when to pick X instead" sections + an explicit "When NOT to use
+  migraine" list with the PostgreSQL-only-today caveat as the first bullet.
+  External review pass complete.
+- **README rewrite** (~60 lines, awesome-style) with the kubectl-deployments
+  hook, a 30-second demo (two migrations + a real rollback), and a teaser
+  link to `docs/comparison.md`.
+- **Quickstart UX fixes** (from the pre-v1 smoke test): `--version` root
+  flag; `migraine apply` fails fast on closed stdin instead of silently
+  cancelling; `migraine create --name X` no longer prompts when name is
+  supplied; README rollback example walks a scenario that actually rolls
+  back.
+- **12-month post-v1.0 roadmap** under `docs/plans/2026-05-25-*` —
+  tracked via GitHub Milestones across migraine + migraine-operator +
+  migraine-postgresql-grammar.
+
+### Changed
+
+- `SECURITY.md` disclosure mailbox corrected to `security@gorangers.dev`
+  (the `thegorangers.com` domain never existed).
+- `docs/user_guide.md` Kubernetes example apiVersion bumped to
+  `migraine.gorangers.dev/v1alpha1` to match the operator v1.3.0 CRD
+  group rename.
+
 ## [v0.5.0] - 2026-05-22
 
 ### Added
