@@ -4,7 +4,9 @@
 
 **Goal:** Bootstrap the tracking artifacts for the post-v1.0 roadmap per [design doc](2026-05-25-post-v1-roadmap-design.md): GitHub Labels + Milestones + seed Issues across `migraine`, `migraine-operator`, `migraine-postgresql-grammar`. Pure GitHub setup; no code changes.
 
-**Architecture:** Idempotent `gh` CLI invocations from a single shell session. Three repos receive the same label set (track + priority), per-repo milestones for the next ~12 months of work, and seed issues sourced verbatim from the design doc's bulleted items. Each issue lands in exactly one milestone and gets exactly one `track:*` label + one `priority:*` label.
+**Architecture:** `gh` CLI invocations from a single shell session. Three repos receive the same label set (track + priority), per-repo milestones for the next ~12 months of work, and seed issues sourced verbatim from the design doc's bulleted items. Each issue lands in exactly one milestone and gets one or two `track:*` labels + one `priority:*` label.
+
+**Idempotency:** labels (`--force` overwrite) and milestones (skip-if-exists) are replay-safe. Issue creation is **first-run only** — re-running this plan will duplicate every issue. To re-run after a partial failure, manually close duplicates first or extend `mk_issue` with the title-search guard noted at end of Task 3.
 
 **Tech Stack:** `gh` CLI, GitHub REST API (via `gh api`).
 
@@ -29,6 +31,17 @@ Expected: signed in as the org/user that has write to `thegorangers/{migraine,mi
 REPOS=(thegorangers/migraine thegorangers/migraine-operator thegorangers/migraine-postgresql-grammar)
 ```
 Used by every subsequent step.
+
+**Step 0.4: Verify write access to all three repos.**
+
+```bash
+for repo in "${REPOS[@]}"; do
+  gh api "repos/${repo}" --jq '.permissions.push' | grep -q true \
+    || { echo "no write to $repo — abort"; exit 1; }
+done
+echo "✓ write confirmed on all repos"
+```
+Catches the most common first-run failure (wrong account, missing scope, repo renamed).
 
 ---
 
@@ -87,15 +100,24 @@ Expected: 7 lines per repo.
 ```bash
 mk_milestone() {
   local repo=$1 title=$2 desc=$3
-  gh api -X POST "repos/${repo}/milestones" \
+  local out
+  out=$(gh api -X POST "repos/${repo}/milestones" \
     -f title="$title" \
     -f state="open" \
     -f description="$desc" \
-    --jq '{number, title}' 2>&1 || true
+    --jq '{number, title}' 2>&1) \
+    && { echo "$out"; return 0; }
+  # Failed — distinguish "already exists" (idempotent re-run) from real failure
+  if echo "$out" | grep -q "already_exists"; then
+    echo "(exists) $title"
+    return 0
+  fi
+  echo "FAIL creating milestone $repo $title: $out" >&2
+  return 1
 }
 ```
 
-The `|| true` swallows "already_exists" so the step is replay-safe.
+Distinguishes idempotent re-run ("already_exists" — ignored) from real failures (auth, repo-not-found, rate limit — propagated). A silent error swallow here would cause Task 4+ to fail with "unknown milestone" 30 times.
 
 ### Step 2.2: `thegorangers/migraine` milestones
 
