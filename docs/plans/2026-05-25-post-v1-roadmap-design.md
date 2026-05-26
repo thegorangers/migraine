@@ -138,9 +138,11 @@ CRD v1 promotion — fuud-prod stability blocker:
 
 ### Tooling / DX
 
-- **`migraine k8s helm-fix-apiversion`** CLI command — automate the
-  Helm-storage rewrite (we wrote a Python script during cutover; should
-  be first-class for any future CRD group rename)
+- ~~**`migraine k8s helm-fix-apiversion`** CLI command~~ — **moved to
+  `migrainectl helm-storage fix-apiversion`** in the migraine-operator
+  repo (avoids bloating migraine CLI with k8s deps). Design:
+  [migrainectl-helm-storage-design](../../../migraine-operator/docs/plans/2026-05-25-migrainectl-helm-storage-design.md).
+  v0.1.0 ships with migraine-operator releases.
 - **`migraine doctor`** — health-check (DB connectivity, changelog
   integrity, h1 mismatch, missing files, common pitfalls)
 - **`migraine generate goose-import` enhancement** — extend existing
@@ -188,8 +190,8 @@ CRD v1 promotion — fuud-prod stability blocker:
                     Q1-Q2                Q3-Q4               R&D / no deadline
                     ────────────         ────────────        ────────────
 migraine            v1.1 polish    →     v2.0 multi-drv  →   v3.0 schema-diff
-                    v1.2 (mkdocs +       v2.1 SQLite         Web UI
-                          helm-fix)      v2.2 MSSQL
+                    v1.2 (mkdocs)        v2.1 SQLite         Web UI
+                                         v2.2 MSSQL
                                          public flip
 migraine-operator   v1.4 HA        →     v2.0 CRD v1     →   v2.1 sharded mode
                     (chart fixes)
