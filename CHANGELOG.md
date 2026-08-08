@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- **Pinned the build toolchain to `go1.25.12`.** `go.mod` declared `go 1.25.0`
+  and both CI workflows resolve their Go version via
+  `go-version-file: go.mod`, so releases were built with a toolchain carrying
+  19 reachable stdlib advisories (`crypto/x509`, `crypto/tls`, `net/url`,
+  `encoding/pem`, `encoding/asn1`, `net`). Added as a separate `toolchain`
+  directive rather than raising the `go` directive, so the minimum Go version
+  for downstream consumers of `pkg/lint` stays at 1.25.0.
+- **`golang.org/x/text` v0.34.0 → v0.40.0** — GO-2026-5970 (infinite loop on
+  invalid input in `norm.Form`). Reachable: `Repo.AcquireApplySessionLock` →
+  `pgxpool.Pool.Acquire` → `norm.Form.Transform`.
+- **`golang.org/x/crypto` v0.48.0 → v0.54.0** — clears 13 Dependabot alerts
+  against `x/crypto/ssh`. Not reachable from any shipped code path: x/crypto
+  enters the graph only via `testcontainers-go`, used by the
+  `integration`-tagged concurrency test.
+- `golang.org/x/sync` v0.19.0 → v0.22.0 and `golang.org/x/sys` v0.42.0 →
+  v0.47.0, pulled in as compatible upgrades by the above.
+
+`govulncheck ./...` now reports no vulnerabilities.
+
 ## [v1.0.0] - 2026-05-25
 
 First stable release. No code changes since v0.5.0; this rebrands the OSS
