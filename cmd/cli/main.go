@@ -35,16 +35,42 @@ func main() {
 	if err := execute(ctx, v); err != nil {
 		code := consts.CodeGeneralError
 
+		// A command may carry its own exit code when the distinction it
+		// draws matters to CI — see `migraine fmt --check`, where "run fmt"
+		// and "the command itself failed" must not share a code.
+		var coded interface{ ExitCode() int }
+
 		switch {
+		case errors.As(err, &coded):
+			code = coded.ExitCode()
 		case errors.Is(err, context.Canceled):
 			code = consts.CodeScriptTerminated
 		case isUnknownCommandError(err):
 			code = consts.CodeCommandNotFound
 		}
 
-		slog.Default().ErrorContext(ctx, "Application failure", slog.Any("error", err), slog.Int("code", code))
+		// A command that already reported itself is only asking for an exit
+		// code; logging "failure" on top would be noise. Check the innermost
+		// error, since main wraps what RunE returns.
+		if !isSilent(err) {
+			slog.Default().ErrorContext(ctx, "Application failure", slog.Any("error", err), slog.Int("code", code))
+		}
+
 		os.Exit(code)
 	}
+}
+
+// isSilent reports whether err exists only to carry an exit code.
+func isSilent(err error) bool {
+	for err != nil {
+		if err.Error() == "" {
+			return true
+		}
+
+		err = errors.Unwrap(err)
+	}
+
+	return false
 }
 
 func isUnknownCommandError(err error) bool {
