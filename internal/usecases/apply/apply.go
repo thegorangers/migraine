@@ -108,6 +108,7 @@ func (uc *UseCase) syncLocalToChangelog(ctx context.Context) error {
 	localToChangelog := ltc.NewReconciler(
 		ltc.WithStateGetter(localProvider),
 		ltc.WithStateWriter(changelogProvider),
+		ltc.WithMigrationDir(uc.opts.migrationDir),
 		ltc.WithLogger(uc.opts.logger),
 	)
 
