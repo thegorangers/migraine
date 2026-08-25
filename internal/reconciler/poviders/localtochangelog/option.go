@@ -21,6 +21,11 @@ type options struct {
 	getter reconciler.StateGetter
 	writer reconciler.StateWriter
 
+	// migrationDir is needed to verify a recorded hash against the file it
+	// covers, rather than comparing hash strings that may name different
+	// algorithms.
+	migrationDir string
+
 	logger *slog.Logger
 }
 
@@ -48,5 +53,12 @@ func WithStateWriter(writer reconciler.StateWriter) Option {
 func WithLogger(logger *slog.Logger) Option {
 	return optionFunc(func(o *options) {
 		o.logger = logger
+	})
+}
+
+// WithMigrationDir sets the directory holding the migration files.
+func WithMigrationDir(dir string) Option {
+	return optionFunc(func(o *options) {
+		o.migrationDir = dir
 	})
 }
