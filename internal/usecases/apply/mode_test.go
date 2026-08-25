@@ -1,0 +1,169 @@
+//go:build integration
+
+package apply_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/thegorangers/migraine/internal/datasource/revisions"
+	"github.com/thegorangers/migraine/internal/repositories/migraine"
+	"github.com/thegorangers/migraine/internal/usecases/apply"
+)
+
+func pool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+
+	ctx := context.Background()
+
+	pg, err := postgres.Run(ctx, "postgres:16-alpine",
+		postgres.WithDatabase("migraine_test"),
+		postgres.WithUsername("postgres"),
+		postgres.WithPassword("postgres"),
+		postgres.BasicWaitStrategies(),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = pg.Terminate(ctx) })
+
+	dsn, err := pg.ConnectionString(ctx, "sslmode=disable")
+	require.NoError(t, err)
+
+	p, err := pgxpool.New(ctx, dsn)
+	require.NoError(t, err)
+	t.Cleanup(p.Close)
+
+	return p
+}
+
+func dirWith(t *testing.T, names ...string) string {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	var entries strings.Builder
+
+	entries.WriteString("revisions:\n")
+
+	for _, n := range names {
+		require.NoError(t, os.WriteFile(
+			filepath.Join(dir, n+".up.sql"), []byte("CREATE TABLE "+n+" (id int);\n"), 0o600))
+		entries.WriteString("  - name: " + n + "\n")
+	}
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "changelog.yml"), []byte(entries.String()), 0o600))
+
+	return dir
+}
+
+func record(t *testing.T, repo *migraine.Repo, tag, name string) {
+	t.Helper()
+
+	down := "DROP TABLE " + name + ";"
+	require.NoError(t, repo.InsertRevision(context.Background(), &revisions.InsertRevisionParams{
+		Tag: tag, Name: name, Checksum: "h2:" + name, DownSql: &down,
+	}))
+}
+
+// Rolling back to a tag that was never applied to this database is a mistake,
+// not a request to move forward. Today the anchor query returns NULL for an
+// unknown tag, the rollback set comes back empty, and apply quietly reports
+// success having done the opposite of what was asked.
+func TestApply_RollbackToUnknownTag_Refuses(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	repo := migraine.NewRepo(p)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	record(t, repo, "v1.0.0", "0001_a")
+
+	uc := apply.New(
+		apply.WithMigrationDir(dirWith(t, "0001_a")),
+		apply.WithRepo(repo),
+		apply.WithTag("v9.9.9"),
+		apply.WithConfirmFunc(func(context.Context) bool { return true }),
+	)
+
+	err := uc.Execute(ctx)
+
+	require.Error(t, err, "an unknown tag must not silently become a forward apply")
+	require.Contains(t, err.Error(), "v9.9.9")
+	require.Contains(t, err.Error(), "v1.0.0", "the error should name the tags that do exist")
+}
+
+// Baseline stamps untagged rows with the target tag. Run before the mode is
+// known, it moves the anchor past the very rows that were newer than the tag,
+// so the rollback set comes back empty and nothing is rolled back.
+func TestApply_RollbackWithUntaggedRowsNewerThanTag(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	repo := migraine.NewRepo(p)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	_, err := p.Exec(ctx, "CREATE TABLE t0001 (id int); CREATE TABLE t0002 (id int);")
+	require.NoError(t, err)
+
+	record(t, repo, "v1.0.0", "t0001")
+	record(t, repo, "", "t0002") // applied by a run without --tag
+
+	// The rollback image carries only the migrations of v1.0.0.
+	uc := apply.New(
+		apply.WithMigrationDir(dirWith(t, "t0001")),
+		apply.WithRepo(repo),
+		apply.WithTag("v1.0.0"),
+		apply.WithConfirmFunc(func(context.Context) bool { return true }),
+	)
+
+	require.NoError(t, uc.Execute(ctx))
+
+	var exists bool
+	require.NoError(t, p.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0002')",
+	).Scan(&exists))
+
+	require.False(t, exists, "the untagged migration newer than the tag must be rolled back")
+}
+
+// The migration directory and the target tag can come from independent
+// sources: in the operator's configMap mode the tarball is placed by CI while
+// the tag is read from a different ConfigMap. A catalogue built from a newer
+// release than the tag describes contradicts itself, and no behaviour —
+// applying, skipping, resurrecting — is what anyone asked for.
+func TestApply_CatalogNewerThanTargetTag_Refuses(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	repo := migraine.NewRepo(p)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	_, err := p.Exec(ctx, "CREATE TABLE t0001 (id int); CREATE TABLE t0002 (id int);")
+	require.NoError(t, err)
+
+	record(t, repo, "v1.0.0", "t0001")
+	record(t, repo, "v2.0.0", "t0002") // newer than the target tag
+
+	// The catalogue is from HEAD: it knows a migration neither release applied.
+	uc := apply.New(
+		apply.WithMigrationDir(dirWith(t, "t0001", "t0002", "t0003")),
+		apply.WithRepo(repo),
+		apply.WithTag("v1.0.0"),
+		apply.WithConfirmFunc(func(context.Context) bool { return true }),
+	)
+
+	err = uc.Execute(ctx)
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "t0003", "the error should name what the catalogue has and the database does not")
+	require.Contains(t, err.Error(), "v1.0.0")
+
+	var exists bool
+	require.NoError(t, p.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0002')",
+	).Scan(&exists))
+	require.True(t, exists, "a refusal must change nothing")
+}
