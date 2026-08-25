@@ -6,12 +6,16 @@ import (
 
 	"github.com/thegorangers/migraine/internal/domains"
 	"github.com/thegorangers/migraine/internal/reconciler"
+	"github.com/thegorangers/migraine/internal/utils"
 )
 
 // Reconciler syncs local_to_changelog files to changelog.yml
 // Local files are the source, changelog is the target
 type Reconciler struct {
 	opts options
+	// recorded is the changelog as read this cycle, kept so a hash can be
+	// verified with the algorithm it names rather than compared as a string.
+	recorded *domains.Changelog
 }
 
 // NewReconciler creates a new reconciler for local_to_changelog -> changelog sync
@@ -38,6 +42,8 @@ func (r *Reconciler) Reconcile(ctx context.Context) (*reconciler.ReconcileResult
 		return nil, fmt.Errorf("failed to get changelog state: %w", err)
 	}
 
+	r.recorded = changelogState
+
 	diff := reconciler.ComputeDiff(localState, changelogState)
 
 	result := &reconciler.ReconcileResult{Actions: make([]*reconciler.Action, 0), DryRun: false}
@@ -47,6 +53,17 @@ func (r *Reconciler) Reconcile(ctx context.Context) (*reconciler.ReconcileResult
 	}
 
 	for _, entry := range diff.Modified {
+		// A hash recorded under one algorithm and a hash computed under
+		// another describe the same file; comparing the strings would call
+		// every such entry drift. That matters here more than it looks: this
+		// phase reacts to drift by replacing the whole revision with one
+		// rebuilt from disk, and the rebuilt one carries no transactional
+		// block — so a migration declared non-transactional would start
+		// running inside a transaction.
+		if r.stillVerifies(ctx, entry.Migration.Name) {
+			continue
+		}
+
 		result.Actions = append(result.Actions, reconciler.ActionTypeUpdateChangelog.CreateAction(entry.Migration))
 	}
 
@@ -104,4 +121,55 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 	r.opts.logger.InfoContext(ctx, "Changelog updated successfully", "actions_applied", len(result.Actions))
 
 	return nil
+}
+
+// stillVerifies reports whether the hash recorded for name still matches the
+// files on disk when checked with the algorithm that hash names.
+func (r *Reconciler) stillVerifies(ctx context.Context, name string) bool {
+	if r.recorded == nil {
+		return false
+	}
+
+	var rev *domains.Migration
+
+	for _, candidate := range r.recorded.Revisions {
+		if candidate != nil && candidate.Name == name {
+			rev = candidate
+
+			break
+		}
+	}
+
+	if rev == nil || rev.Hash == nil || rev.Hash.Up == "" {
+		return false
+	}
+
+	upPath, err := utils.FindFile(r.opts.migrationDir, name+".up.sql")
+	if err != nil {
+		return false
+	}
+
+	ok, err := utils.HashMatchesFile(rev.Hash.Up, upPath)
+	if err != nil || !ok {
+		return false
+	}
+
+	// The down side is only meaningful when a file exists for it.
+	downPath, err := utils.FindFile(r.opts.migrationDir, name+".down.sql")
+	if err != nil {
+		return rev.Hash.Down == ""
+	}
+
+	if rev.Hash.Down == "" {
+		return false
+	}
+
+	ok, err = utils.HashMatchesFile(rev.Hash.Down, downPath)
+	if err != nil {
+		r.opts.logger.DebugContext(ctx, "could not verify down hash", "name", name, "error", err)
+
+		return false
+	}
+
+	return ok
 }
