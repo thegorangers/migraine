@@ -8,7 +8,7 @@ import (
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/domains"
-	"github.com/thegorangers/migraine/internal/sqltext"
+	"github.com/thegorangers/migraine/internal/downsource"
 	"github.com/thegorangers/migraine/internal/utils"
 )
 
@@ -28,6 +28,9 @@ type StateProvider struct {
 	migrationDir string
 	logger       *slog.Logger
 	opts         options
+	// plan holds the down migrations resolved for a whole rollback set by
+	// PlanRollback, so the set is served from one source or refused.
+	plan map[string]downsource.Resolved
 }
 
 // NewStateProvider creates provider for database state
@@ -120,27 +123,69 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migratio
 func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	p.logger.DebugContext(ctx, "Retrieving down_sql from database", "name", migration.Name)
 
-	downSQL, err := p.repo.GetDownSQL(ctx, tag, migration.Name)
+	snapshot, err := p.repo.GetDownSQL(ctx, tag, migration.Name)
 	if err != nil {
 		return fmt.Errorf("failed to get down_sql for migration %s: %w", migration.Name, err)
 	}
 
-	// Rows written before placeholders were rejected at insert time still hold
-	// comment-only text; treating it as a rollback would execute the comment,
-	// retire the revision and report success with the schema untouched.
-	if !sqltext.HasStatements(downSQL) {
-		return fmt.Errorf(
-			"migration %s has no rollback: its down migration contains no statements", migration.Name,
-		)
+	// The archived catalogue holds the reviewed file; the snapshot was frozen
+	// when the migration was applied. Either way, text that runs no statements
+	// is refused — executing it would retire the revision record and report
+	// success with the schema untouched.
+	resolved, err := p.resolveDown(migration.Name, snapshot)
+	if err != nil {
+		return err
 	}
 
-	p.logger.DebugContext(ctx, "Executing rollback migration", "name", migration.Name)
+	p.logger.DebugContext(ctx, "Executing rollback migration",
+		"name", migration.Name, "source", resolved.Origin)
 
-	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, downSQL); err != nil {
+	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, resolved.SQL); err != nil {
 		return fmt.Errorf("failed to rollback migration: %w", err)
 	}
 
 	p.logger.InfoContext(ctx, "Migration rolled back successfully", "name", migration.Name)
+
+	return nil
+}
+
+// resolveDown picks the down migration for name, honouring a plan made for
+// the whole rollback set when one exists.
+func (p *StateProvider) resolveDown(name, snapshot string) (downsource.Resolved, error) {
+	if planned, ok := p.plan[name]; ok {
+		return planned, nil
+	}
+
+	return downsource.Resolve(p.opts.historyDir, name, snapshot)
+}
+
+// PlanRollback resolves the whole rollback set up front so that a catalogue
+// covering only part of it is refused before anything is executed, rather
+// than discovered halfway through.
+func (p *StateProvider) PlanRollback(
+	ctx context.Context, tag string, migrations []*domains.Migration, allowMixedSources bool,
+) error {
+	requests := make([]downsource.Request, 0, len(migrations))
+
+	for _, m := range migrations {
+		if m == nil {
+			continue
+		}
+
+		snapshot, err := p.repo.GetDownSQL(ctx, tag, m.Name)
+		if err != nil {
+			return fmt.Errorf("failed to get down_sql for migration %s: %w", m.Name, err)
+		}
+
+		requests = append(requests, downsource.Request{Name: m.Name, Snapshot: snapshot})
+	}
+
+	plan, err := downsource.ResolveAll(p.opts.historyDir, requests, allowMixedSources)
+	if err != nil {
+		return err
+	}
+
+	p.plan = plan
 
 	return nil
 }

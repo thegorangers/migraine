@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/downsource"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	applyuc "github.com/thegorangers/migraine/internal/usecases/apply"
@@ -23,9 +24,11 @@ import (
 )
 
 const (
-	changelogFileFlag = "changelog"
-	tagFlag           = "tag"
-	yesFlag           = "yes"
+	changelogFileFlag      = "changelog"
+	tagFlag                = "tag"
+	yesFlag                = "yes"
+	historyDirFlag         = "history-dir"
+	allowMixedRollbackFlag = "allow-mixed-rollback-sources"
 )
 
 // NewCommand creates the apply command.
@@ -52,8 +55,12 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 	cmd.Flags().String(changelogFileFlag, consts.ChangeLogFileName, "Changelog file name")
 	cmd.Flags().String(tagFlag, "", "Deploy tag for this migration run (e.g., v1.1.2)")
 	cmd.Flags().BoolP(yesFlag, "y", false, "Automatic yes to prompts; assume \"yes\" as answer")
+	cmd.Flags().String(historyDirFlag, downsource.DefaultHistoryDir,
+		"Archived catalogue of the applied version, used for down migrations when rolling back")
+	cmd.Flags().Bool(allowMixedRollbackFlag, false,
+		"Allow a rollback to draw some down migrations from the archive and the rest from the copies recorded at apply time")
 
-	if err := utils.BindFlags(v, cmd, consts.DirFlag, changelogFileFlag, tagFlag, yesFlag); err != nil {
+	if err := utils.BindFlags(v, cmd, historyDirFlag, allowMixedRollbackFlag, consts.DirFlag, changelogFileFlag, tagFlag, yesFlag); err != nil {
 		return nil, err
 	}
 
@@ -119,6 +126,8 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 			applyuc.WithMigrationDir(migrationDir),
 			applyuc.WithChangelogFile(changelogFile),
 			applyuc.WithTag(tag),
+			applyuc.WithHistoryDir(v.GetString(historyDirFlag)),
+			applyuc.WithAllowMixedRollbackSources(v.GetBool(allowMixedRollbackFlag)),
 			applyuc.WithConfirmFunc(confirmFunc),
 			applyuc.WithLogger(logger),
 		)
