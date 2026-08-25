@@ -30,6 +30,7 @@ type MigraineRepo interface {
 	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent, downSQL string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
 	BaselineUntaggedRevisions(ctx context.Context, tag string) (int64, error)
+	ListActiveTags(ctx context.Context) ([]string, error)
 	// AcquireApplySessionLock serializes concurrent apply invocations via
 	// pg_advisory_lock. Blocks until the lock is held; returns a release fn
 	// that callers MUST defer to drop the lock and return the conn to the pool.
