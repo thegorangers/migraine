@@ -8,6 +8,7 @@ import (
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/domains"
+	"github.com/thegorangers/migraine/internal/sqltext"
 	"github.com/thegorangers/migraine/internal/utils"
 )
 
@@ -124,8 +125,13 @@ func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migra
 		return fmt.Errorf("failed to get down_sql for migration %s: %w", migration.Name, err)
 	}
 
-	if downSQL == "" {
-		return fmt.Errorf("no down_sql stored for migration %s, rollback not possible", migration.Name)
+	// Rows written before placeholders were rejected at insert time still hold
+	// comment-only text; treating it as a rollback would execute the comment,
+	// retire the revision and report success with the schema untouched.
+	if !sqltext.HasStatements(downSQL) {
+		return fmt.Errorf(
+			"migration %s has no rollback: its down migration contains no statements", migration.Name,
+		)
 	}
 
 	p.logger.DebugContext(ctx, "Executing rollback migration", "name", migration.Name)
