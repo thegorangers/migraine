@@ -1,12 +1,16 @@
 package lint
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/integrity"
 	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/pkg/lint"
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
@@ -14,6 +18,13 @@ import (
 
 const (
 	StrictFlag = "strict"
+
+	// Severity overrides are flags as well as config keys because the config
+	// keys contain a dot: `export MIGRAINE_INTEGRITY.MISSING_HASH=warn` is not
+	// a valid identifier in a POSIX shell, so a shell-driven CI cannot set
+	// them through the environment at all.
+	MissingHashFlag  = "missing-hash"
+	HashMismatchFlag = "hash-mismatch"
 )
 
 type ExecuteCommand func(cmd *cobra.Command, _ []string) error
@@ -31,9 +42,11 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	}
 
 	cmd.Flags().Bool(StrictFlag, false, "Strict migration check")
-	cmd.Flags().StringP(consts.DirFlag, "d", "migrations", "Directory containing migrations")
+	cmd.Flags().String(MissingHashFlag, "", "Severity for a revision with no hash yet: error|warn|ignore")
+	cmd.Flags().String(HashMismatchFlag, "", "Severity for a file that changed without its hash being recomputed: error|warn|ignore")
+	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Directory containing migrations")
 
-	if err := utils.BindFlags(v, cmd, StrictFlag, consts.DirFlag); err != nil {
+	if err := utils.BindFlags(v, cmd, StrictFlag, MissingHashFlag, HashMismatchFlag, consts.DirFlag); err != nil {
 		return nil, err
 	}
 
@@ -42,6 +55,14 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 func runE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
+		// The integrity check runs first and always: it needs no database and
+		// no config, so it behaves the same on a laptop, in CI and inside the
+		// operator's pod. It is deliberately not one of the `linters:` rules,
+		// which are opt-in — only 2 of 15 services ship a migraine.yaml.
+		if err := checkIntegrity(cmd, v); err != nil {
+			return err
+		}
+
 		var lintSettings map[string]map[string]any
 		if err := v.UnmarshalKey("linters", &lintSettings); err != nil {
 			return err
@@ -75,4 +96,72 @@ func runE(v *viper.Viper) ExecuteCommand {
 
 		return nil
 	}
+}
+
+func checkIntegrity(cmd *cobra.Command, v *viper.Viper) error {
+	dir := v.GetString(consts.DirFlag)
+
+	policy, overridden, err := integrityPolicy(v)
+	if err != nil {
+		return err
+	}
+
+	// An override that weakens the check has to announce itself. Viper's
+	// AutomaticEnv resolves MIGRAINE_INTEGRITY.HASH_MISMATCH, and that is a
+	// valid variable name in Kubernetes, so the gate can be switched off from
+	// outside the repository — silently, unless we say so.
+	for _, line := range overridden {
+		fmt.Fprintln(cmd.OutOrStdout(), line)
+	}
+
+	report, err := integrity.Inspect(dir, filepath.Join(dir, consts.ChangeLogFileName))
+	if err != nil {
+		return err
+	}
+
+	if report.Render(cmd.OutOrStdout(), policy) {
+		return errors.New("migration directory integrity check failed")
+	}
+
+	return nil
+}
+
+func integrityPolicy(v *viper.Viper) (integrity.Policy, []string, error) {
+	policy := integrity.DefaultPolicy()
+
+	var notes []string
+
+	for _, s := range []struct {
+		key    string
+		flag   string
+		target *integrity.Severity
+	}{
+		{"integrity.missing_hash", MissingHashFlag, &policy.MissingHash},
+		{"integrity.hash_mismatch", HashMismatchFlag, &policy.HashMismatch},
+	} {
+		// The flag wins over the config key: it is the only route a
+		// shell-based CI can use.
+		raw := v.GetString(s.flag)
+		if raw == "" {
+			raw = v.GetString(s.key)
+		}
+
+		if raw == "" {
+			continue
+		}
+
+		sev, err := integrity.ParseSeverity(raw)
+		if err != nil {
+			return policy, nil, fmt.Errorf("%s: %w", s.key, err)
+		}
+
+		if sev == *s.target {
+			continue
+		}
+
+		*s.target = sev
+		notes = append(notes, fmt.Sprintf("note: %s = %s (relaxed from the default)", s.key, sev))
+	}
+
+	return policy, notes, nil
 }
