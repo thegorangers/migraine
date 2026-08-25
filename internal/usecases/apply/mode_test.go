@@ -167,3 +167,45 @@ func TestApply_CatalogNewerThanTargetTag_Refuses(t *testing.T) {
 	).Scan(&exists))
 	require.True(t, exists, "a refusal must change nothing")
 }
+
+// A pruned catalogue covers some of a rollback and not the rest. Serving half
+// from reviewed files and half from copies frozen at apply time, without
+// saying so, is the same "half done" this command refuses elsewhere.
+func TestApply_RollbackRefusesPartiallyCoveredArchive(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	repo := migraine.NewRepo(p)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	_, err := p.Exec(ctx, "CREATE TABLE t0001 (id int); CREATE TABLE t0002 (id int);")
+	require.NoError(t, err)
+
+	record(t, repo, "v1.0.0", "t0001")
+	record(t, repo, "v2.0.0", "t0002")
+	record(t, repo, "v2.0.0", "t0003")
+
+	// The archive holds a down migration for one of the two being rolled back.
+	history := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(history, "v2.0.0"), 0o750))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(history, "v2.0.0", "t0002.down.sql"), []byte("DROP TABLE t0002;\n"), 0o600))
+
+	uc := apply.New(
+		apply.WithMigrationDir(dirWith(t, "t0001")),
+		apply.WithRepo(repo),
+		apply.WithTag("v1.0.0"),
+		apply.WithHistoryDir(history),
+		apply.WithConfirmFunc(func(context.Context) bool { return true }),
+	)
+
+	err = uc.Execute(ctx)
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "t0003", "the error must name what the archive does not cover")
+
+	var exists bool
+	require.NoError(t, p.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0002')",
+	).Scan(&exists))
+	require.True(t, exists, "a refusal must execute nothing")
+}

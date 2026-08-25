@@ -49,6 +49,15 @@ type TagQueryProvider interface {
 	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
 }
 
+// RollbackPlanner resolves a whole rollback set before any of it is executed.
+//
+// Implemented by executors that can take a down migration from more than one
+// source: resolving up front is what turns "the archive covers only half of
+// this" into a refusal instead of a discovery made halfway through.
+type RollbackPlanner interface {
+	PlanRollback(ctx context.Context, tag string, migrations []*domains.Migration, allowMixedSources bool) error
+}
+
 // MigrationExecutor executes migrations against the changelog_to_db
 type MigrationExecutor interface {
 	// ApplyMigration applies a single migration with an optional deploy tag

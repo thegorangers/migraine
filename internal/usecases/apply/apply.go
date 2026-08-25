@@ -142,6 +142,7 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 		uc.opts.migrationDir,
 		uc.opts.logger,
 		database.WithLogger(uc.opts.logger),
+		database.WithHistoryDir(uc.opts.historyDir),
 	)
 
 	if uc.opts.tag != "" {
@@ -154,6 +155,7 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 		changelogtodb.WithDatabase(dbProvider),
 		changelogtodb.WithMigrationDir(uc.opts.migrationDir),
 		changelogtodb.WithTag(uc.opts.tag),
+		changelogtodb.WithAllowMixedRollbackSources(uc.opts.allowMixedRollbackSources),
 		changelogtodb.WithLogger(uc.opts.logger),
 	}
 
