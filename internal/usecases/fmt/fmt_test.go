@@ -42,12 +42,12 @@ func TestFormat_EmptyHashes_Updated(t *testing.T) {
       down: ""
 `)
 
-	res, err := Format(context.Background(), dir, false, nil)
+	res, err := Format(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("Format: %v", err)
 	}
-	if len(res.Updated) != 1 || res.Updated[0] != "0001_create" {
-		t.Errorf("expected Updated=[0001_create], got %v", res.Updated)
+	if len(res.Filled) != 1 || res.Filled[0] != "0001_create" {
+		t.Errorf("expected Updated=[0001_create], got %v", res.Filled)
 	}
 	if len(res.Missing) != 0 {
 		t.Errorf("expected no Missing, got %v", res.Missing)
@@ -57,8 +57,8 @@ func TestFormat_EmptyHashes_Updated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "h1:") {
-		t.Errorf("expected changelog to have h1: hashes filled, got:\n%s", out)
+	if !strings.Contains(string(out), "h2:") {
+		t.Errorf("expected changelog to have h2: hashes filled, got:\n%s", out)
 	}
 }
 
@@ -71,12 +71,12 @@ func TestFormat_CheckMode_DoesNotWrite(t *testing.T) {
 `
 	dir := setupTempMigrations(t, original)
 
-	res, err := Format(context.Background(), dir, true, nil)
+	res, err := Format(context.Background(), dir, nil, WithCheckOnly(true))
 	if err != nil {
 		t.Fatalf("Format: %v", err)
 	}
-	if len(res.Updated) != 1 {
-		t.Errorf("expected Updated=1 in check mode, got %v", res.Updated)
+	if len(res.Filled) != 1 {
+		t.Errorf("expected Updated=1 in check mode, got %v", res.Filled)
 	}
 
 	out, err := os.ReadFile(filepath.Join(dir, "changelog.yml"))
@@ -97,12 +97,12 @@ func TestFormat_Idempotent(t *testing.T) {
 `)
 
 	// First pass: should update.
-	res1, err := Format(context.Background(), dir, false, nil)
+	res1, err := Format(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("first Format: %v", err)
 	}
-	if len(res1.Updated) != 1 {
-		t.Fatalf("first pass expected 1 update, got %v", res1.Updated)
+	if len(res1.Filled) != 1 {
+		t.Fatalf("first pass expected 1 update, got %v", res1.Filled)
 	}
 
 	// Snapshot the rewritten file.
@@ -112,12 +112,12 @@ func TestFormat_Idempotent(t *testing.T) {
 	}
 
 	// Second pass: must be no-op.
-	res2, err := Format(context.Background(), dir, false, nil)
+	res2, err := Format(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("second Format: %v", err)
 	}
-	if len(res2.Updated) != 0 {
-		t.Errorf("second pass expected no updates, got %v", res2.Updated)
+	if len(res2.Filled) != 0 {
+		t.Errorf("second pass expected no updates, got %v", res2.Filled)
 	}
 
 	second, err := os.ReadFile(filepath.Join(dir, "changelog.yml"))
@@ -141,7 +141,7 @@ func TestFormat_MissingOnDisk(t *testing.T) {
       down: ""
 `)
 
-	res, err := Format(context.Background(), dir, false, nil)
+	res, err := Format(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("Format: %v", err)
 	}
@@ -149,20 +149,29 @@ func TestFormat_MissingOnDisk(t *testing.T) {
 		t.Errorf("expected Missing=[0099_ghost], got %v", res.Missing)
 	}
 	// 0001 still gets updated even when another revision is missing.
-	if len(res.Updated) != 1 || res.Updated[0] != "0001_create" {
-		t.Errorf("expected Updated=[0001_create], got %v", res.Updated)
+	if len(res.Filled) != 1 || res.Filled[0] != "0001_create" {
+		t.Errorf("expected Updated=[0001_create], got %v", res.Filled)
 	}
 }
 
-func TestFormat_EmptyRevisions_NoOp(t *testing.T) {
+// An empty revisions list next to a file on disk is not a no-op any more:
+// that is exactly what a lost merge hunk looks like, and fmt is the command
+// the error message tells people to run.
+func TestFormat_EmptyRevisions_AdoptsFileOnDisk(t *testing.T) {
 	dir := setupTempMigrations(t, "revisions: []\n")
 
-	res, err := Format(context.Background(), dir, false, nil)
+	res, err := Format(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("Format: %v", err)
 	}
-	if len(res.Updated) != 0 || len(res.Missing) != 0 {
-		t.Errorf("expected fully empty result, got %+v", res)
+	if len(res.Added) != 1 || res.Added[0] != "0001_create" {
+		t.Errorf("expected Added=[0001_create], got %v", res.Added)
+	}
+	if len(res.Filled) != 0 {
+		t.Errorf("a new entry is Added, not Filled; got %v", res.Filled)
+	}
+	if len(res.Missing) != 0 {
+		t.Errorf("expected no Missing, got %v", res.Missing)
 	}
 }
 
@@ -174,12 +183,14 @@ func TestFormat_StaleHash_Updated(t *testing.T) {
       down: h1:wronghashvalue00000000000000000000000000000000=
 `)
 
-	res, err := Format(context.Background(), dir, false, nil)
+	res, err := Format(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("Format: %v", err)
 	}
-	if len(res.Updated) != 1 {
-		t.Errorf("expected stale hash to be flagged Updated, got %v", res.Updated)
+	// Both sides diverged, and the report names each side separately so the
+	// operator sees which file actually changed.
+	if len(res.Recomputed) != 2 {
+		t.Errorf("expected both sides flagged Recomputed, got %v", res.Recomputed)
 	}
 	out, err := os.ReadFile(filepath.Join(dir, "changelog.yml"))
 	if err != nil {
