@@ -28,6 +28,8 @@ type options struct {
 	logger       *slog.Logger
 	confirmFunc  PromptFunc[bool]
 	outputWriter io.Writer
+
+	allowMixedRollbackSources bool
 }
 
 func defaultOptions() options {
@@ -48,6 +50,16 @@ func WithChangelog(getter reconciler.StateGetter) Option {
 func WithDatabase(writer reconciler.StateWriter) Option {
 	return optionFunc(func(o *options) {
 		o.database = writer
+	})
+}
+
+// WithAllowMixedRollbackSources permits a rollback to draw some of its down
+// migrations from the archived catalogue and the rest from the copies recorded
+// at apply time. Off by default: silently mixing reviewed files with frozen
+// snapshots hides that the catalogue was pruned.
+func WithAllowMixedRollbackSources(v bool) Option {
+	return optionFunc(func(o *options) {
+		o.allowMixedRollbackSources = v
 	})
 }
 

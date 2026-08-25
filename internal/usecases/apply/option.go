@@ -44,6 +44,15 @@ type options struct {
 	confirmFunc   changelogtodb.PromptFunc[bool]
 	repo          MigraineRepo
 	logger        *slog.Logger
+
+	// historyDir is the archived catalogue of the version actually applied.
+	// The operator mounts it at a fixed path; nothing is passed on the command
+	// line, so an older migraine image simply ignores a directory it does not
+	// look at.
+	historyDir string
+	// allowMixedRollbackSources permits drawing part of a rollback from the
+	// archive and the rest from the copies recorded at apply time.
+	allowMixedRollbackSources bool
 }
 
 func defaultOptions() options {
@@ -93,5 +102,19 @@ func WithLogger(logger *slog.Logger) Option {
 func WithRepo(repo MigraineRepo) Option {
 	return optionFunc(func(o *options) {
 		o.repo = repo
+	})
+}
+
+// WithHistoryDir sets the archived catalogue to take down migrations from.
+func WithHistoryDir(dir string) Option {
+	return optionFunc(func(o *options) {
+		o.historyDir = dir
+	})
+}
+
+// WithAllowMixedRollbackSources permits a rollback served from two sources.
+func WithAllowMixedRollbackSources(v bool) Option {
+	return optionFunc(func(o *options) {
+		o.allowMixedRollbackSources = v
 	})
 }
