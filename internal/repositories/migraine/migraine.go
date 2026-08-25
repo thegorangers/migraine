@@ -13,6 +13,7 @@ import (
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/domains"
+	"github.com/thegorangers/migraine/internal/sqltext"
 )
 
 // applyLockKey is the int64 key passed to pg_advisory_lock to serialize
@@ -188,7 +189,7 @@ func (r *Repo) ExecSQL(ctx context.Context, sql string, inTransaction bool) erro
 // RecordMigration records that a migration was applied - implements SQLExecutor interface
 func (r *Repo) RecordMigration(ctx context.Context, tag, name, checksum, downSQL string) error {
 	var downSQLPtr *string
-	if downSQL != "" {
+	if sqltext.HasStatements(downSQL) {
 		downSQLPtr = &downSQL
 	}
 
@@ -252,8 +253,12 @@ func (r *Repo) ApplyMigrationFromFile(
 		checksum = migration.Hash.Up
 	}
 
+	// A down migration holding nothing but comments is a rollback that was
+	// never written. Recording it would let a later rollback execute the
+	// comment, retire the revision and report success with the schema
+	// untouched, so it is stored as absent instead.
 	var downSQLPtr *string
-	if downSQL != "" {
+	if sqltext.HasStatements(downSQL) {
 		downSQLPtr = &downSQL
 	}
 
@@ -290,23 +295,62 @@ func (r *Repo) ApplyMigrationFromFile(
 	return nil
 }
 
-// RollbackMigrationFromFile executes a migration rollback from file and removes record
+// RollbackMigrationFromFile runs a down migration and retires its revision
+// record, mirroring ApplyMigrationFromFile.
+//
+// The two halves commit together whenever the SQL permits it. Splitting them
+// is what leaves a rolled-back schema behind an active revision row: the next
+// run replays the same down SQL, and a DROP without IF EXISTS then fails on
+// every attempt with no way forward.
+//
+// The transaction strategy is derived from the SQL rather than from migration,
+// which may be nil here — on a rollback, changelog.yml describes the release
+// being rolled back to and usually does not mention this migration at all.
 func (r *Repo) RollbackMigrationFromFile(
 	ctx context.Context,
 	_ string, // tag unused for rollback — soft-delete by name
 	migration *domains.Migration,
 	sqlContent string,
 ) error {
-	// Determine transaction strategy from migration metadata
-	inTransaction := migration.ShouldUseTransactionForDown()
-
-	// Execute SQL
-	if err := r.ExecMigration(ctx, sqlContent, inTransaction); err != nil {
-		return err
+	name := revisionName(migration)
+	if name == "" {
+		return errors.New("rollback: migration name is unknown")
 	}
 
-	// Soft-delete migration record by name (regardless of original tag)
-	return r.SoftDeleteRevisionByName(ctx, migration.Name)
+	if migration.ShouldUseTransactionForDownSQL(sqlContent) {
+		return r.execInTx(ctx, func(tx pgx.Tx, q revisions.Querier) error {
+			if _, err := tx.Exec(ctx, sqlContent); err != nil {
+				return fmt.Errorf("failed to execute rollback: %w", err)
+			}
+
+			if err := q.SoftDeleteRevisionByName(ctx, name); err != nil {
+				return fmt.Errorf("failed to retire revision record: %w", err)
+			}
+
+			return nil
+		}, pgx.TxOptions{}) //nolint:exhaustruct // defaults are intended
+	}
+
+	// Statements such as DROP INDEX CONCURRENTLY cannot run inside a
+	// transaction, so the two halves cannot be made atomic here. They are kept
+	// recoverable instead: such down migrations are required to be idempotent
+	// (DROP ... IF EXISTS), which lint enforces, so replaying after a failure
+	// between the halves succeeds rather than dead-ends.
+	if _, err := r.conn.Exec(ctx, sqlContent); err != nil {
+		return fmt.Errorf("failed to execute rollback: %w", err)
+	}
+
+	return r.SoftDeleteRevisionByName(ctx, name)
+}
+
+// revisionName reads the name of a migration that may not be described
+// anywhere but in the database.
+func revisionName(migration *domains.Migration) string {
+	if migration == nil {
+		return ""
+	}
+
+	return migration.Name
 }
 
 // GetRevisionsNewerThanTag returns migrations applied after the target tag
@@ -339,4 +383,13 @@ func (r *Repo) SoftDeleteRevisionByName(ctx context.Context, name string) error 
 // BaselineUntaggedRevisions sets tag for all active revisions that have an empty tag.
 func (r *Repo) BaselineUntaggedRevisions(ctx context.Context, tag string) (int64, error) {
 	return r.source.BaselineUntaggedRevisions(ctx, tag)
+}
+
+// ListActiveTags returns the deploy tags present in the revisions table.
+//
+// It exists to tell "roll back to a tag this database has never seen" apart
+// from "nothing is newer than that tag": the anchor query yields an empty
+// rollback set for both, and only one of them is a mistake.
+func (r *Repo) ListActiveTags(ctx context.Context) ([]string, error) {
+	return r.source.ListActiveTags(ctx)
 }
