@@ -81,16 +81,23 @@ func TestApply_RollbackToUnknownTag_Refuses(t *testing.T) {
 	repo := migraine.NewRepo(p)
 	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
 
-	record(t, repo, "v1.0.0", "0001_a")
+	_, err := p.Exec(ctx, "CREATE TABLE t0001 (id int); CREATE TABLE t0002 (id int);")
+	require.NoError(t, err)
 
+	record(t, repo, "v1.0.0", "t0001")
+	record(t, repo, "v2.0.0", "t0002")
+
+	// The catalogue is the old release's: it does not know t0002. That, and
+	// not the tag being unheard of, is what makes this look like a rollback
+	// aimed at a version this database never had.
 	uc := apply.New(
-		apply.WithMigrationDir(dirWith(t, "0001_a")),
+		apply.WithMigrationDir(dirWith(t, "t0001")),
 		apply.WithRepo(repo),
 		apply.WithTag("v9.9.9"),
 		apply.WithConfirmFunc(func(context.Context) bool { return true }),
 	)
 
-	err := uc.Execute(ctx)
+	err = uc.Execute(ctx)
 
 	require.Error(t, err, "an unknown tag must not silently become a forward apply")
 	require.Contains(t, err.Error(), "v9.9.9")
@@ -208,4 +215,34 @@ func TestApply_RollbackRefusesPartiallyCoveredArchive(t *testing.T) {
 		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0002')",
 	).Scan(&exists))
 	require.True(t, exists, "a refusal must execute nothing")
+}
+
+// Every new release carries a tag this database has never seen — that is what
+// a release is. Refusing on "unknown tag" alone would block all of them, which
+// is how a deploy of v0.0.2 first failed in the cluster.
+func TestApply_ForwardApplyUnderABrandNewTag(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	repo := migraine.NewRepo(p)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	record(t, repo, "v0.0.1", "t0001")
+
+	_, err := p.Exec(ctx, "CREATE TABLE t0001 (id int);")
+	require.NoError(t, err)
+
+	uc := apply.New(
+		apply.WithMigrationDir(dirWith(t, "t0001", "t0002")),
+		apply.WithRepo(repo),
+		apply.WithTag("v0.0.2"),
+		apply.WithConfirmFunc(func(context.Context) bool { return true }),
+	)
+
+	require.NoError(t, uc.Execute(ctx), "a new tag with pending migrations is an ordinary release")
+
+	var exists bool
+	require.NoError(t, p.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0002')",
+	).Scan(&exists))
+	require.True(t, exists, "the pending migration should have been applied")
 }
