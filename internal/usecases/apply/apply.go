@@ -207,6 +207,21 @@ func (uc *UseCase) isRollback(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 
+	// An unknown tag on its own means nothing: every release carries a tag
+	// this database has not seen yet — that is what a release is. What makes
+	// an unknown tag suspicious is the database being *ahead* of the
+	// catalogue, because that is the shape of a rollback aimed at a version
+	// this database never had, and the anchor query cannot tell that apart
+	// from "nothing is newer" once MAX() returns NULL.
+	ahead, err := uc.revisionsAbsentFromCatalogue(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	if len(ahead) == 0 {
+		return false, nil
+	}
+
 	known, err := uc.opts.repo.ListActiveTags(ctx)
 	if err != nil {
 		return false, fmt.Errorf("failed to list applied tags: %w", err)
@@ -214,9 +229,10 @@ func (uc *UseCase) isRollback(ctx context.Context) (bool, error) {
 
 	if len(known) > 0 && !slices.Contains(known, uc.opts.tag) {
 		return false, fmt.Errorf(
-			"tag %q was never applied to this database (known tags: %s); "+
-				"refusing to apply migrations forward under a tag that does not exist here",
-			uc.opts.tag, strings.Join(known, ", "),
+			"tag %q was never applied to this database (known tags: %s), and the database holds "+
+				"%d revision(s) the migration directory does not describe (%s). Rolling back to a "+
+				"tag this database never had would leave those applied with nothing to undo them",
+			uc.opts.tag, strings.Join(known, ", "), len(ahead), strings.Join(ahead, ", "),
 		)
 	}
 
@@ -267,4 +283,33 @@ func (uc *UseCase) assertCatalogMatchesTag(ctx context.Context) error {
 			"rolled back to",
 		uc.opts.tag, len(names), strings.Join(names, ", "),
 	)
+}
+
+// revisionsAbsentFromCatalogue names revisions recorded in the database that
+// the migration directory does not describe.
+func (uc *UseCase) revisionsAbsentFromCatalogue(ctx context.Context) ([]string, error) {
+	changelogProvider := changelog.NewStateProvider(
+		changelog.WithMigrationDir(uc.opts.migrationDir),
+		changelog.WithChangelogFile(uc.opts.changelogFile),
+		changelog.WithLogger(uc.opts.logger),
+	)
+
+	changelogState, err := changelogProvider.GetState(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read changelog: %w", err)
+	}
+
+	dbState, err := uc.opts.repo.GetRevisions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read applied revisions: %w", err)
+	}
+
+	removed := reconciler.ComputeDiff(changelogState, dbState).Removed
+
+	names := make([]string, 0, len(removed))
+	for _, entry := range removed {
+		names = append(names, entry.Migration.Name)
+	}
+
+	return names, nil
 }
