@@ -40,6 +40,11 @@ const (
 type Resolved struct {
 	SQL    string
 	Origin Origin
+	// Note explains a fallback that happened for a reason other than the
+	// documented one. Falling back because no archive is mounted is ordinary
+	// and silent; falling back because the archive was there and unusable is
+	// not, and the caller has a logger to say so.
+	Note string
 }
 
 // Request names one migration to be rolled back and the snapshot recorded for
@@ -54,7 +59,8 @@ var ErrNoRollback = errors.New("no rollback available")
 
 // Resolve returns the down migration for name, preferring the archive.
 func Resolve(historyDir, name, snapshot string) (Resolved, error) {
-	if sql, ok := fromHistory(historyDir, name); ok {
+	sql, ok, note := fromHistory(historyDir, name)
+	if ok {
 		if !sqltext.HasStatements(sql) {
 			return Resolved{}, fmt.Errorf(
 				"%w for %s: the down migration in the archived catalogue contains no statements",
@@ -62,7 +68,7 @@ func Resolve(historyDir, name, snapshot string) (Resolved, error) {
 			)
 		}
 
-		return Resolved{SQL: sql, Origin: OriginHistory}, nil
+		return Resolved{SQL: sql, Origin: OriginHistory, Note: ""}, nil
 	}
 
 	// The same check applies to the snapshot. Whichever source answers, text
@@ -75,7 +81,7 @@ func Resolve(historyDir, name, snapshot string) (Resolved, error) {
 		)
 	}
 
-	return Resolved{SQL: snapshot, Origin: OriginSnapshot}, nil
+	return Resolved{SQL: snapshot, Origin: OriginSnapshot, Note: note}, nil
 }
 
 // ResolveAll resolves a whole rollback set and refuses to serve it from two
@@ -117,24 +123,33 @@ func ResolveAll(historyDir string, requests []Request, allowMixed bool) (map[str
 	)
 }
 
-func fromHistory(dir, name string) (string, bool) {
+// fromHistory reads a down migration out of the archived catalogue.
+//
+// The third return value carries a reason when the archive was present but
+// could not answer, which is not the same thing as no archive being mounted:
+// both end at the snapshot, and only one of them is expected.
+func fromHistory(dir, name string) (sql string, found bool, note string) {
 	if dir == "" {
-		return "", false
+		return "", false, ""
 	}
 
 	if _, err := os.Stat(dir); err != nil {
-		return "", false
+		return "", false, ""
 	}
 
 	path, err := utils.FindFile(dir, name+".down.sql")
 	if err != nil {
-		return "", false
+		// Not being in the archive is ordinary: a catalogue only holds the
+		// migrations of its own release.
+		return "", false, ""
 	}
 
 	content, err := os.ReadFile(path)
 	if err != nil {
-		return "", false
+		return "", false, fmt.Sprintf(
+			"the archived catalogue holds a down migration for %s at %s but it could not be read: %v",
+			name, path, err)
 	}
 
-	return string(content), true
+	return string(content), true, ""
 }
