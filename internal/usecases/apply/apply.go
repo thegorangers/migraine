@@ -3,7 +3,10 @@ package apply
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
+	"github.com/thegorangers/migraine/internal/reconciler"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	ltc "github.com/thegorangers/migraine/internal/reconciler/poviders/localtochangelog"
 	"github.com/thegorangers/migraine/internal/reconciler/states/changelog"
@@ -52,7 +55,41 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	}
 	defer release()
 
-	// Step 4: Sync changelog to database
+	// Step 4: Decide which direction we are going before changing anything.
+	//
+	// The direction is a function of what the database currently holds, so any
+	// write performed before deciding can change the answer. Baselining first
+	// did exactly that: it stamped untagged rows with the target tag, which
+	// moved the anchor past the rows that were newer than it, and a rollback
+	// turned into "Database is up to date" with nothing rolled back.
+	rollingBack, err := uc.isRollback(ctx)
+	if err != nil {
+		return err
+	}
+
+	if rollingBack {
+		if err := uc.assertCatalogMatchesTag(ctx); err != nil {
+			return err
+		}
+
+		return uc.syncChangelogToDatabase(ctx)
+	}
+
+	// Step 5: Baseline only on the way forward. Tagging previously untagged
+	// rows is how a future rollback finds them; doing it while rolling back
+	// would rewrite the very set being rolled back.
+	if uc.opts.tag != "" {
+		count, bErr := uc.opts.repo.BaselineUntaggedRevisions(ctx, uc.opts.tag)
+		if bErr != nil {
+			return fmt.Errorf("failed to baseline untagged revisions: %w", bErr)
+		}
+
+		if count > 0 {
+			uc.opts.logger.InfoContext(ctx, "Baseline: tagged untagged revisions",
+				"count", count, "tag", uc.opts.tag)
+		}
+	}
+
 	return uc.syncChangelogToDatabase(ctx)
 }
 
@@ -71,6 +108,7 @@ func (uc *UseCase) syncLocalToChangelog(ctx context.Context) error {
 	localToChangelog := ltc.NewReconciler(
 		ltc.WithStateGetter(localProvider),
 		ltc.WithStateWriter(changelogProvider),
+		ltc.WithMigrationDir(uc.opts.migrationDir),
 		ltc.WithLogger(uc.opts.logger),
 	)
 
@@ -105,21 +143,11 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 		uc.opts.migrationDir,
 		uc.opts.logger,
 		database.WithLogger(uc.opts.logger),
+		database.WithHistoryDir(uc.opts.historyDir),
 	)
 
 	if uc.opts.tag != "" {
 		uc.opts.logger.InfoContext(ctx, "Applying migrations with deploy tag", "tag", uc.opts.tag)
-	}
-
-	// Baseline: tag any untagged revisions so rollback works.
-	if uc.opts.tag != "" {
-		count, bErr := uc.opts.repo.BaselineUntaggedRevisions(ctx, uc.opts.tag)
-		if bErr != nil {
-			return fmt.Errorf("failed to baseline untagged revisions: %w", bErr)
-		}
-		if count > 0 {
-			uc.opts.logger.InfoContext(ctx, "Baseline: tagged untagged revisions", "count", count, "tag", uc.opts.tag)
-		}
 	}
 
 	// Build reconciler options
@@ -128,6 +156,7 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 		changelogtodb.WithDatabase(dbProvider),
 		changelogtodb.WithMigrationDir(uc.opts.migrationDir),
 		changelogtodb.WithTag(uc.opts.tag),
+		changelogtodb.WithAllowMixedRollbackSources(uc.opts.allowMixedRollbackSources),
 		changelogtodb.WithLogger(uc.opts.logger),
 	}
 
@@ -153,4 +182,134 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 	}
 
 	return changelogToDB.Apply(ctx, result)
+}
+
+// isRollback reports whether this run has to undo migrations rather than apply
+// them, and refuses outright when the target tag is unknown to this database.
+//
+// Without the second half, an unknown tag makes the anchor subquery return
+// NULL, the rollback set comes back empty, and the run quietly proceeds
+// forwards — the opposite of what an emergency rollback was asked to do.
+func (uc *UseCase) isRollback(ctx context.Context) (bool, error) {
+	if uc.opts.tag == "" {
+		return false, nil
+	}
+
+	newer, err := uc.opts.repo.GetRevisionsNewerThanTag(ctx, uc.opts.tag)
+	if err != nil {
+		return false, fmt.Errorf("failed to inspect revisions newer than tag %s: %w", uc.opts.tag, err)
+	}
+
+	if len(newer) > 0 {
+		uc.opts.logger.InfoContext(ctx, "Rolling back migrations newer than target tag",
+			"tag", uc.opts.tag, "count", len(newer))
+
+		return true, nil
+	}
+
+	// An unknown tag on its own means nothing: every release carries a tag
+	// this database has not seen yet — that is what a release is. What makes
+	// an unknown tag suspicious is the database being *ahead* of the
+	// catalogue, because that is the shape of a rollback aimed at a version
+	// this database never had, and the anchor query cannot tell that apart
+	// from "nothing is newer" once MAX() returns NULL.
+	ahead, err := uc.revisionsAbsentFromCatalogue(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	if len(ahead) == 0 {
+		return false, nil
+	}
+
+	known, err := uc.opts.repo.ListActiveTags(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to list applied tags: %w", err)
+	}
+
+	if len(known) > 0 && !slices.Contains(known, uc.opts.tag) {
+		return false, fmt.Errorf(
+			"tag %q was never applied to this database (known tags: %s), and the database holds "+
+				"%d revision(s) the migration directory does not describe (%s). Rolling back to a "+
+				"tag this database never had would leave those applied with nothing to undo them",
+			uc.opts.tag, strings.Join(known, ", "), len(ahead), strings.Join(ahead, ", "),
+		)
+	}
+
+	return false, nil
+}
+
+// assertCatalogMatchesTag refuses a rollback whose migration directory belongs
+// to a newer release than the tag being rolled back to.
+//
+// Rolling back normally means deploying the older image, whose catalogue holds
+// only the migrations of that release. When the catalogue instead comes from a
+// separate source — the operator's configMap mode, or a run from a working
+// tree — it can describe a release the tag predates. The two inputs then
+// contradict each other, and every available behaviour is wrong in some way:
+// applying resurrects what is being undone, skipping hides a migration that
+// never ran. Refusing is the only answer that cannot mislead.
+func (uc *UseCase) assertCatalogMatchesTag(ctx context.Context) error {
+	changelogProvider := changelog.NewStateProvider(
+		changelog.WithMigrationDir(uc.opts.migrationDir),
+		changelog.WithChangelogFile(uc.opts.changelogFile),
+		changelog.WithLogger(uc.opts.logger),
+	)
+
+	changelogState, err := changelogProvider.GetState(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to read changelog: %w", err)
+	}
+
+	dbState, err := uc.opts.repo.GetRevisions(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to read applied revisions: %w", err)
+	}
+
+	unknown := reconciler.ComputeDiff(changelogState, dbState).Added
+	if len(unknown) == 0 {
+		return nil
+	}
+
+	names := make([]string, 0, len(unknown))
+	for _, entry := range unknown {
+		names = append(names, entry.Migration.Name)
+	}
+
+	return fmt.Errorf(
+		"the migration directory and the target tag describe different releases: "+
+			"rolling back to %q, but the directory contains %d migration(s) this database "+
+			"has never applied (%s). A rollback expects the catalogue of the release being "+
+			"rolled back to",
+		uc.opts.tag, len(names), strings.Join(names, ", "),
+	)
+}
+
+// revisionsAbsentFromCatalogue names revisions recorded in the database that
+// the migration directory does not describe.
+func (uc *UseCase) revisionsAbsentFromCatalogue(ctx context.Context) ([]string, error) {
+	changelogProvider := changelog.NewStateProvider(
+		changelog.WithMigrationDir(uc.opts.migrationDir),
+		changelog.WithChangelogFile(uc.opts.changelogFile),
+		changelog.WithLogger(uc.opts.logger),
+	)
+
+	changelogState, err := changelogProvider.GetState(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read changelog: %w", err)
+	}
+
+	dbState, err := uc.opts.repo.GetRevisions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read applied revisions: %w", err)
+	}
+
+	removed := reconciler.ComputeDiff(changelogState, dbState).Removed
+
+	names := make([]string, 0, len(removed))
+	for _, entry := range removed {
+		names = append(names, entry.Migration.Name)
+	}
+
+	return names, nil
 }
