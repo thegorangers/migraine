@@ -137,7 +137,11 @@ func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migra
 		return err
 	}
 
-	p.logger.DebugContext(ctx, "Executing rollback migration",
+	// Which source answered is INFO, not DEBUG: during an incident the first
+	// question about a rollback is whether it ran the reviewed file from the
+	// archived catalogue or the copy frozen in the database when the migration
+	// was applied. Logs at DEBUG are not on in a migration Job.
+	p.logger.InfoContext(ctx, "Executing rollback migration",
 		"name", migration.Name, "source", resolved.Origin)
 
 	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, resolved.SQL); err != nil {
