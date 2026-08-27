@@ -7,6 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-08-27
+
+### Added
+
+- **`migraine lint` now checks the migration directory against its changelog.**
+  It fails when a migration file changed and its hash was not recomputed, and
+  reports entries without files, files without entries, unknown hashes and two
+  migrations claiming one name. No database and no config file are involved, so
+  it reads the same on a laptop, in CI and inside the operator's pod. The check
+  runs always, not as an opt-in linter: only two services of fifteen ship a
+  `migraine.yaml`.
+
+- **`h2` hashes, and a way to reach them.** `h2` is sha256 of the file's raw
+  bytes. `h1` stripped every whitespace byte, which made `'read only'` and
+  `'readonly'` hash identically and mangled UTF-8, since the whitespace test ran
+  per byte rather than per rune. A hash is verified with the algorithm named by
+  its own prefix, so `h1` keeps verifying and no flag day is needed; `fmt
+  --rehash` converts when convenient.
+
+- **Rollbacks can read the catalogue that was actually applied.** Undoing a
+  migration needs the file that introduced it, and that file arrived in a
+  release later than the one being rolled back to — the artifact being deployed
+  cannot contain it. When migraine-operator provides that catalogue, the
+  reviewed file is used; the copy recorded at apply time remains the fallback,
+  and which one answered is logged.
+
+### Changed
+
+- **`fmt` never refuses, and says what it did.** Replacing a migration on
+  purpose has to stay possible, or an incident cannot be resolved — so there is
+  no `--force`. Filling an unknown hash and recomputing a finalised one are
+  opposite events and are reported separately. `fmt` also adopts `.up.sql`
+  files that have no changelog entry, which is what the error message told
+  people to do while the command did nothing of the sort.
+
+- **`--check` exit codes start at 10.** `1` already meant the command itself
+  failed — missing directory, unparseable YAML, bad usage — and teaching CI that
+  `1` is routine would make it swallow those.
+
+- **`create` writes an empty `.down.sql`.** The placeholder comment it used to
+  write is not empty, so it survived every guard: apply snapshotted it as the
+  rollback, and a later rollback executed the comment, retired the revision and
+  reported success with the schema untouched.
+
+### Fixed
+
+- **A rollback commits its bookkeeping with its SQL**, the way apply always
+  did. Splitting them left a rolled-back schema behind an active revision row;
+  the next run replayed the same down migration, and a `DROP` without
+  `IF EXISTS` then failed on every attempt with no way forward.
+
+- **Transactionality is derived from the SQL.** It used to be read from
+  `changelog.yml`, which on a rollback describes the release being rolled back
+  *to* and does not mention the migration at all — so the lookup fell back to
+  "transactional", and a `DROP INDEX CONCURRENTLY` rollback failed every time.
+
+- **`apply` decides its direction before changing anything.** Baselining
+  untagged revisions ran first and moved the anchor past the very rows that were
+  newer than the target tag, so a rollback reported "Database is up to date" and
+  rolled back nothing.
+
+- **A tag unknown to the database is refused only when the database is ahead of
+  the catalogue.** Every release carries a tag the database has not seen — that
+  is what a release is — so refusing on that alone blocked all of them.
+
+- **A recorded hash is verified by the algorithm it names, everywhere.** The
+  local state provider computed `h1` while the changelog recorded `h2`, and the
+  comparison was a string compare, so every `h2` entry looked changed. The phase
+  that syncs disk to changelog reacts to that by replacing the whole revision
+  with one rebuilt from disk — which carries no `transactional` block. A
+  migration declared non-transactional then ran inside a transaction and failed.
+
+- **A down migration holding only comments is not a rollback.** It is neither
+  recorded at apply time nor accepted at rollback time.
+
+
 ### Security
 
 - **Pinned the build toolchain to `go1.25.12`.** `go.mod` declared `go 1.25.0`
