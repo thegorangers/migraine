@@ -208,3 +208,24 @@ func TestFormat_DuplicateNamesAreReportedInFull(t *testing.T) {
 		require.Equal(t, first, again.Error(), "the message must not depend on map order")
 	}
 }
+
+// Catalogues keep migrations under a directory per release, so the ordinary
+// path — filling a hash for a migration that is not at the top level — has to
+// be exercised at that layout and not only at a flat one.
+func TestFormat_FillsHashesForMigrationsInVersionDirectories(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	write(t, dir, "v0.0.1/0001_create.up.sql", sqlA)
+	write(t, dir, "v0.0.1/0001_create.down.sql", "DROP TABLE a;\n")
+	write(t, dir, "changelog.yml", "revisions:\n  - name: 0001_create\n")
+
+	res := run(t, dir)
+
+	require.Equal(t, []string{"0001_create"}, res.Filled)
+
+	body := readChangelog(t, dir)
+	require.Contains(t, body, utils.CalcH2([]byte(sqlA)))
+	require.Contains(t, body, utils.CalcH2([]byte("DROP TABLE a;\n")),
+		"the down side is hashed too, from its own file in the version directory")
+}
