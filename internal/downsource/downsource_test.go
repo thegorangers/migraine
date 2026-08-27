@@ -158,7 +158,13 @@ func TestResolve_UnreadableHistoryFileExplainsItself(t *testing.T) {
 	dir := historyDir(t, map[string]string{"v1/0001_a.down.sql": dropA})
 
 	// Make the file unreadable while leaving it in place, so the lookup finds
-	// it and then cannot use it.
+	// it and then cannot use it. Root ignores the mode bits, and CI here runs
+	// in a container as root, so the test would otherwise go red for a reason
+	// unrelated to the code.
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: file modes do not restrict reads")
+	}
+
 	require.NoError(t, os.Chmod(filepath.Join(dir, "v1", "0001_a.down.sql"), 0o000))
 	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "v1", "0001_a.down.sql"), 0o600) })
 
@@ -179,4 +185,20 @@ func TestResolve_MissingHistorySaysNothingExtra(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, downsource.OriginSnapshot, got.Origin)
 	require.Empty(t, got.Note)
+}
+
+// A rollback with no archive at all is the ordinary case before the operator
+// ships history, and it must not be mistaken for a partly covered archive.
+// The whole set coming from the snapshot is uniform, not mixed.
+func TestResolveAll_AllFromSnapshotIsNotMixing(t *testing.T) {
+	t.Parallel()
+
+	got, err := downsource.ResolveAll(historyDir(t, nil), []downsource.Request{
+		{Name: "0001_a", Snapshot: dropA},
+		{Name: "0002_b", Snapshot: "DROP TABLE b;"},
+	}, false)
+
+	require.NoError(t, err, "no archive is not the same thing as half an archive")
+	require.Equal(t, downsource.OriginSnapshot, got["0001_a"].Origin)
+	require.Equal(t, downsource.OriginSnapshot, got["0002_b"].Origin)
 }
