@@ -144,6 +144,14 @@ func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migra
 	p.logger.InfoContext(ctx, "Executing rollback migration",
 		"name", migration.Name, "source", resolved.Origin)
 
+	// A fallback taken for an unexpected reason has to be visible: an archive
+	// that is present but unreadable degrades to the recorded copy exactly
+	// like an archive that was never mounted, and only one of those is fine.
+	if resolved.Note != "" {
+		p.logger.WarnContext(ctx, "Fell back to the recorded down migration",
+			"name", migration.Name, "reason", resolved.Note)
+	}
+
 	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, resolved.SQL); err != nil {
 		return fmt.Errorf("failed to rollback migration: %w", err)
 	}
