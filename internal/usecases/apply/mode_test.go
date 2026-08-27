@@ -102,6 +102,13 @@ func TestApply_RollbackToUnknownTag_Refuses(t *testing.T) {
 	require.Error(t, err, "an unknown tag must not silently become a forward apply")
 	require.Contains(t, err.Error(), "v9.9.9")
 	require.Contains(t, err.Error(), "v1.0.0", "the error should name the tags that do exist")
+
+	// A refusal that already changed something is not a refusal.
+	var exists bool
+	require.NoError(t, p.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0002')",
+	).Scan(&exists))
+	require.True(t, exists, "nothing may be rolled back before the refusal")
 }
 
 // Baseline stamps untagged rows with the target tag. Run before the mode is
