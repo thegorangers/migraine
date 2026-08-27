@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"log/slog"
+
+	"github.com/thegorangers/migraine/internal/sqltext"
 )
 
 // TxConfig controls whether UP and DOWN migrations run in a transaction.
@@ -31,12 +33,41 @@ func (m *Migration) ShouldUseTransactionForUp() bool {
 }
 
 // ShouldUseTransactionForDown returns true if DOWN migration should run in transaction.
+//
+// Deprecated: prefer ShouldUseTransactionForSQL, which reads the statements
+// instead of an opinion recorded beside them. This form cannot answer at all
+// on the rollback path, where the migration is often absent from changelog.yml
+// and m is therefore nil — and answering "true" there is how a
+// CONCURRENTLY rollback ends up wrapped in a transaction and failing.
 func (m *Migration) ShouldUseTransactionForDown() bool {
 	if m.Transactional == nil {
 		return true // default: both
 	}
 
 	return m.Transactional.Down
+}
+
+// ShouldUseTransactionForDownSQL reports whether the given DOWN statements
+// should run inside a transaction.
+//
+// The answer comes from the SQL itself, so it is available wherever the SQL
+// is — including a rollback replaying a down migration out of the database
+// with no changelog.yml describing it. An explicit `transactional:` block
+// still wins, so anything the detector does not recognise can be declared.
+//
+// The side is part of the name on purpose: an explicit `transactional:` block
+// carries separate settings for up and down, so a function that took SQL
+// without saying which side it belonged to would happily answer an up
+// question with the down setting.
+//
+// A nil receiver is meaningful here: it is the rollback case where no
+// changelog entry exists.
+func (m *Migration) ShouldUseTransactionForDownSQL(sql string) bool {
+	if m != nil && m.Transactional != nil {
+		return m.Transactional.Down
+	}
+
+	return !sqltext.RequiresNoTransaction(sql)
 }
 
 type MigrationHash struct {

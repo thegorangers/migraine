@@ -71,3 +71,12 @@ WHERE name = @name AND deleted_at IS NULL;
 UPDATE migraine_revisions
 SET tag = @tag
 WHERE tag = '' AND deleted_at IS NULL;
+
+-- name: ListActiveTags :many
+-- Distinct deploy tags present in the revisions table. Used to tell "roll back
+-- to a tag that was never applied here" from "nothing is newer than it": both
+-- yield an empty rollback set, but only one of them is a mistake.
+SELECT DISTINCT tag
+FROM migraine_revisions
+WHERE deleted_at IS NULL AND tag <> ''
+ORDER BY tag;

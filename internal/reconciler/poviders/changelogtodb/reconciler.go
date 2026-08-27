@@ -198,6 +198,28 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 		}
 	}
 
+	// Resolve every down migration before running any of them, so a partly
+	// covered archive is refused with nothing executed.
+	if planner, ok := executor.(reconciler.RollbackPlanner); ok {
+		var (
+			rollbacks []*domains.Migration
+			tag       string
+		)
+
+		for _, action := range result.Actions {
+			if action.Type == reconciler.ActionTypeRollbackMigration {
+				rollbacks = append(rollbacks, action.Migration)
+				tag = action.Tag
+			}
+		}
+
+		if len(rollbacks) > 0 {
+			if err := planner.PlanRollback(ctx, tag, rollbacks, r.opts.allowMixedRollbackSources); err != nil {
+				return err
+			}
+		}
+	}
+
 	for _, action := range result.Actions {
 		switch action.Type {
 		case reconciler.ActionTypeApplyMigration:

@@ -55,12 +55,17 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	}
 
 	upFilePath := filepath.Join(targetDir, fullName+".up.sql")
-	if err := uc.createMigrationFile(upFilePath); err != nil {
+	if err := uc.createMigrationFile(upFilePath, migrationTemplate); err != nil {
 		return err
 	}
 
+	// The down file starts empty rather than templated. A placeholder comment
+	// is indistinguishable from a real rollback further down the line: apply
+	// snapshots the file into the database, and a rollback then "succeeds" by
+	// executing a comment and deleting the revision row — schema untouched,
+	// record gone. An empty file is honestly empty.
 	downFilePath := filepath.Join(targetDir, fullName+".down.sql")
-	if err := uc.createMigrationFile(downFilePath); err != nil {
+	if err := uc.createMigrationFile(downFilePath, ""); err != nil {
 		return err
 	}
 
@@ -78,14 +83,14 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 }
 
 // createMigrationFile creates a single migration file.
-func (uc *UseCase) createMigrationFile(path string) error {
+func (uc *UseCase) createMigrationFile(path, content string) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("file '%s' already exists", path)
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("stat error for file %s: %w", path, err)
 	}
 
-	if err := os.WriteFile(path, []byte(migrationTemplate), migrationFileMode); err != nil {
+	if err := os.WriteFile(path, []byte(content), migrationFileMode); err != nil {
 		return fmt.Errorf("failed to create file %s: %w", path, err)
 	}
 
