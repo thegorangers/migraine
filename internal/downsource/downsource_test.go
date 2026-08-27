@@ -105,7 +105,7 @@ func TestResolveAll_RefusesToMixSources(t *testing.T) {
 	dir := historyDir(t, map[string]string{"v1/0002_b.down.sql": "DROP TABLE b;\n"})
 
 	_, err := downsource.ResolveAll(dir, []downsource.Request{
-		{Name: "0001_a", Snapshot: dropA},          // only a snapshot
+		{Name: "0001_a", Snapshot: dropA},           // only a snapshot
 		{Name: "0002_b", Snapshot: "DROP TABLE b;"}, // in history
 	}, false)
 
@@ -145,4 +145,38 @@ func TestResolveAll_UniformSourcesAreFine(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, downsource.OriginHistory, got["0001_a"].Origin)
 	require.Equal(t, dropA, got["0001_a"].SQL, "the file wins over the snapshot")
+}
+
+// Falling back is fine; falling back for an unexpected reason without saying
+// so is not. "No archive mounted" and "the archive is there but its file could
+// not be read" both end at the snapshot, and only one of them is the
+// documented path — so the second has to arrive with an explanation the caller
+// can log.
+func TestResolve_UnreadableHistoryFileExplainsItself(t *testing.T) {
+	t.Parallel()
+
+	dir := historyDir(t, map[string]string{"v1/0001_a.down.sql": dropA})
+
+	// Make the file unreadable while leaving it in place, so the lookup finds
+	// it and then cannot use it.
+	require.NoError(t, os.Chmod(filepath.Join(dir, "v1", "0001_a.down.sql"), 0o000))
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "v1", "0001_a.down.sql"), 0o600) })
+
+	got, err := downsource.Resolve(dir, "0001_a", dropA)
+
+	require.NoError(t, err, "an unusable archive still falls back rather than failing a rollback")
+	require.Equal(t, downsource.OriginSnapshot, got.Origin)
+	require.NotEmpty(t, got.Note, "the reason for not using the archive must reach the caller")
+	require.Contains(t, got.Note, "0001_a")
+}
+
+// The ordinary fallback — nothing mounted — needs no explanation.
+func TestResolve_MissingHistorySaysNothingExtra(t *testing.T) {
+	t.Parallel()
+
+	got, err := downsource.Resolve(filepath.Join(t.TempDir(), "absent"), "0001_a", dropA)
+
+	require.NoError(t, err)
+	require.Equal(t, downsource.OriginSnapshot, got.Origin)
+	require.Empty(t, got.Note)
 }
