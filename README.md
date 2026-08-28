@@ -53,6 +53,7 @@ For GitOps-native migrations with Flux/ArgoCD, see [migraine-operator](https://g
 - [Quick Start](docs/quick_start.md)
 - [User Guide](docs/user_guide.md)
 - [Installation](docs/installation.md)
+- [Instructions for coding agents](AGENTS.md) — and the [reasoning behind them](docs/agents.md)
 - [Security](SECURITY.md)
 
 ## License
