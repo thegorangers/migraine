@@ -25,14 +25,20 @@ This creates:
 migraine create --name create_users
 ```
 
-This generates two files with a timestamp prefix:
+This generates two files, numbered one past the highest counter already in
+the catalogue:
 
 ```
 migrations/
 ├── changelog.yml
-├── 20260301120000_create_users.up.sql
-└── 20260301120000_create_users.down.sql
+├── 0001_create_users.up.sql
+└── 0001_create_users.down.sql
 ```
+
+If `migrations/VERSION` exists, the files land in the directory it names —
+`migrations/v0.1.0/0001_create_users.up.sql` — while the counter keeps
+running across every version directory, so no two migrations ever share a
+name.
 
 ## 3. Write SQL
 

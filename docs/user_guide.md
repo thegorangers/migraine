@@ -83,7 +83,10 @@ migraine init --dsn "postgres://user:pass@localhost:5432/mydb?sslmode=disable"
 
 ### create
 
-Create new migration files with auto-generated timestamp prefix.
+Create new migration files, named `NNNN_<name>` where `NNNN` is one past the
+highest counter anywhere in the catalogue. Files go to the directory named by
+`migrations/VERSION`, or to the root when there is no such file; `--folder`
+overrides both.
 
 ```bash
 migraine create [flags]
@@ -92,7 +95,7 @@ migraine create [flags]
 **Flags:**
 - `-n, --name` — migration name (e.g., `create_users_table`)
 - `-d, --dir` — target directory (default: `migrations`)
-- `--folder` — subfolder for visual organization (optional)
+- `--folder` — destination subfolder, overriding `VERSION` (optional)
 - `--changelog` — changelog filename (default: `changelog.yml`)
 
 ```bash
@@ -223,7 +226,9 @@ Currently supports importing from **goose**. Reads `goose_db_version` table, par
 
 ### File Structure
 
-Migrations live in a flat directory. Subdirectories are for visual organization only — all files are scanned recursively and sorted by timestamp prefix.
+Migrations are scanned recursively and applied in order of their names, so the
+counter — not the directory — decides what runs when. Subdirectories group a
+release; the counter continues across them.
 
 ```
 migrations/
