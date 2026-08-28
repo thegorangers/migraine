@@ -29,7 +29,8 @@ func NewStateProvider(opts ...Option) *StateProvider {
 
 // GetState reads local_to_changelog migration files and returns changelog.
 // Files are collected from all subdirectories and sorted by name
-// (timestamp prefix ensures chronological order regardless of directory layout).
+// (the counter prefix runs across version directories, so name order is
+// apply order regardless of layout).
 func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) {
 	type entry struct {
 		name   string
