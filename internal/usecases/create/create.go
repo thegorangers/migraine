@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/domains"
@@ -40,14 +39,26 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 		return fmt.Errorf("migration name cannot be empty")
 	}
 
-	// Generate timestamp prefix
-	timestamp := time.Now().Format("20060102150405")
-	fullName := timestamp + "_" + uc.opts.migrationName
+	counter, width, err := nextCounter(uc.opts.migrationDir)
+	if err != nil {
+		return err
+	}
 
-	// Determine target directory (migrations root or subfolder)
+	fullName := conventionalName(counter, width, uc.opts.migrationName)
+
+	// Destination: the release directory named by VERSION, unless --folder
+	// says otherwise. --folder stays the manual override it always was; a
+	// catalogue without a VERSION file keeps its files at the root.
+	folder := uc.opts.folder
+	if folder == "" {
+		if folder, err = versionDir(uc.opts.migrationDir); err != nil {
+			return err
+		}
+	}
+
 	targetDir := uc.opts.migrationDir
-	if uc.opts.folder != "" {
-		targetDir = filepath.Join(uc.opts.migrationDir, uc.opts.folder)
+	if folder != "" {
+		targetDir = filepath.Join(uc.opts.migrationDir, folder)
 	}
 
 	if err := os.MkdirAll(targetDir, migrationDirMode); err != nil {
