@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `create` names migrations `NNNN_<name>`, where `NNNN` is one past the highest
+  counter anywhere in the catalogue, and places them in the directory named by
+  `migrations/VERSION`. Previously it stamped a timestamp and used the root
+  unless `--folder` said otherwise, so every service that wanted per-release
+  directories wrote its own Makefile target — and each numbered differently.
+  The counter spans the whole tree, which is what stops two version directories
+  from both containing `0001_init`.
+
+  A prefix longer than six digits is not treated as a counter, so a catalogue
+  holding a timestamped migration is not dragged back onto that scheme. The
+  width of a new name follows the widest counter already in use, because
+  migrations are applied in name order: `0007` written beside `000010` would
+  run first.
+
+  `--folder` still overrides the destination, and a catalogue with no `VERSION`
+  file keeps creating migrations at the root.
+
 ## [v1.1.0] - 2026-08-27
 
 ### Added
