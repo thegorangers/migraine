@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-08-28
+
 ### Changed
 
 - `create` names migrations `NNNN_<name>`, where `NNNN` is one past the highest
