@@ -1,134 +1,164 @@
-# Работа с миграциями: правила для агентов и людей
+# Migrations: the reasoning behind the rules
 
-## Что здесь защищено и от чего
+`AGENTS.md` in the repository root says what to do. This file says why, and
+holds the reference material that does not belong in a file agents read on
+every task.
 
-Каждая ревизия в `changelog.yml` хранит хэши своих `.up.sql` и `.down.sql`.
-Непустой хэш означает «миграция финализирована».
+## What is protected, and from what
 
-Защита рассчитана **на ошибку, а не на злой умысел**. Осознанная замена
-миграции обязана оставаться возможной: без неё во время инцидента систему
-нельзя привести в нужное состояние. Поэтому ни одна команда `migraine` не
-отказывается сделать то, что ей велели.
+Every revision in `changelog.yml` stores the hashes of its `.up.sql` and
+`.down.sql`. A non-empty hash means "this migration is finalised".
 
-Единственное состояние, которое считается ошибкой всегда:
+The protection is designed **against mistakes, not against intent**.
+Deliberately replacing a migration has to remain possible: without it, a
+system cannot be driven back to a wanted state during an incident. So no
+migraine command refuses to do what it was told.
 
-> файл миграции изменён, а хэш в `changelog.yml` не пересчитан.
+One state is always an error:
 
-Оно ошибочно по построению — намеренная замена сопровождается пересчётом.
-Ловит его `migraine lint`.
+> the migration file changed and the hash in `changelog.yml` was not
+> recomputed.
 
-**Чего эта защита не даёт.** Она слабее `go.sum`. Там есть внешний нотариус
-(`sum.golang.org`) и раздельное владение: артефакт принадлежит чужому
-неизменяемому апстриму. Здесь файл и его хэш лежат в одном коммите одного
-автора — это самоподпись. Она ловит забывчивость, а не подмену, и так и
-задумано.
+It is wrong by construction — a deliberate replacement comes with a
+recomputation. `migraine lint` is what catches it.
 
-## Правила
+**What this protection does not give you.** It is weaker than `go.sum`. There
+a notary (`sum.golang.org`) is external and ownership is split: the artifact
+belongs to someone else's immutable upstream. Here the file and its hash sit
+in one commit by one author — that is a self-signature. It catches
+forgetfulness, not substitution, and that is the intent.
 
-1. **`migraine fmt` — нормальное действие**, в том числе чтобы починить
-   красный `lint`. Команда не отказывает и не требует флагов.
+## Naming and placement
 
-2. **Но если `fmt` напечатал блок `RECOMPUTED for finalised migrations` —
-   остановись и скажи человеку**, назвав миграцию. Ты изменил файл, который
-   мог быть уже применён; на средах, где он отработал в прежнем виде, схема и
-   файл больше не совпадают.
+`migraine create` decides both, and neither is a matter of taste.
 
-   Это не запрет, а требование эскалации. Запрещать здесь нечего — важно не
-   дать сделать это незаметно.
+**The counter spans the whole catalogue.** It is one past the highest already
+present, counted across every version directory rather than within the
+destination. Numbering restarted per directory is how a catalogue ends up
+with two files named `0001_` — a duplicate that `lint` reports and `apply`
+cannot order. The fleet reached that state before this rule existed: in
+`catalog`, `v0.0.2/0001_replace_outbox_with_canonical` sits beside
+`v0.0.1/0001_create_items`, and migrations sort by basename with no regard
+for the directory. Its correct order survives only because the committed
+`changelog.yml` happens to list them correctly.
 
-3. **Не изменяй файл уже применённой миграции.** Нужна правка схемы — новая
-   миграция: `migraine create <name>`.
+**A prefix longer than six digits is not a counter.** `oms` keeps
+`20260816230419_add_stage_deadlines` beside its four-digit names. Taking the
+maximum over everything would answer `20260816230420` and move the service
+permanently onto timestamp numbering — the scheme this convention exists to
+leave.
 
-4. **Не редактируй хэши в `changelog.yml` руками** — для этого есть `fmt`.
+**The width follows the widest counter in use.** `apply` orders migrations by
+name, so `0007` written beside `000010` would run first. `product` uses
+six-digit counters; a new migration there gets six digits.
 
-5. **Отсутствующий хэш у новой миграции — норма.** Заполнится `fmt` перед
-   коммитом. Не «чини» его паникой.
+**The destination comes from `migrations/VERSION`**, trimmed, or the root when
+there is no such file. `--folder` overrides it.
 
-6. **Пустой `.down.sql` — это «откат не написан», а не «откат готов».**
-   `migraine create` создаёт его пустым намеренно. Заглушка вида
-   `-- SQL goes here` опаснее пустоты: `apply` снимает с файла снапшот в базу,
-   и откат потом «успешно» исполняет комментарий, удаляя запись ревизии, —
-   схема не тронута, а учёт потерян.
+**Two merge requests can pick the same number.** Both count the maximum
+independently, and neither sees the other. This is accepted, not overlooked:
+`apply` follows the order in `changelog.yml`, not the file names, so two
+`0007_*` are merely neighbours. No basename collision arises, because the
+names after the prefix differ.
 
-## Команды
+## How the binary gets to you
 
-| | что делает | может ли отказать |
-|---|---|---|
-| `migraine fmt` | приводит `changelog.yml` в соответствие диску | **нет, никогда** |
-| `migraine lint` | сообщает, что соответствие нарушено | да, и только это |
+The repository is private on github.com, and `GOPRIVATE` across the fleet
+covers gitlab hosts only, so `go install` cannot reach it at all. Services
+run the published image instead:
 
-### `migraine fmt`
+```bash
+docker run --rm --user $(id -u):$(id -g) -v "$PWD:/w:z" -w /w \
+    ghcr.io/thegorangers/migraine:1.2.0-alpine create -d migrations -n add_orders
+```
 
-Заполняет неизвестные хэши, добавляет записи для файлов, которых нет в
-`changelog.yml`, и пересчитывает разошедшиеся. Отчёт разделён по смыслу:
+`--user` matters on Linux, where the bind mount keeps host ownership and the
+files would otherwise be created as root. On Docker Desktop ownership is
+mapped anyway and `--user` with a uid ≥ 500 is a known source of write
+failures. `:z` relabels the mount for SELinux (Fedora, RHEL).
+
+The image is private exactly as the repository is, so it needs a one-time
+`docker login ghcr.io` with a PAT carrying `read:packages`. Making the
+repository public would remove the requirement rather than move it.
+
+Service Makefiles wrap this as `make migration_create NAME=…` and
+`make migration_fmt`, which also pins the version the fleet runs.
+
+## `migraine fmt`
+
+Fills unknown hashes, adds entries for files missing from `changelog.yml`,
+and recomputes ones that drifted. The report is split by meaning:
 
 ```
-  filled — 1:              заполнено впервые (норма)
-  added to changelog.yml — 1:   файл без записи усыновлён (потерянный hunk)
-  RECOMPUTED for finalised migrations — 1:   ← вот это требует человека
+  filled — 1:                                normal, filled for the first time
+  added to changelog.yml — 1:                a file with no entry was adopted
+  RECOMPUTED for finalised migrations — 1:   ← this one needs a human
 ```
 
-Флаги:
+Flags:
 
-- `--check` — не писать файл, только сообщить (для CI);
-- `--rehash` — перевести старые хэши `h1:` в `h2:` (см. ниже).
+- `--check` — write nothing, report only (for CI);
+- `--rehash` — convert old `h1:` hashes to `h2:` (see below).
 
-Коды выхода `--check` начинаются с 10 намеренно: `1` уже означает «команда
-сама упала» (каталога нет, YAML не парсится), и путать это с рабочими
-состояниями нельзя.
+`fmt` fills **every** empty hash in the catalogue, not only the migration you
+just created. In a service that has never been backfilled, a routine
+create → fmt cycle therefore also backfills everything else. Nothing is
+corrupted — `fmt` appends and does not reorder — but the diff turns up in a
+merge request about something else. Backfill deliberately, in its own commit.
 
-| код | состояние |
+Exit codes for `--check` start at 10 on purpose: `1` already means the
+command itself fell over (no directory, unparseable YAML), and the two must
+not be confused.
+
+| code | state |
 |---|---|
-| 0 | всё сходится |
-| 10 | есть незаполненные хэши или неучтённые файлы — обычное дело, чинится `fmt` |
-| 11 | пересчитан хэш финализированной миграции — нужен человек |
-| 12 | в `changelog.yml` есть запись, а файла на диске нет |
-| 1 | сбой самой команды |
+| 0 | everything agrees |
+| 10 | unfilled hashes or unaccounted files — ordinary, fixed by `fmt` |
+| 11 | a finalised migration's hash was recomputed — needs a human |
+| 12 | `changelog.yml` holds an entry whose file is not on disk |
+| 1 | the command itself failed |
 
-### `migraine lint`
+## `migraine lint`
 
-Проверка целостности выполняется **всегда**, без базы данных и без файла
-конфига, — поэтому она одинаково работает локально, в CI и в поде оператора.
-Проверяет:
+The integrity check **always** runs, with no database and no config file, so
+it behaves identically locally, in CI, and in the operator's pod. It checks:
 
-1. известный хэш совпадает с содержимым файла — **это и есть шлагбаум**;
-2. у каждой записи есть `.up.sql` на диске;
-3. у каждого `.up.sql` есть запись в `changelog.yml`;
-4. хэши известны (для `down` — если файл существует);
-5. имена миграций уникальны по всему каталогу, включая подкаталоги версий.
+1. a known hash matches the file's contents — **this is the barrier**;
+2. every entry has an `.up.sql` on disk;
+3. every `.up.sql` has an entry in `changelog.yml`;
+4. hashes are known (for `down`, when the file exists);
+5. migration names are unique across the catalogue, version directories
+   included.
 
-Порядок записей и сумма каталога **не** проверяются.
+Entry order and a catalogue-wide checksum are **not** checked.
 
-## Хэши `h1` и `h2`
+Severities are settable: `--missing-hash` and `--hash-mismatch` each take
+`error`, `warn`, or `ignore`. They contain dots as config keys, so they
+cannot be set through shell environment variables — pass the flags.
 
-`h2` — sha256 сырых байт файла. `h1` — старый алгоритм, вырезавший все
-пробельные байты; он склеивал `'read only'` с `'readonly'` и портил UTF-8,
-потому что проверял пробельность побайтно.
+## Hashes `h1` and `h2`
 
-Переход идёт без «дня X»:
+`h2` is a sha256 of the file's raw bytes. `h1` is the old algorithm, which
+stripped every whitespace byte; it collided `'read only'` with `'readonly'`
+and mangled UTF-8, because it tested for whitespace byte by byte.
 
-- новые хэши пишутся как `h2:`;
-- старые `h1:` продолжают проверяться старым алгоритмом и остаются валидными;
-- **`h1` против `h2` для одного файла расхождением не считается** — это два
-  представления одного содержимого;
-- перевод делает `migraine fmt --rehash` отдельным коммитом.
+The transition runs without a flag day:
 
-`lint` предупреждает о каждой оставшейся `h1`-стороне, пока перевод не сделан.
+- new hashes are written as `h2:`;
+- existing `h1:` hashes keep being verified by the old algorithm and stay
+  valid;
+- **`h1` and `h2` of one file are not a mismatch** — they are two
+  representations of the same content;
+- conversion is `migraine fmt --rehash`, in its own commit.
 
-⚠️ **Не запускай `fmt --rehash` по флоту, пока не выполнены два условия:**
-фаза 1 `apply` перестала писать `changelog.yml` и во всех сервисах обновлён
-образ migraine. Иначе старый бинарь, встретив `h2`, не поймёт его, посчитает
-ревизию изменённой и перепишет обратно в `h1` — на каждом прогоне.
+`lint` warns about each remaining `h1` side until the conversion is done.
 
-## Снипет для `AGENTS.md` / `CLAUDE.md` сервиса
+⚠️ **Do not run `fmt --rehash` across the fleet until both conditions hold:**
+phase 1 of `apply` has stopped writing `changelog.yml`, and every service runs
+an updated migraine image. Otherwise an old binary meets an `h2`, fails to
+understand it, decides the revision changed, and rewrites it back to `h1` —
+on every run.
 
-```markdown
-### Миграции
+## Snippet for a service's `AGENTS.md` / `CLAUDE.md`
 
-- Новые миграции — `migraine create <name>`; `.down.sql` создаётся пустым.
-- Перед коммитом — `migraine fmt` (заполнит хэши в `changelog.yml`).
-- `migraine fmt` можно запускать свободно. НО если он напечатал
-  `RECOMPUTED for finalised migrations` — остановись и спроси человека:
-  ты изменил миграцию, которая могла быть применена.
-- Не правь файл уже применённой миграции и не редактируй хэши руками.
-```
+Ready to paste: `docs/snippets/service-agents.md`.
