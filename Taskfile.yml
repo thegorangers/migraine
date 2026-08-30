@@ -40,11 +40,36 @@ tasks:
         sh: date --rfc-3339='date' -u
     cmds:
       - go build -o bin/migraine -ldflags="-X github.com/thegorangers/migraine/cmd/cli/version.commit={{.GIT_COMMIT}} -X github.com/thegorangers/migraine/cmd/cli/version.date="{{.DATE}}" -X github.com/thegorangers/migraine/cmd/cli/version.version={{.ENV}}" ./cmd/cli/main.go {{.CLI_ARGS}}
+  # Resolves sqlc through GOPATH/bin rather than PATH: `go install` puts it
+  # there, and that directory is on PATH far less often than people assume.
   sqlc:
     silent: true
+    vars:
+      SQLC_VERSION:
+        sh: cat .sqlc-version
     cmds:
-      - sqlc version 2>/dev/null | grep -q v1.30.0 || go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
-      - sqlc generate
+      - |
+        SQLC="$(go env GOPATH)/bin/sqlc"
+        command -v sqlc >/dev/null 2>&1 && SQLC="$(command -v sqlc)"
+        "$SQLC" version 2>/dev/null | grep -q '{{.SQLC_VERSION}}' || {
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@{{.SQLC_VERSION}}
+          SQLC="$(go env GOPATH)/bin/sqlc"
+        }
+        "$SQLC" generate
+  # The sqlc output under internal/datasource/ is committed, so it can drift
+  # from the .sql files it came from. This regenerates and fails on any
+  # difference — it is what makes the committed copy trustworthy.
+  sqlc-check:
+    silent: true
+    cmds:
+      - task sqlc
+      - |
+        if ! git diff --quiet -- internal/datasource; then
+          echo "internal/datasource is out of date with the .sql sources."
+          echo "Run 'task sqlc' and commit the result."
+          git --no-pager diff --stat -- internal/datasource
+          exit 1
+        fi
   run-init:
     silent: true
     cmds:

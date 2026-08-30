@@ -35,8 +35,11 @@ migraine.lock
 
 bin
 vendor
-internal/datasource/*
-!internal/datasource/*.sql
+# internal/datasource/ holds sqlc output and it IS committed. Go builds a
+# module from what the repository contains, so ignoring it would mean
+# `go install` and pkg.go.dev never work for this module. `task sqlc-check`
+# in CI regenerates and fails on any difference, so the committed copy
+# cannot drift from the .sql files unnoticed.
 tmp
 dist
 internal/pkg/antlr4
