@@ -50,3 +50,13 @@ CLAUDE.md
 
 # Git worktrees (local dev)
 .worktrees/
+
+# Internal planning documents: designs, specs, and implementation plans.
+#
+# They describe the fleet this tool was built for — service names, cluster
+# names, paths in a private repository, references to past incidents — which
+# has no place in a public repository. They were removed from history on
+# 2026-08-30 and are kept locally so that agents and people working here
+# retain the project's reasoning.
+docs/plans/
+docs/superpowers/
