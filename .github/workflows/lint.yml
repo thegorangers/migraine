@@ -1,0 +1,37 @@
+name: Lint
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      # internal/datasource/ is generated and committed; the linter reads it
+      # like any other package, so it has to exist before the run.
+      - name: Install sqlc
+        run: |
+          VERSION="$(cat .sqlc-version)"
+          curl -sSL "https://github.com/sqlc-dev/sqlc/releases/download/${VERSION}/sqlc_${VERSION#v}_linux_amd64.tar.gz" \
+            | tar xz -C /usr/local/bin sqlc
+
+      - name: Generate sqlc code
+        run: sqlc generate
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          # Keep in step with the pin in Taskfile.yml: a version built with an
+          # older Go than go.mod targets refuses to start at all.
+          version: v2.12.2
+          args: --timeout=10m
