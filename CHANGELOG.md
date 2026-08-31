@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A rollback of a CONCURRENTLY statement no longer runs inside a
+  transaction.** `RollbackMigration` asked `ShouldUseTransactionForDown()`,
+  which reads the `transactional:` block recorded beside a migration in
+  `changelog.yml`. On the rollback path the SQL comes out of the database and
+  that changelog entry is often gone; with no block the method answers `true`,
+  so replaying `DROP INDEX CONCURRENTLY` was wrapped in a transaction
+  PostgreSQL refuses to run it in.
+
+  The decision now comes from the statements being executed, via
+  `ShouldUseTransactionForDownSQL(downSQL)` — written for this case, and the
+  deprecation note on the old method described exactly this failure. An
+  explicit `transactional:` block still wins over detection.
+
+  Found by running golangci-lint over the repository for the first time in a
+  while: the deprecated call was reported as `SA1019` and nothing in CI had
+  been looking.
+
+### Changed
+
+- **The linter runs in CI, over the whole repository.** `.golangci.yml` existed
+  and `task lint` existed, but no workflow ran either, so unlinted code could
+  merge. `pkg/` — the public API and the whole PostgreSQL linter, the largest
+  body of code here — was additionally excluded from linting by a "temporary
+  exclusion" with no expiry.
+
+  Both are gone: `.github/workflows/lint.yml` gates every push and pull
+  request, and the repository lints clean with `pkg/` included. The pin in
+  `Taskfile.yml` moved from v2.0.2 to v2.12.2 and now matches CI; the old pin
+  predated the Go 1.26 upgrade, and golangci-lint refuses to start when it was
+  built with an older Go than `go.mod` targets.
+
+  Getting there took 303 findings. Most were mechanical, but several linters
+  are excluded where satisfying them would make the code worse, each with the
+  reason written in `.golangci.yml` — notably `dupword`, whose autofix
+  shortened the deliberately repetitive fixtures that make a line long enough
+  for the long-line rule to have anything to test.
+
+- **`go mod tidy` is now a gate.** The test workflow ran it and moved on, so it
+  could never fail. It now fails on the resulting diff, matching the check that
+  already guards the generated sqlc code.
+
 ## [v1.2.1] - 2026-08-30
 
 ### Changed
