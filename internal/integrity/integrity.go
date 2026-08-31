@@ -122,15 +122,16 @@ type OnDisk struct {
 // Unlike the local state provider it keys by name *and* reports collisions
 // instead of silently keeping the last file seen: catalog restarts numbering
 // in every version directory, so a basename is not unique on its own.
-func Scan(migrationDir string) (found map[string]OnDisk, duplicates map[string][]string, err error) {
-	found = make(map[string]OnDisk)
+func Scan(migrationDir string) (map[string]OnDisk, map[string][]string, error) {
+	found := make(map[string]OnDisk)
 	seen := make(map[string][]string)
 
 	// A directory that is not there is a broken invocation, not an empty and
 	// therefore clean one. Reporting "agrees with the files on disk" for a
 	// path that does not exist is how a typo in CI passes as a green check.
-	if _, err := os.Stat(migrationDir); err != nil {
-		return nil, nil, fmt.Errorf("migration directory %s: %w", migrationDir, err)
+	_, statErr := os.Stat(migrationDir)
+	if statErr != nil {
+		return nil, nil, fmt.Errorf("migration directory %s: %w", migrationDir, statErr)
 	}
 
 	walkErr := filepath.Walk(migrationDir, func(path string, info os.FileInfo, err error) error {
@@ -146,7 +147,9 @@ func Scan(migrationDir string) (found map[string]OnDisk, duplicates map[string][
 		seen[name] = append(seen[name], path)
 
 		downPath := strings.TrimSuffix(path, ".up.sql") + ".down.sql"
-		if _, statErr := os.Stat(downPath); statErr != nil {
+
+		_, downStatErr := os.Stat(downPath)
+		if downStatErr != nil {
 			downPath = ""
 		}
 
@@ -158,7 +161,7 @@ func Scan(migrationDir string) (found map[string]OnDisk, duplicates map[string][
 		return nil, nil, fmt.Errorf("walk %s: %w", migrationDir, walkErr)
 	}
 
-	duplicates = make(map[string][]string)
+	duplicates := make(map[string][]string)
 
 	for name, paths := range seen {
 		if len(paths) > 1 {
@@ -180,18 +183,21 @@ func Inspect(migrationDir, changelogPath string) (*Report, error) {
 		return nil, err
 	}
 
-	changelog, err := (&domains.Changelog{}).ReadFrom(changelogPath)
+	changelog, err := (&domains.Changelog{Revisions: nil}).ReadFrom(changelogPath)
 	if err != nil {
 		return nil, err
 	}
 
-	rep := &Report{}
+	rep := &Report{Findings: nil}
 
 	for _, name := range sortedKeys(duplicates) {
 		rep.Findings = append(rep.Findings, Finding{
-			Kind:  KindDuplicateName,
-			Name:  name,
-			Paths: duplicates[name],
+			Kind:     KindDuplicateName,
+			Name:     name,
+			Side:     "",
+			Paths:    duplicates[name],
+			Recorded: "",
+			Actual:   "",
 		})
 	}
 
@@ -207,9 +213,12 @@ func Inspect(migrationDir, changelogPath string) (*Report, error) {
 		disk, ok := onDisk[rev.Name]
 		if !ok {
 			rep.Findings = append(rep.Findings, Finding{
-				Kind: KindMissingFile,
-				Name: rev.Name,
-				Side: SideUp,
+				Kind:     KindMissingFile,
+				Name:     rev.Name,
+				Side:     SideUp,
+				Paths:    nil,
+				Recorded: "",
+				Actual:   "",
 			})
 
 			continue
@@ -228,10 +237,12 @@ func Inspect(migrationDir, changelogPath string) (*Report, error) {
 	for _, name := range sortedKeys(onDisk) {
 		if _, ok := recorded[name]; !ok {
 			rep.Findings = append(rep.Findings, Finding{
-				Kind:  KindOrphanFile,
-				Name:  name,
-				Side:  SideUp,
-				Paths: []string{onDisk[name].UpPath},
+				Kind:     KindOrphanFile,
+				Name:     name,
+				Side:     SideUp,
+				Paths:    []string{onDisk[name].UpPath},
+				Recorded: "",
+				Actual:   "",
 			})
 		}
 	}
@@ -245,7 +256,10 @@ func checkSide(rev *domains.Migration, side Side, path string) []Finding {
 	// An absent field and an empty string mean the same thing: unknown. Both
 	// occur in the fleet, and neither means "hash of an empty file".
 	if rec == "" {
-		return []Finding{{Kind: KindUnknownHash, Name: rev.Name, Side: side, Paths: []string{path}}}
+		return []Finding{{
+			Kind: KindUnknownHash, Name: rev.Name, Side: side,
+			Paths: []string{path}, Recorded: "", Actual: "",
+		}}
 	}
 
 	prefix, err := utils.HashPrefix(rec)
@@ -260,7 +274,7 @@ func checkSide(rev *domains.Migration, side Side, path string) []Finding {
 	if err != nil {
 		return []Finding{{
 			Kind: KindHashMismatch, Name: rev.Name, Side: side,
-			Paths: []string{path}, Recorded: rec,
+			Paths: []string{path}, Recorded: rec, Actual: "",
 		}}
 	}
 
@@ -276,7 +290,10 @@ func checkSide(rev *domains.Migration, side Side, path string) []Finding {
 	}
 
 	if prefix == utils.H1Prefix {
-		out = append(out, Finding{Kind: KindLegacyHash, Name: rev.Name, Side: side, Paths: []string{path}})
+		out = append(out, Finding{
+			Kind: KindLegacyHash, Name: rev.Name, Side: side,
+			Paths: []string{path}, Recorded: "", Actual: "",
+		})
 	}
 
 	return out
@@ -302,10 +319,12 @@ func checkRollbackReplay(name, downPath string) []Finding {
 	}
 
 	return []Finding{{
-		Kind:  KindUnsafeRollbackReplay,
-		Name:  name,
-		Side:  SideDown,
-		Paths: []string{downPath},
+		Kind:     KindUnsafeRollbackReplay,
+		Name:     name,
+		Side:     SideDown,
+		Paths:    []string{downPath},
+		Recorded: "",
+		Actual:   "",
 	}}
 }
 

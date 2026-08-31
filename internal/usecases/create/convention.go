@@ -12,11 +12,11 @@ import (
 )
 
 const (
-	// versionFileName holds the release the catalogue is currently building,
+	// VersionFileName holds the release the catalogue is currently building,
 	// and names the directory new migrations belong in.
 	versionFileName = "VERSION"
 
-	// minCounterWidth is the width a new name is padded to when the catalogue
+	// MinCounterWidth is the width a new name is padded to when the catalogue
 	// does not already use a wider one. Existing files are never renamed:
 	// renaming an applied migration is precisely what integrity checking
 	// exists to catch.
@@ -47,7 +47,7 @@ func versionDir(migrationDir string) (string, error) {
 
 	// VERSION is written by hand as often as by a script; take the first
 	// non-empty line and trim it rather than trusting its whitespace.
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		if v := strings.TrimSpace(line); v != "" {
 			return v, nil
 		}
@@ -59,16 +59,17 @@ func versionDir(migrationDir string) (string, error) {
 // nextCounter returns the counter for the next migration: one past the
 // highest already used anywhere under migrationDir.
 //
-// The maximum spans the whole tree, not the destination directory. catalog
+// The maximum spans the whole tree, not the destination directory. Catalog
 // restarts numbering in each version directory, which is how a catalogue ends
 // up with two files named 0001_init — a collision lint reports as a duplicate
 // and apply cannot order.
-func nextCounter(migrationDir string) (counter, width int, err error) {
+func nextCounter(migrationDir string) (int, int, error) {
 	// A catalogue that is not there yet holds no counters. Scan treats a
 	// missing directory as a broken invocation, which is right when it is
 	// verifying one and wrong here: creating the first migration of a service
 	// is exactly the call that arrives before the directory exists.
-	if _, statErr := os.Stat(migrationDir); os.IsNotExist(statErr) {
+	_, statErr := os.Stat(migrationDir)
+	if os.IsNotExist(statErr) {
 		return 1, minCounterWidth, nil
 	}
 

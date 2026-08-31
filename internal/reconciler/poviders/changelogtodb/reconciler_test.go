@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"testing"
 
@@ -31,18 +30,21 @@ func (m *mockStateGetter) GetState(_ context.Context) (*domains.Changelog, error
 
 type mockStateWriter struct {
 	mockStateGetter
+
 	written  *domains.Changelog
 	writeErr error
 }
 
 func (m *mockStateWriter) WriteState(_ context.Context, cl *domains.Changelog) error {
 	m.written = cl
+
 	return m.writeErr
 }
 
 // mockDBWithTagQuery implements StateWriter and TagQueryProvider.
 type mockDBWithTagQuery struct {
 	mockStateWriter
+
 	newerMigrations []*domains.Migration
 	newerErr        error
 }
@@ -56,6 +58,7 @@ func (m *mockDBWithTagQuery) GetRevisionsNewerThanTag(
 // mockDBWithExecutor implements StateWriter and MigrationExecutor.
 type mockDBWithExecutor struct {
 	mockStateWriter
+
 	appliedMigrations []appliedMig
 	rolledBack        []appliedMig
 	applyErr          error
@@ -66,6 +69,7 @@ func (m *mockDBWithExecutor) ApplyMigration(
 	_ context.Context, tag string, mig *domains.Migration,
 ) error {
 	m.appliedMigrations = append(m.appliedMigrations, appliedMig{tag: tag, name: mig.Name})
+
 	return m.applyErr
 }
 
@@ -73,32 +77,11 @@ func (m *mockDBWithExecutor) RollbackMigration(
 	_ context.Context, tag string, mig *domains.Migration,
 ) error {
 	m.rolledBack = append(m.rolledBack, appliedMig{tag: tag, name: mig.Name})
+
 	return m.rollbackErr
 }
 
 // mockDBWithTagQueryAndExecutor implements StateWriter, TagQueryProvider, and MigrationExecutor.
-type mockDBWithTagQueryAndExecutor struct {
-	mockDBWithTagQuery
-	appliedMigrations []appliedMig
-	rolledBack        []appliedMig
-	applyErr          error
-	rollbackErr       error
-}
-
-func (m *mockDBWithTagQueryAndExecutor) ApplyMigration(
-	_ context.Context, tag string, mig *domains.Migration,
-) error {
-	m.appliedMigrations = append(m.appliedMigrations, appliedMig{tag: tag, name: mig.Name})
-	return m.applyErr
-}
-
-func (m *mockDBWithTagQueryAndExecutor) RollbackMigration(
-	_ context.Context, tag string, mig *domains.Migration,
-) error {
-	m.rolledBack = append(m.rolledBack, appliedMig{tag: tag, name: mig.Name})
-	return m.rollbackErr
-}
-
 type mockExecutor struct {
 	appliedMigrations []appliedMig
 	rolledBack        []appliedMig
@@ -115,6 +98,7 @@ func (m *mockExecutor) ApplyMigration(
 	_ context.Context, tag string, mig *domains.Migration,
 ) error {
 	m.appliedMigrations = append(m.appliedMigrations, appliedMig{tag: tag, name: mig.Name})
+
 	return m.applyErr
 }
 
@@ -122,6 +106,7 @@ func (m *mockExecutor) RollbackMigration(
 	_ context.Context, tag string, mig *domains.Migration,
 ) error {
 	m.rolledBack = append(m.rolledBack, appliedMig{tag: tag, name: mig.Name})
+
 	return m.rollbackErr
 }
 
@@ -130,7 +115,7 @@ func (m *mockExecutor) RollbackMigration(
 // ---------------------------------------------------------------------------
 
 func discardLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(io.Discard, nil))
+	return slog.New(slog.DiscardHandler)
 }
 
 func mig(name string) *domains.Migration {
@@ -721,6 +706,7 @@ func TestApply_ConfirmFuncReturnsFalse(t *testing.T) {
 	}
 
 	executor := &mockExecutor{}
+
 	var buf bytes.Buffer
 
 	rec := changelogtodb.NewReconciler(
@@ -755,6 +741,7 @@ func TestApply_ConfirmFuncReturnsTrue(t *testing.T) {
 	}
 
 	executor := &mockExecutor{}
+
 	var buf bytes.Buffer
 
 	rec := changelogtodb.NewReconciler(
@@ -1179,6 +1166,7 @@ func TestApply_PrintsPlanWithConfirm(t *testing.T) {
 	}
 
 	executor := &mockExecutor{}
+
 	var buf bytes.Buffer
 
 	rec := changelogtodb.NewReconciler(
@@ -1218,6 +1206,7 @@ func TestApply_NoPlanWithoutConfirmFunc(t *testing.T) {
 	}
 
 	executor := &mockExecutor{}
+
 	var buf bytes.Buffer
 
 	rec := changelogtodb.NewReconciler(

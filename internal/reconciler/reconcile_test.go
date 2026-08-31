@@ -18,6 +18,8 @@ func migWithHash(name, upHash string) *domains.Migration {
 }
 
 // helper to build a Migration with name, Up hash, and Down hash.
+//
+//nolint:unparam // kept as a parameter so cases read the same as the other helpers
 func migWithFullHash(name, upHash, downHash string) *domains.Migration {
 	return &domains.Migration{
 		Name: name,

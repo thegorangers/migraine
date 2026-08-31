@@ -25,7 +25,8 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		logger: slog.Default(),
+		logger:     slog.Default(),
+		historyDir: "",
 	}
 }
 

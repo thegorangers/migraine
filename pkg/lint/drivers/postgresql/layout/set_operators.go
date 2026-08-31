@@ -2,9 +2,11 @@ package layout
 
 import (
 	"context"
-	"github.com/antlr4-go/antlr/v4"
-	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 	"log/slog"
+
+	"github.com/antlr4-go/antlr/v4"
+
+	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
 type SetOperators struct {
@@ -14,6 +16,7 @@ type SetOperators struct {
 type SetOperatorsChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens antlr.TokenStream
 }
 
@@ -36,7 +39,9 @@ func (i *SetOperators) Lint(ctx context.Context, input string) error {
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &SetOperatorsChecker{
-		tokens: stream,
+		tokens:                       stream,
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 

@@ -23,6 +23,7 @@ const (
 	// keys contain a dot: `export MIGRAINE_INTEGRITY.MISSING_HASH=warn` is not
 	// a valid identifier in a POSIX shell, so a shell-driven CI cannot set
 	// them through the environment at all.
+
 	MissingHashFlag  = "missing-hash"
 	HashMismatchFlag = "hash-mismatch"
 )
@@ -43,10 +44,14 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 	cmd.Flags().Bool(StrictFlag, false, "Strict migration check")
 	cmd.Flags().String(MissingHashFlag, "", "Severity for a revision with no hash yet: error|warn|ignore")
-	cmd.Flags().String(HashMismatchFlag, "", "Severity for a file that changed without its hash being recomputed: error|warn|ignore")
+	cmd.Flags().String(
+		HashMismatchFlag, "",
+		"Severity for a file that changed without its hash being recomputed: error|warn|ignore",
+	)
 	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Directory containing migrations")
 
-	if err := utils.BindFlags(v, cmd, StrictFlag, MissingHashFlag, HashMismatchFlag, consts.DirFlag); err != nil {
+	err := utils.BindFlags(v, cmd, StrictFlag, MissingHashFlag, HashMismatchFlag, consts.DirFlag)
+	if err != nil {
 		return nil, err
 	}
 
@@ -59,12 +64,15 @@ func runE(v *viper.Viper) ExecuteCommand {
 		// no config, so it behaves the same on a laptop, in CI and inside the
 		// operator's pod. It is deliberately not one of the `linters:` rules,
 		// which are opt-in — only 2 of 15 services ship a migraine.yaml.
-		if err := checkIntegrity(cmd, v); err != nil {
+		err := checkIntegrity(cmd, v)
+		if err != nil {
 			return err
 		}
 
 		var lintSettings map[string]map[string]any
-		if err := v.UnmarshalKey("linters", &lintSettings); err != nil {
+
+		err = v.UnmarshalKey("linters", &lintSettings)
+		if err != nil {
 			return err
 		}
 
@@ -75,6 +83,7 @@ func runE(v *viper.Viper) ExecuteCommand {
 			if lintSettings == nil {
 				lintSettings = make(map[string]map[string]any)
 			}
+
 			for _, key := range postgresql.PolicyLinters {
 				if _, ok := lintSettings[key]; !ok {
 					lintSettings[key] = map[string]any{}
@@ -88,7 +97,8 @@ func runE(v *viper.Viper) ExecuteCommand {
 			lint.WithLogger(slog.Default()),
 		)
 
-		if err := linter.Lint(cmd.Context()); err != nil {
+		err = linter.Lint(cmd.Context())
+		if err != nil {
 			return err
 		}
 

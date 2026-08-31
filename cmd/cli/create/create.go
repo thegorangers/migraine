@@ -30,11 +30,15 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	}
 
 	cmd.Flags().StringP(consts.NameFlag, "n", "", "Name of the migration, e.g. 'create_users_table'")
-	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Target directory where migration files will be created")
+	cmd.Flags().StringP(
+		consts.DirFlag, "d", consts.DefaultMigrationDir,
+		"Target directory where migration files will be created",
+	)
 	cmd.Flags().String(changelogFileFlag, "changelog.yml", "Changelog file name")
 	cmd.Flags().String(folderFlag, "", "Destination subfolder, overriding migrations/VERSION")
 
-	if err := utils.BindFlags(v, cmd, consts.NameFlag, consts.DirFlag, changelogFileFlag, folderFlag); err != nil {
+	err := utils.BindFlags(v, cmd, consts.NameFlag, consts.DirFlag, changelogFileFlag, folderFlag)
+	if err != nil {
 		return nil, err
 	}
 
@@ -67,7 +71,8 @@ func runE(v *viper.Viper) ExecuteCommand {
 			create.WithLogger(logger),
 		)
 
-		if err := uc.Execute(ctx); err != nil {
+		err := uc.Execute(ctx)
+		if err != nil {
 			return err
 		}
 

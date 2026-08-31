@@ -18,6 +18,7 @@ type Operators struct {
 type OperatorsChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens       antlr.TokenStream
 	linePosition string
 }
@@ -41,8 +42,10 @@ func (i *Operators) Lint(ctx context.Context, input string) error {
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &OperatorsChecker{
-		tokens:       stream,
-		linePosition: i.getLinePosition(),
+		tokens:                       stream,
+		linePosition:                 i.getLinePosition(),
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 
@@ -89,7 +92,6 @@ func (c *OperatorsChecker) processingElement(el parser.ITarget_elContext) error 
 			parser.PostgreSQLLexerLESS_EQUALS,
 			parser.PostgreSQLLexerGREATER_EQUALS,
 			parser.PostgreSQLLexerNOT_EQUALS:
-
 			leftNL := hasHiddenNewlineToLeft(c.tokens, token.GetTokenIndex())
 			rightNL := hasHiddenNewlineToRight(c.tokens, token.GetTokenIndex())
 
@@ -183,6 +185,7 @@ func (c *OperatorsChecker) prevDefault(idx int) antlr.Token {
 
 	return nil
 }
+
 func (c *OperatorsChecker) nextDefault(idx int) antlr.Token {
 	for j := idx + 1; j < c.tokens.Size(); j++ {
 		t := c.tokens.Get(j)
@@ -190,5 +193,6 @@ func (c *OperatorsChecker) nextDefault(idx int) antlr.Token {
 			return t
 		}
 	}
+
 	return nil
 }

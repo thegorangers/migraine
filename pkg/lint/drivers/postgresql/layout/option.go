@@ -22,8 +22,7 @@ type options struct {
 func defaultOptions() options {
 	return options{
 		settings: make(map[string]any),
-		//nolint:exhaustruct
-		logger: slog.Default(),
+		logger:   slog.Default(),
 	}
 }
 

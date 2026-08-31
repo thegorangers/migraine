@@ -11,6 +11,9 @@ import (
 	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
+// minCTENewlines is how many line breaks LT08 requires before a CTE body.
+const minCTENewlines = 2
+
 type CTENewline struct {
 	opts options
 }
@@ -18,6 +21,7 @@ type CTENewline struct {
 type CTENewLineChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens antlr.TokenStream
 }
 
@@ -39,7 +43,7 @@ func (i *CTENewline) Lint(ctx context.Context, input string) error {
 	stream, tree := parseSQL(input, i.opts.logger)
 
 	walker := antlr.NewParseTreeWalker()
-	checker := &CTENewLineChecker{tokens: stream}
+	checker := &CTENewLineChecker{tokens: stream, ErrorChecker: ErrorChecker{err: nil}, BasePostgreSQLParserListener: nil}
 	walker.Walk(checker, tree)
 
 	return checker.Error()
@@ -48,6 +52,7 @@ func (i *CTENewline) Lint(ctx context.Context, input string) error {
 // ExitWith_clause override exit with_clause
 func (c *CTENewLineChecker) ExitWith_clause(ctx *parser.With_clauseContext) {
 	const lintCode = "LT08"
+
 	newlines := 0
 
 	for i := ctx.GetStop().GetTokenIndex() + 1; i < c.tokens.Size(); i++ {
@@ -63,7 +68,7 @@ func (c *CTENewLineChecker) ExitWith_clause(ctx *parser.With_clauseContext) {
 		}
 	}
 
-	if newlines < 2 {
+	if newlines < minCTENewlines {
 		c.err = multierr.Append(c.err, fmt.Errorf(
 			errFormat,
 			ctx.GetStop().GetLine(),

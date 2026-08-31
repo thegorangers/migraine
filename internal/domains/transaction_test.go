@@ -19,7 +19,6 @@ func TestShouldUseTransactionFor(t *testing.T) {
 	t.Run("derived when nothing is declared", func(t *testing.T) {
 		t.Parallel()
 
-		//nolint:exhaustruct // the point is that Transactional is absent
 		m := &domains.Migration{Name: "0003_idx"}
 
 		require.False(t, m.ShouldUseTransactionForDownSQL(concurrentIndex),
@@ -31,7 +30,6 @@ func TestShouldUseTransactionFor(t *testing.T) {
 	t.Run("an explicit declaration overrides the derivation", func(t *testing.T) {
 		t.Parallel()
 
-		//nolint:exhaustruct
 		m := &domains.Migration{
 			Name:          "0003_idx",
 			Transactional: &domains.TxConfig{Up: false, Down: false},
@@ -44,7 +42,6 @@ func TestShouldUseTransactionFor(t *testing.T) {
 	t.Run("empty sql falls back to the declaration", func(t *testing.T) {
 		t.Parallel()
 
-		//nolint:exhaustruct
 		m := &domains.Migration{Name: "0001_a"}
 
 		require.True(t, m.ShouldUseTransactionForDownSQL(""))
@@ -58,7 +55,6 @@ func TestShouldUseTransactionFor(t *testing.T) {
 func TestShouldUseTransactionForSQL_WithoutADeclaration(t *testing.T) {
 	t.Parallel()
 
-	//nolint:exhaustruct // Transactional absent on purpose
 	fromDB := &domains.Migration{Name: "0003_idx"}
 
 	require.False(t, fromDB.ShouldUseTransactionForDownSQL(concurrentIndex),

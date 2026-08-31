@@ -34,6 +34,7 @@ func NewNoDML(opts ...Option) *NoDML {
 	for _, o := range opts {
 		o.apply(&n.opts)
 	}
+
 	return n
 }
 
@@ -68,6 +69,7 @@ func (c *noDMLChecker) EnterCopystmt(ctx *parser.CopystmtContext) {
 	if cf == nil {
 		return
 	}
+
 	if cf.FROM() != nil {
 		c.Add(ctx.GetStart().GetLine(), ctx.GetStart().GetColumn(), RuleCodeNoDML, ErrCopyFromForbidden)
 	}
@@ -81,7 +83,10 @@ func (n *NoDML) Lint(_ context.Context, input string) error {
 	tree := p.Root()
 
 	walker := antlr.NewParseTreeWalker()
-	checker := &noDMLChecker{}
+	checker := &noDMLChecker{
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
+	}
 	walker.Walk(checker, tree)
 
 	return checker.Error()

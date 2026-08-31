@@ -16,6 +16,7 @@ type CTEBracket struct {
 type CTEBracketChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens antlr.TokenStream
 }
 
@@ -44,7 +45,7 @@ func (i *CTEBracket) Lint(ctx context.Context, input string) error {
 	tree := p.Root()
 
 	walker := antlr.NewParseTreeWalker()
-	checker := &CTEBracketChecker{tokens: stream}
+	checker := &CTEBracketChecker{tokens: stream, ErrorChecker: ErrorChecker{err: nil}, BasePostgreSQLParserListener: nil}
 	walker.Walk(checker, tree)
 
 	return checker.Error()
@@ -65,7 +66,6 @@ func (c *CTEBracketChecker) ExitWith_clause(ctx *parser.With_clauseContext) {
 				lintCode,
 				ErrExpectedLineBreak,
 			)
-
 		}
 	}
 }

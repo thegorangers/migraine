@@ -11,7 +11,9 @@ import (
 
 const RuleCodeNoTriggers = "PG02"
 
-var ErrTriggerForbidden = errors.New("CREATE TRIGGER forbidden — invariants live in usecase Go code, not in DB triggers")
+var ErrTriggerForbidden = errors.New(
+	"CREATE TRIGGER forbidden — invariants live in usecase Go code, not in DB triggers",
+)
 
 type NoTriggers struct {
 	opts options
@@ -22,6 +24,7 @@ func NewNoTriggers(opts ...Option) *NoTriggers {
 	for _, o := range opts {
 		o.apply(&n.opts)
 	}
+
 	return n
 }
 
@@ -47,7 +50,10 @@ func (n *NoTriggers) Lint(_ context.Context, input string) error {
 	tree := p.Root()
 
 	walker := antlr.NewParseTreeWalker()
-	checker := &noTriggersChecker{}
+	checker := &noTriggersChecker{
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
+	}
 	walker.Walk(checker, tree)
 
 	return checker.Error()

@@ -28,7 +28,9 @@ type options struct {
 func defaultOptions() options {
 	return options{
 		migrationDir:  consts.DefaultMigrationDir,
+		migrationName: "",
 		changelogFile: consts.ChangeLogFileName,
+		folder:        "",
 		logger:        slog.Default(),
 	}
 }

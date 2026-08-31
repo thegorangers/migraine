@@ -10,6 +10,10 @@ import (
 	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
+// minTokensForEOFCheck is the shortest token stream that can carry both
+// content and the EOF token this rule inspects.
+const minTokensForEOFCheck = 2
+
 type EndOfFile struct {
 	opts options
 }
@@ -28,6 +32,7 @@ func NewEndOfFile(opts ...Option) *EndOfFile {
 
 func (i *EndOfFile) Lint(ctx context.Context, input string) error {
 	const lintCode = "LT12"
+
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	stream := newTokenStream(input)
@@ -36,7 +41,7 @@ func (i *EndOfFile) Lint(ctx context.Context, input string) error {
 	var err error
 
 	tokens := stream.GetAllTokens()
-	if len(tokens) < 2 {
+	if len(tokens) < minTokensForEOFCheck {
 		return nil
 	}
 

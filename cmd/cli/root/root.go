@@ -32,11 +32,13 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			if err := v.ReadInConfig(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			err := v.ReadInConfig()
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
 
-			if err := v.BindPFlags(cmd.Flags()); err != nil {
+			err = v.BindPFlags(cmd.Flags())
+			if err != nil {
 				return err
 			}
 
@@ -75,11 +77,13 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	cmd.PersistentFlags().String(DSNFlag, "", "DSN string for your db")
 	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type. file|s3|etc")
 
-	if err := v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag)); err != nil {
+	err := v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag))
+	if err != nil {
 		return err
 	}
 
-	if err := v.BindPFlag(SourceFlag, cmd.PersistentFlags().Lookup(SourceFlag)); err != nil {
+	err = v.BindPFlag(SourceFlag, cmd.PersistentFlags().Lookup(SourceFlag))
+	if err != nil {
 		return err
 	}
 

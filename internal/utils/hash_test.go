@@ -63,7 +63,7 @@ func TestCalcH1_DoesNotMutateInput(t *testing.T) {
 	require.Equal(t, original, string(content), "CalcH1 must not mutate its input")
 }
 
-// A hash is verified with the algorithm named by its own prefix. h1 and h2
+// A hash is verified with the algorithm named by its own prefix. H1 and h2
 // of the same file are different representations, not a mismatch.
 func TestHashMatches(t *testing.T) {
 	t.Parallel()

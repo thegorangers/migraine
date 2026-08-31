@@ -39,7 +39,8 @@ func (p *Prompt[T]) Prompt(ctx context.Context) T {
 	writer := os.Stdout
 
 	if !p.opts.autoReadStdin {
-		if fileInfo, err := os.Stdin.Stat(); err != nil || (fileInfo.Mode()&os.ModeCharDevice) != 0 {
+		fileInfo, err := os.Stdin.Stat()
+		if err != nil || (fileInfo.Mode()&os.ModeCharDevice) != 0 {
 			_, _ = fmt.Fprintf(writer, "%s (%v): ", p.opts.message, p.opts.defaultValue)
 		}
 	}
@@ -61,7 +62,10 @@ func (p *Prompt[T]) Prompt(ctx context.Context) T {
 	case <-ctx.Done():
 		_, _ = fmt.Fprintln(writer)
 
-		os.Exit(consts.CodeScriptTerminated)
+		// The deferred close(resultCh) below never runs, and does not need
+		// to: the process is exiting, and the goroutine writing to the
+		// channel dies with it.
+		os.Exit(consts.CodeScriptTerminated) //nolint:gocritic // exitAfterDefer
 
 		return p.opts.defaultValue
 	case res := <-resultCh:

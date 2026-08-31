@@ -16,7 +16,7 @@ func DirectoryMigrationsList(dirPath, direction string) ([]string, error) {
 
 	entries, err := os.ReadDir(dirPath)
 	if err != nil {
-		return nil, fmt.Errorf("error reading directory %s: %v", dirPath, err)
+		return nil, fmt.Errorf("error reading directory %s: %w", dirPath, err)
 	}
 
 	for _, entry := range entries {
@@ -25,9 +25,10 @@ func DirectoryMigrationsList(dirPath, direction string) ([]string, error) {
 		}
 
 		name := entry.Name()
+
 		matched, err := filepath.Match("*."+direction+".sql", name)
 		if err != nil {
-			return nil, fmt.Errorf("error matching filename: %v", err)
+			return nil, fmt.Errorf("error matching filename: %w", err)
 		}
 
 		if matched {
@@ -52,10 +53,12 @@ func GetGooseMigrationFilesMap(dirPath string) (map[string]string, error) {
 		}
 
 		fileName := entry.Name()
+
 		fileNameParts := strings.Split(fileName, "_")
 		if len(fileNameParts) == 0 {
 			continue
 		}
+
 		revisionVersionID := fileNameParts[0]
 
 		migrationFiles[revisionVersionID] = path.Join(dirPath, fileName)
@@ -64,7 +67,9 @@ func GetGooseMigrationFilesMap(dirPath string) (map[string]string, error) {
 	return migrationFiles, err
 }
 
-func ParseGooseMigrationFile(params *goose.ParseGooseMigrationFileParams) (map[string]goose.ParsedGooseMigration, error) {
+func ParseGooseMigrationFile(
+	params *goose.ParseGooseMigrationFileParams,
+) (map[string]goose.ParsedGooseMigration, error) {
 	file, err := os.Open(params.FileName)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't open migration file: %w", err)
@@ -83,6 +88,11 @@ func ParseGooseMigrationFile(params *goose.ParseGooseMigrationFileParams) (map[s
 	migrationUpContent := ""
 	migrationDownContent := ""
 
+	var (
+		migrationDownContentSb89 strings.Builder
+		migrationUpContentSb89   strings.Builder
+	)
+
 	for scanner.Scan() {
 		line := scanner.Text()
 
@@ -92,32 +102,42 @@ func ParseGooseMigrationFile(params *goose.ParseGooseMigrationFileParams) (map[s
 		case goose.GooseUpMark:
 			insideDown = false
 			insideUp = true
+
 			continue
 		case goose.GooseDownMark:
 			insideUp = false
 			insideDown = true
+
 			continue
 		case goose.GooseNoTransactionMark:
 			isNoTransaction = true
+
 			continue
 		case goose.GooseStatementBeginMark:
 			isNoTransaction = false
+
 			continue
 		case goose.GooseStatementEndMark:
 			isNoTransaction = false
+
 			continue
 		}
 
 		if insideUp {
-			migrationUpContent += line + "\n"
+			migrationUpContentSb89.WriteString(line + "\n")
 		}
+
 		if insideDown {
-			migrationDownContent += line + "\n"
+			migrationDownContentSb89.WriteString(line + "\n")
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("error reading migration file: %w", err)
+	migrationDownContent += migrationDownContentSb89.String()
+	migrationUpContent += migrationUpContentSb89.String()
+
+	scanErr := scanner.Err()
+	if scanErr != nil {
+		return nil, fmt.Errorf("error reading migration file: %w", scanErr)
 	}
 
 	return map[string]goose.ParsedGooseMigration{

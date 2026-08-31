@@ -17,6 +17,7 @@ type SelectTargets struct {
 type SelectTargetsChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens         antlr.TokenStream
 	wildcardPolicy string
 }
@@ -40,8 +41,10 @@ func (i *SelectTargets) Lint(ctx context.Context, input string) error {
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &SelectTargetsChecker{
-		tokens:         stream,
-		wildcardPolicy: i.getWildcardPolicy(),
+		tokens:                       stream,
+		wildcardPolicy:               i.getWildcardPolicy(),
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 
@@ -96,6 +99,7 @@ func (c *SelectTargetsChecker) checkSingleTarget(
 		if c.wildcardPolicy == wildcardPolicySingle && selectTok.GetLine() != start.GetLine() {
 			c.report(ctx)
 		}
+
 		if c.wildcardPolicy == wildcardPolicyMultiple && selectTok.GetLine() == start.GetLine() {
 			c.report(ctx)
 		}
@@ -116,6 +120,7 @@ func (c *SelectTargetsChecker) checkMultiTargets(
 ) {
 	for _, tgt := range targets {
 		start := tgt.GetStart()
+
 		prev := c.prevDefaultToken(start.GetTokenIndex())
 		if prev != nil && prev.GetLine() == start.GetLine() {
 			c.report(ctx)

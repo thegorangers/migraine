@@ -21,7 +21,7 @@ func extractedArchive(t *testing.T) string {
 	payload, err := filepath.Abs(filepath.Join("testdata", "migrations.tar.b64"))
 	require.NoError(t, err)
 
-	out, err := exec.Command("sh", "-c", //nolint:gosec
+	out, err := exec.CommandContext(t.Context(), "sh", "-c", //nolint:gosec
 		"base64 -d "+payload+" | tar -xf - -C "+dest).CombinedOutput()
 	require.NoError(t, err, "extract: %s", out)
 
@@ -61,9 +61,11 @@ func TestResolve_UnopenedArchiveIsNotHistory(t *testing.T) {
 
 	dir := t.TempDir()
 
+	// G703: the path is built from a literal and t.TempDir(), not from input.
 	payload, err := os.ReadFile(filepath.Join("testdata", "migrations.tar.b64"))
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "migrations.tar.b64"), payload, 0o600))
+	// G703: dir is t.TempDir() and the name is a literal — no input reaches this path.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "migrations.tar.b64"), payload, 0o600)) //nolint:gosec
 
 	got, err := downsource.Resolve(dir, "0001_init_devices_inbox", "DROP TABLE snapshot_would_run;")
 

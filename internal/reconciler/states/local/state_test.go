@@ -21,22 +21,22 @@ func TestStateProvider_RecursiveScan(t *testing.T) {
 	require.NoError(t, os.MkdirAll(usersDir, 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(usersDir, "20260220120000_create_users.up.sql"),
-		[]byte("CREATE TABLE users (id int);"), 0o644,
+		[]byte("CREATE TABLE users (id int);"), 0o600,
 	))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(usersDir, "20260220120000_create_users.down.sql"),
-		[]byte("DROP TABLE users;"), 0o644,
+		[]byte("DROP TABLE users;"), 0o600,
 	))
 
 	ordersDir := filepath.Join(dir, "orders")
 	require.NoError(t, os.MkdirAll(ordersDir, 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(ordersDir, "20260221150000_add_orders.up.sql"),
-		[]byte("CREATE TABLE orders (id int);"), 0o644,
+		[]byte("CREATE TABLE orders (id int);"), 0o600,
 	))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(ordersDir, "20260221150000_add_orders.down.sql"),
-		[]byte("DROP TABLE orders;"), 0o644,
+		[]byte("DROP TABLE orders;"), 0o600,
 	))
 
 	sp := local.NewStateProvider(local.WithMigrationDir(dir))
@@ -61,7 +61,7 @@ func TestStateProvider_RecursiveScan_SortOrder(t *testing.T) {
 	require.NoError(t, os.MkdirAll(zDir, 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(zDir, "20260101000000_first.up.sql"),
-		[]byte("SELECT 1;"), 0o644,
+		[]byte("SELECT 1;"), 0o600,
 	))
 
 	// "a_feature" directory but latest timestamp
@@ -69,13 +69,13 @@ func TestStateProvider_RecursiveScan_SortOrder(t *testing.T) {
 	require.NoError(t, os.MkdirAll(aDir, 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(aDir, "20260301000000_third.up.sql"),
-		[]byte("SELECT 3;"), 0o644,
+		[]byte("SELECT 3;"), 0o600,
 	))
 
 	// Root directory, middle timestamp
 	require.NoError(t, os.WriteFile(
 		filepath.Join(dir, "20260201000000_second.up.sql"),
-		[]byte("SELECT 2;"), 0o644,
+		[]byte("SELECT 2;"), 0o600,
 	))
 
 	sp := local.NewStateProvider(local.WithMigrationDir(dir))
@@ -106,14 +106,14 @@ func TestStateProvider_IgnoresNonMigrationFiles(t *testing.T) {
 	dir := t.TempDir()
 
 	// Create various non-migration files
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("# readme"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "migration.down.sql"), []byte("DROP TABLE;"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "changelog.yml"), []byte("revisions:"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("# readme"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "migration.down.sql"), []byte("DROP TABLE;"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "changelog.yml"), []byte("revisions:"), 0o600))
 
 	// One real migration
 	require.NoError(t, os.WriteFile(
 		filepath.Join(dir, "20260101000000_real.up.sql"),
-		[]byte("SELECT 1;"), 0o644,
+		[]byte("SELECT 1;"), 0o600,
 	))
 
 	sp := local.NewStateProvider(local.WithMigrationDir(dir))

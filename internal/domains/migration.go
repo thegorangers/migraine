@@ -109,7 +109,7 @@ func (m *Migration) String() string {
 
 // IsSame checks if two migrations represent the same migration state.
 // It compares Name and Up hash (since database only stores Up hash).
-// This is used for detecting real modifications vs. just missing Down hash.
+// This is used for detecting real modifications vs. Just missing Down hash.
 func (m *Migration) IsSame(other *Migration) bool {
 	if m == nil || other == nil {
 		return m == other

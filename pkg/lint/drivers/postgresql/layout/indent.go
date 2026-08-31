@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"go.uber.org/multierr"
-
 	"github.com/antlr4-go/antlr/v4"
+	"go.uber.org/multierr"
 
 	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
@@ -18,6 +17,7 @@ type Indent struct {
 type IndentChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens       antlr.TokenStream
 	indentUnit   string
 	tabSpaceSize int
@@ -42,9 +42,11 @@ func (i *Indent) Lint(ctx context.Context, input string) error {
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &IndentChecker{
-		tokens:       stream,
-		indentUnit:   i.getUnitKey(),
-		tabSpaceSize: i.getTabSpaceSize(),
+		tokens:                       stream,
+		indentUnit:                   i.getUnitKey(),
+		tabSpaceSize:                 i.getTabSpaceSize(),
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 
@@ -52,7 +54,6 @@ func (i *Indent) Lint(ctx context.Context, input string) error {
 }
 
 func (c *IndentChecker) ExitTableelementlist(ctx *parser.TableelementlistContext) {
-
 	list := ctx.AllTableelement()
 	if len(list) == 0 {
 		return
@@ -69,19 +70,22 @@ func (c *IndentChecker) ExitTarget_list(ctx *parser.Target_listContext) {
 		return
 	}
 
-	var level = 1
+	level := 1
 
 	for _, el := range list {
 		if len(list) > 1 {
 			level = c.getLevel(el.GetStart().GetTokenIndex())
 		}
+
 		c.err = multierr.Append(c.err, c.processingElement(el, level))
 	}
 }
 
 func (c *IndentChecker) processingElement(el antlr.ParserRuleContext, startLevel int) error {
-	const lintCode = "LT02"
-	const errPattern = "expected indent of %d %s, actual %d %s"
+	const (
+		lintCode   = "LT02"
+		errPattern = "expected indent of %d %s, actual %d %s"
+	)
 
 	var (
 		err         error
@@ -110,16 +114,19 @@ func (c *IndentChecker) processingElement(el antlr.ParserRuleContext, startLevel
 			if t := c.firstNonWsSameLine(i); t != nil && t.GetTokenType() == parser.PostgreSQLParserCLOSE_PAREN {
 				lvl--
 			}
+
 			if t := c.nextNonHiddenToken(i); t != nil &&
 				t.GetTokenType() == parser.PostgreSQLParserCONSTRAINT &&
 				firstToken.GetLine() != t.GetLine() {
 				lvl++
 			}
+
 			if lvl < 0 {
 				lvl = 0
 			}
 
 			expected := indentWidth * lvl
+
 			actual := len(tok.GetText())
 			if expected != actual {
 				err = multierr.Append(err, fmt.Errorf(
@@ -132,10 +139,8 @@ func (c *IndentChecker) processingElement(el antlr.ParserRuleContext, startLevel
 			}
 		case parser.PostgreSQLParserCLOSE_PAREN:
 			if tok.GetColumn() == 0 {
-				expected := indentWidth * (indentLevel - 1)
-				if expected < 0 {
-					expected = 0
-				}
+				expected := max(indentWidth*(indentLevel-1), 0)
+
 				if expected != 0 {
 					err = multierr.Append(err, fmt.Errorf(
 						errFormat,
@@ -146,6 +151,7 @@ func (c *IndentChecker) processingElement(el antlr.ParserRuleContext, startLevel
 					))
 				}
 			}
+
 			if indentLevel > 0 {
 				indentLevel--
 			}
@@ -163,10 +169,12 @@ func (c *IndentChecker) firstNonWsSameLine(idx int) antlr.Token {
 		if t.GetLine() != c.tokens.Get(idx).GetLine() {
 			break
 		}
+
 		if t.GetTokenType() != parser.PostgreSQLParserWhitespace {
 			return t
 		}
 	}
+
 	return nil
 }
 
@@ -177,6 +185,7 @@ func (c *IndentChecker) nextNonHiddenToken(idx int) antlr.Token {
 			return t
 		}
 	}
+
 	return nil
 }
 
@@ -212,6 +221,7 @@ func (c *IndentChecker) getFirstToken(idx int) antlr.Token {
 
 func (c *IndentChecker) getLevel(idx int) int {
 	const baseLevel = 1
+
 	var level int
 
 	for i := idx - 1; i >= 0; i-- {

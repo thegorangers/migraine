@@ -71,7 +71,9 @@ func (c *Changelog) ReadFrom(path string) (_ *Changelog, err error) {
 
 	dec := yaml.NewDecoder(file)
 	dec.KnownFields(true)
-	if _err := dec.Decode(c); _err != nil {
+
+	_err := dec.Decode(c)
+	if _err != nil {
 		return nil, fmt.Errorf("failed to decode changelog %s: %w", path, _err)
 	}
 
@@ -100,7 +102,8 @@ func (c *Changelog) WriteTo(path string) (err error) {
 	encoder := yaml.NewEncoder(file)
 	encoder.SetIndent(yamlIndent)
 
-	if _err := encoder.Encode(c); _err != nil {
+	_err := encoder.Encode(c)
+	if _err != nil {
 		return fmt.Errorf("failed to encode changelog: %w", _err)
 	}
 

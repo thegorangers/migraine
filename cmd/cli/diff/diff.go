@@ -38,7 +38,8 @@ This command is similar to 'kubectl diff' in Kubernetes.`,
 	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Directory containing migrations")
 	cmd.Flags().String(changelogFileFlag, "changelog.yml", "Changelog file name")
 
-	if err := utils.BindFlags(v, cmd, consts.DirFlag, changelogFileFlag); err != nil {
+	err := utils.BindFlags(v, cmd, consts.DirFlag, changelogFileFlag)
+	if err != nil {
 		return nil, err
 	}
 

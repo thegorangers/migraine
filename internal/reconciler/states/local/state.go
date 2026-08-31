@@ -66,6 +66,7 @@ func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) 
 	sort.Slice(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
 
 	var changelog domains.Changelog
+
 	for _, e := range entries {
 		upHash, hErr := utils.CalcH1ByPath(e.upPath)
 		if hErr != nil {
@@ -73,12 +74,16 @@ func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) 
 		}
 
 		downHash := ""
+
 		downPath := strings.TrimSuffix(e.upPath, ".up.sql") + ".down.sql"
-		if _, statErr := os.Stat(downPath); statErr == nil {
+
+		_, downStatErr := os.Stat(downPath)
+		if downStatErr == nil {
 			dh, dhErr := utils.CalcH1ByPath(downPath)
 			if dhErr != nil {
 				return nil, fmt.Errorf("failed to hash %s: %w", downPath, dhErr)
 			}
+
 			downHash = dh
 		}
 

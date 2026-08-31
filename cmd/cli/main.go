@@ -32,7 +32,8 @@ func main() {
 
 	v := viper.New()
 
-	if err := execute(ctx, v); err != nil {
+	err := execute(ctx, v)
+	if err != nil {
 		code := consts.CodeGeneralError
 
 		// A command may carry its own exit code when the distinction it
@@ -56,7 +57,10 @@ func main() {
 			slog.Default().ErrorContext(ctx, "Application failure", slog.Any("error", err), slog.Int("code", code))
 		}
 
-		os.Exit(code)
+		// os.Exit skips deferred calls, so release the signal handler here
+		// rather than relying on the defer above.
+		stop()
+		os.Exit(code) //nolint:gocritic // stop() is called explicitly on the line above
 	}
 }
 
@@ -103,7 +107,8 @@ func execute(ctx context.Context, v *viper.Viper) error {
 		rootCmd.AddCommand(cmd)
 	}
 
-	if _err := rootCmd.ExecuteContext(ctx); _err != nil {
+	_err := rootCmd.ExecuteContext(ctx)
+	if _err != nil {
 		return fmt.Errorf("command failed: %w", _err)
 	}
 

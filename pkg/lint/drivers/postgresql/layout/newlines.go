@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/antlr4-go/antlr/v4"
+
 	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
@@ -16,6 +17,7 @@ type Newlines struct {
 type NewlinesChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens     antlr.TokenStream
 	maxBetween int
 	maxInside  int
@@ -40,9 +42,11 @@ func (i *Newlines) Lint(ctx context.Context, input string) error {
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &NewlinesChecker{
-		tokens:     stream,
-		maxBetween: i.getMaxEmptyBetweenStmt(),
-		maxInside:  i.getMaxEmptyInsideStmt(),
+		tokens:                       stream,
+		maxBetween:                   i.getMaxEmptyBetweenStmt(),
+		maxInside:                    i.getMaxEmptyInsideStmt(),
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 
@@ -53,6 +57,7 @@ func (c *NewlinesChecker) ExitStmtmulti(ctx *parser.StmtmultiContext) {
 	const lintCode = "LT15"
 
 	var start, stop, prevStop int
+
 	for i := range ctx.AllStmt() {
 		stmt := ctx.Stmt(i)
 		start, stop = stmt.GetStart().GetLine(), stmt.GetStop().GetLine()
@@ -66,7 +71,7 @@ func (c *NewlinesChecker) ExitStmtmulti(ctx *parser.StmtmultiContext) {
 				prevStop,
 				0,
 				lintCode,
-				fmt.Errorf("%s: [%d:%d]", ErrTooManyBlankLines, prevStop, start),
+				fmt.Errorf("%w: [%d:%d]", ErrTooManyBlankLines, prevStop, start),
 			)
 		}
 
@@ -91,7 +96,7 @@ func (c *NewlinesChecker) ExitStmt(ctx *parser.StmtContext) {
 					token.GetLine(),
 					token.GetColumn()+1,
 					lintCode,
-					fmt.Errorf("%s: [%d:%d]", ErrTooManyBlankLines, newLines[0].GetLine(), newLines[len(newLines)-1].GetLine()),
+					fmt.Errorf("%w: [%d:%d]", ErrTooManyBlankLines, newLines[0].GetLine(), newLines[len(newLines)-1].GetLine()),
 				)
 			}
 

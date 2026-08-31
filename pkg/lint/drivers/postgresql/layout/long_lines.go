@@ -29,6 +29,7 @@ func NewLongLines(opts ...Option) *LongLines {
 
 func (i *LongLines) Lint(ctx context.Context, input string) error {
 	const lintCode = "LT05"
+
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	stream := newTokenStream(input)
@@ -42,7 +43,9 @@ func (i *LongLines) Lint(ctx context.Context, input string) error {
 	commentLength := make(map[int]int)
 
 	var err error
-	var rows = make(map[int]int)
+
+	rows := make(map[int]int)
+
 	for _, tok := range stream.GetAllTokens() {
 		length := tok.GetStop() - tok.GetStart() + 1
 		rows[tok.GetLine()] += length
@@ -73,7 +76,7 @@ func (i *LongLines) Lint(ctx context.Context, input string) error {
 				line,
 				1,
 				lintCode,
-				fmt.Errorf("%v (%d > %d)", ErrLongLine, length, i.getMaxLineLength()),
+				fmt.Errorf("%w (%d > %d)", ErrLongLine, length, i.getMaxLineLength()),
 			))
 		}
 	}

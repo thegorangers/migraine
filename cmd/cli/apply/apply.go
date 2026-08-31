@@ -2,6 +2,7 @@ package apply
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -60,7 +61,12 @@ This command is similar to 'kubectl apply' in Kubernetes.`,
 	cmd.Flags().Bool(allowMixedRollbackFlag, false,
 		"Allow a rollback to draw some down migrations from the archive and the rest from the copies recorded at apply time")
 
-	if err := utils.BindFlags(v, cmd, historyDirFlag, allowMixedRollbackFlag, consts.DirFlag, changelogFileFlag, tagFlag, yesFlag); err != nil {
+	err := utils.BindFlags(
+		v, cmd,
+		historyDirFlag, allowMixedRollbackFlag, consts.DirFlag,
+		changelogFileFlag, tagFlag, yesFlag,
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -91,8 +97,9 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 		// the false default and cancels the apply, which looks like
 		// "nothing happened" in scripts and CI.
 		if !autoYes {
-			if fi, statErr := os.Stdin.Stat(); statErr != nil || (fi.Mode()&os.ModeCharDevice) == 0 {
-				return fmt.Errorf("apply requires confirmation; pass --yes/-y for non-interactive use")
+			fi, statErr := os.Stdin.Stat()
+			if statErr != nil || (fi.Mode()&os.ModeCharDevice) == 0 {
+				return errors.New("apply requires confirmation; pass --yes/-y for non-interactive use")
 			}
 		}
 
@@ -104,7 +111,8 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 
 		repo := migraine.NewRepo(pool)
 
-		if err = repo.CreateMigraineRevisionsTable(ctx); err != nil {
+		err = repo.CreateMigraineRevisionsTable(ctx)
+		if err != nil {
 			return fmt.Errorf("failed to ensure revisions table exists: %w", err)
 		}
 
@@ -139,6 +147,7 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 // resolveTagFromChangelog reads the version field from changelog.yml.
 func resolveTagFromChangelog(migrationDir, changelogFile string) string {
 	path := filepath.Join(migrationDir, changelogFile)
+
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
@@ -147,7 +156,9 @@ func resolveTagFromChangelog(migrationDir, changelogFile string) string {
 	var parsed struct {
 		Version string `yaml:"version"`
 	}
-	if err := yaml.Unmarshal(data, &parsed); err != nil {
+
+	err = yaml.Unmarshal(data, &parsed)
+	if err != nil {
 		return ""
 	}
 

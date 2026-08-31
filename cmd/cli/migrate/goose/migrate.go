@@ -32,7 +32,7 @@ type migraineRepository interface {
 
 // gooseRepository is the subset of goose.Repo methods needed for goose migration.
 type gooseRepository interface {
-	GetGooseRevisions(ctx context.Context) ([]*gooserepo.GooseRevision, error)
+	GetGooseRevisions(ctx context.Context) ([]*gooserepo.Revision, error)
 }
 
 // gooseMigration represents a single migration entry converted from goose.
@@ -58,7 +58,10 @@ func migrateFromGoose(
 		return fmt.Errorf("config key %s not found", consts.DefaultMigrationDir)
 	}
 
-	if err := migraineRepo.CreateMigraineRevisionsTable(ctx); err != nil {
+	var err error
+
+	err = migraineRepo.CreateMigraineRevisionsTable(ctx)
+	if err != nil {
 		return fmt.Errorf("on migrate : on CreateMigraineRevisionsTable : %w", err)
 	}
 
@@ -112,20 +115,23 @@ func migrateFromGoose(
 		migrations = append(migrations, mig)
 	}
 
-	if err := moveGooseMigrationFiles(gooseMigrationFiles, migDir, fs); err != nil {
+	err = moveGooseMigrationFiles(gooseMigrationFiles, migDir, fs)
+	if err != nil {
 		return fmt.Errorf("on migrate : on moveGooseMigrationFiles : %w", err)
 	}
 
 	for _, mig := range migrations {
 		if mig.Done {
-			if err := migraineRepo.RecordMigration(ctx, mig.Tag, mig.Name, mig.Checksum, ""); err != nil {
+			err := migraineRepo.RecordMigration(ctx, mig.Tag, mig.Name, mig.Checksum, "")
+			if err != nil {
 				return fmt.Errorf("on migrate : on RecordMigration : %w", err)
 			}
 		}
 	}
 
 	// Write changelog
-	if err := writeChangelog(migDir, migrations); err != nil {
+	err = writeChangelog(migDir, migrations)
+	if err != nil {
 		return fmt.Errorf("on migrate : on writeChangelog : %w", err)
 	}
 
@@ -163,11 +169,13 @@ func createMigraineMigrationFromGoose(
 	upPath := path.Join(migDir, migName+".up.sql")
 	downPath := path.Join(migDir, migName+".down.sql")
 
-	if err := writeMigrationFile(upPath, contentTemplate+upContent, fs); err != nil {
+	err := writeMigrationFile(upPath, contentTemplate+upContent, fs)
+	if err != nil {
 		return nil, fmt.Errorf("on migrate : %w", err)
 	}
 
-	if err := writeMigrationFile(downPath, contentTemplate+downContent, fs); err != nil {
+	err = writeMigrationFile(downPath, contentTemplate+downContent, fs)
+	if err != nil {
 		return nil, fmt.Errorf("on migrate : %w", err)
 	}
 
@@ -198,13 +206,15 @@ func writeChangelog(migDir string, migrations []*gooseMigration) error {
 func writeMigrationFile(filePath, content string, aferoFs afero.Fs) error {
 	fs := &afero.Afero{Fs: aferoFs}
 
-	if _, err := fs.Stat(filePath); err == nil {
+	_, err := fs.Stat(filePath)
+	if err == nil {
 		return fmt.Errorf("file '%s' already exists", filePath)
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("stat error for file %s: %w", filePath, err)
 	}
 
-	if err := fs.WriteFile(filePath, []byte(content), filePermissions); err != nil {
+	err = fs.WriteFile(filePath, []byte(content), filePermissions)
+	if err != nil {
 		return fmt.Errorf("failed to create file %s: %w", filePath, err)
 	}
 
@@ -214,13 +224,16 @@ func writeMigrationFile(filePath, content string, aferoFs afero.Fs) error {
 func moveGooseMigrationFiles(files map[string]string, migDir string, aferoFs afero.Fs) error {
 	fs := &afero.Afero{Fs: aferoFs}
 
-	if err := os.MkdirAll(gooserepo.GooseMovedDirName, os.ModePerm); err != nil {
+	err := os.MkdirAll(gooserepo.GooseMovedDirName, os.ModePerm)
+	if err != nil {
 		return fmt.Errorf("failed to create goose migration dir: %w", err)
 	}
 
 	for _, file := range files {
 		newPath := strings.Replace(file, migDir+"/", gooserepo.GooseMovedDirName+"/", 1)
-		if err := fs.Rename(file, newPath); err != nil {
+
+		err := fs.Rename(file, newPath)
+		if err != nil {
 			return err
 		}
 	}

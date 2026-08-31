@@ -57,9 +57,14 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		migrationDir:  consts.DefaultMigrationDir,
-		changelogFile: consts.ChangeLogFileName,
-		logger:        slog.Default(),
+		migrationDir:              consts.DefaultMigrationDir,
+		changelogFile:             consts.ChangeLogFileName,
+		tag:                       "",
+		confirmFunc:               nil,
+		repo:                      nil,
+		logger:                    slog.Default(),
+		historyDir:                "",
+		allowMixedRollbackSources: false,
 	}
 }
 

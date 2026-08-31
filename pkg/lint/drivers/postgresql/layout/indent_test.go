@@ -154,9 +154,9 @@ FROM test_table;
 		//			linter: layout.NewIndent(),
 		//			args: args{
 		//				ctx: context.Background(), input: `SELECT a
-		//FROM
+		// FROM
 		//   foo;
-		//`,
+		// `,
 		//			},
 		//			wantErr: ErrorWrap(errors.New("expected indent of")),
 		//		},
@@ -166,16 +166,16 @@ FROM test_table;
 		//			linter: layout.NewIndent(),
 		//			args: args{
 		//				ctx: context.Background(), input: `UPDATE stocks
-		//SET vendor_origin_id = vendor.vendor_origin::uuid
-		//FROM (
+		// SET vendor_origin_id = vendor.vendor_origin::uuid
+		// FROM (
 		//   SELECT
 		//       v.origin_id as vendor_origin,
 		//       p.origin_id as product_origin
 		//   FROM vendors as v
 		//   JOIN products p ON v.id = p.vendor_id
-		//) as vendor
-		//WHERE vendor.product_origin::uuid = stocks.product_origin_id;
-		//`,
+		// ) as vendor
+		// WHERE vendor.product_origin::uuid = stocks.product_origin_id;
+		// `,
 		//			},
 		//			wantErr: assert.NoError,
 		//		},
