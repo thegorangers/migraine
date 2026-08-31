@@ -48,7 +48,7 @@ func NewFileMigrationExecutor(migrationDir string, dbExecutor SQLExecutor, logge
 // ApplyMigration reads and executes .up.sql file
 func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, migration *domains.Migration) error {
 	// Find the migration file by walking the directory
-	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
+	fileName := migration.Name + ".up.sql"
 
 	filePath, err := utils.FindFile(e.migrationDir, fileName)
 	if err != nil {
@@ -65,7 +65,7 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 
 	// Best-effort read of .down.sql for storage
 	downSQL := ""
-	downFileName := fmt.Sprintf("%s.down.sql", migration.Name)
+	downFileName := migration.Name + ".down.sql"
 
 	downFilePath, findErr := utils.FindFile(e.migrationDir, downFileName)
 	if findErr == nil {
@@ -79,7 +79,8 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 	inTransaction := migration.ShouldUseTransactionForUp()
 
 	// Execute SQL
-	if err := e.dbExecutor.ExecSQL(ctx, sql, inTransaction); err != nil {
+	err = e.dbExecutor.ExecSQL(ctx, sql, inTransaction)
+	if err != nil {
 		return fmt.Errorf("failed to execute migration: %w", err)
 	}
 
@@ -89,7 +90,8 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 		checksum = migration.Hash.Up
 	}
 
-	if err := e.dbExecutor.RecordMigration(ctx, tag, migration.Name, checksum, downSQL); err != nil {
+	err = e.dbExecutor.RecordMigration(ctx, tag, migration.Name, checksum, downSQL)
+	if err != nil {
 		return fmt.Errorf("failed to record migration: %w", err)
 	}
 
@@ -103,20 +105,28 @@ func (e *FileMigrationExecutor) RollbackMigration(ctx context.Context, tag strin
 	if err != nil {
 		return fmt.Errorf("failed to get down_sql for migration %s: %w", migration.Name, err)
 	}
+
 	if downSQL == "" {
 		return fmt.Errorf("no down_sql stored for migration %s, rollback not possible", migration.Name)
 	}
 
-	// Determine transaction strategy from migration metadata
-	inTransaction := migration.ShouldUseTransactionForDown()
+	// Ask the SQL, not an opinion recorded beside it. On this path the
+	// statements come out of the database and the changelog entry that
+	// described them is often gone, so metadata cannot answer — and answering
+	// "true" by default is how a CONCURRENTLY rollback ends up wrapped in a
+	// transaction PostgreSQL refuses to run it in. An explicit
+	// `transactional:` block still wins.
+	inTransaction := migration.ShouldUseTransactionForDownSQL(downSQL)
 
 	// Execute SQL
-	if err := e.dbExecutor.ExecSQL(ctx, downSQL, inTransaction); err != nil {
+	err = e.dbExecutor.ExecSQL(ctx, downSQL, inTransaction)
+	if err != nil {
 		return fmt.Errorf("failed to execute rollback: %w", err)
 	}
 
 	// Remove migration record from changelog_to_db
-	if err := e.dbExecutor.DeleteMigration(ctx, tag, migration.Name); err != nil {
+	err = e.dbExecutor.DeleteMigration(ctx, tag, migration.Name)
+	if err != nil {
 		return fmt.Errorf("failed to delete migration record: %w", err)
 	}
 
