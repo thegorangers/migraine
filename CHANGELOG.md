@@ -48,6 +48,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Integration tests run in CI.** Eleven tests across four files carry the
+  `integration` build tag and stand up a real PostgreSQL through
+  testcontainers — rollback atomicity, apply modes, concurrent invocations,
+  rollback source selection. They were excluded with a comment saying they
+  "run locally", which meant migraine's behaviour against an actual database
+  was verified only on whichever machine someone chose to run them by hand.
+
+  They now run as their own job, so a container image pull never delays unit
+  feedback while still gating the merge. The job runs the whole tree under the
+  tag rather than just the tagged packages: that build-tag combination is
+  otherwise never compiled in CI and can rot unnoticed.
+
 - **The linter runs in CI, over the whole repository.** `.golangci.yml` existed
   and `task lint` existed, but no workflow ran either, so unlinted code could
   merge. `pkg/` — the public API and the whole PostgreSQL linter, the largest
