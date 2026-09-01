@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`apply` could not apply a `CREATE INDEX CONCURRENTLY` migration at all.**
+  The up path decided on transactions from the `transactional:` block and
+  defaulted to wrapping when none was written, so PostgreSQL rejected the
+  statement with `cannot run inside a transaction block`. Every such migration
+  failed on its first run until someone hand-wrote `transactional: {up: false}`
+  into `changelog.yml`.
+
+  `ShouldUseTransactionForUpSQL` now reads the statements, mirroring what the
+  rollback path already does. Wrapping remains the default for ordinary DDL, so
+  a failure halfway still leaves nothing behind, and an explicit
+  `transactional:` block still wins over detection.
+
+  Found by rehearsing recovery from a partial apply against a live PostgreSQL —
+  the rollback fix below came from a linter, this one only shows up when you
+  run it.
+
+  Note that a `CONCURRENTLY` statement must be alone in its migration file:
+  PostgreSQL wraps a multi-statement batch in an implicit transaction block
+  regardless of what migraine asks for.
+
 - **A rollback of a CONCURRENTLY statement no longer runs inside a
   transaction.** `RollbackMigration` asked `ShouldUseTransactionForDown()`,
   which reads the `transactional:` block recorded beside a migration in

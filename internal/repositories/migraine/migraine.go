@@ -249,7 +249,10 @@ func (r *Repo) ApplyMigrationFromFile(
 	sqlContent string,
 	downSQL string,
 ) error {
-	inTransaction := migration.ShouldUseTransactionForUp()
+	// The statements are the argument, so ask them rather than the metadata:
+	// a CONCURRENTLY migration that declared nothing would otherwise be wrapped
+	// in a transaction PostgreSQL refuses to run it in.
+	inTransaction := migration.ShouldUseTransactionForUpSQL(sqlContent)
 
 	checksum := ""
 	if migration.Hash != nil {

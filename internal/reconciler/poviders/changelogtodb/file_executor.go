@@ -75,8 +75,12 @@ func (e *FileMigrationExecutor) ApplyMigration(ctx context.Context, tag string, 
 		}
 	}
 
-	// Determine transaction strategy from migration metadata
-	inTransaction := migration.ShouldUseTransactionForUp()
+	// Ask the SQL, not an opinion recorded beside it. Wrapping is the right
+	// default — a failure halfway through then leaves nothing behind — but
+	// PostgreSQL refuses CONCURRENTLY inside a transaction block, so a
+	// migration that never declared anything would fail on its first run. An
+	// explicit `transactional:` block still wins.
+	inTransaction := migration.ShouldUseTransactionForUpSQL(sql)
 
 	// Execute SQL
 	err = e.dbExecutor.ExecSQL(ctx, sql, inTransaction)
