@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.3.0] - 2026-09-04
+
 ### Fixed
 
 - **`apply` could not apply a `CREATE INDEX CONCURRENTLY` migration at all.**
