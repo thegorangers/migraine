@@ -18,36 +18,40 @@ import (
 
 const (
 	// Layouts
-	layoutSpacing         = "layout.spacing"          // LT01
-	layoutIndent          = "layout.indent"           // LT02
-	layoutOperators       = "layout.operators"        // LT03
-	layoutCommas          = "layout.commas"           // LT04
-	layoutLongLines       = "layout.long_lines"       // LT05
-	layoutFunctions       = "layout.functions"        // LT06
-	layoutCTEBracket      = "layout.cte_bracket"      // LT07
-	layoutCTENewline      = "layout.cte_newline"      // LT08
-	layoutSelectTargets   = "layout.select_targets"   // LT09
-	layoutSelectModifiers = "layout.select_modifiers" // LT10
-	layoutSetOperators    = "layout.set_operators"    // LT11
-	layoutEndOfFile       = "layout.end_of_file"      // LT12
-	layoutStartOfFile     = "layout.start_of_file"    // LT13
-	layoutKeywordNewline  = "layout.keyword_newline"  // LT14
-	layoutNewlines        = "layout.newlines"         // LT15
+
+	LayoutSpacing         = "layout.spacing"          // LT01
+	LayoutIndent          = "layout.indent"           // LT02
+	LayoutOperators       = "layout.operators"        // LT03
+	LayoutCommas          = "layout.commas"           // LT04
+	LayoutLongLines       = "layout.long_lines"       // LT05
+	LayoutFunctions       = "layout.functions"        // LT06
+	LayoutCTEBracket      = "layout.cte_bracket"      // LT07
+	LayoutCTENewline      = "layout.cte_newline"      // LT08
+	LayoutSelectTargets   = "layout.select_targets"   // LT09
+	LayoutSelectModifiers = "layout.select_modifiers" // LT10
+	LayoutSetOperators    = "layout.set_operators"    // LT11
+	LayoutEndOfFile       = "layout.end_of_file"      // LT12
+	LayoutStartOfFile     = "layout.start_of_file"    // LT13
+	LayoutKeywordNewline  = "layout.keyword_newline"  // LT14
+	LayoutNewlines        = "layout.newlines"         // LT15
 
 	// Policies — workspace HARD RULE enforcement. Opt-in via the linters:
 	// config OR via the --strict CLI flag (force-enables all PG* rules).
-	policyNoDML            = "policy.no_dml"             // PG01
-	policyNoTriggers       = "policy.no_triggers"        // PG02
-	policyNoStoredRoutines = "policy.no_stored_routines" // PG03
+
+	PolicyNoDML            = "policy.no_dml"             // PG01
+	PolicyNoTriggers       = "policy.no_triggers"        // PG02
+	PolicyNoStoredRoutines = "policy.no_stored_routines" // PG03
 )
 
 // PolicyLinters is the list of policy rule keys force-enabled by --strict.
 // Exposed so cmd/cli/lint can populate the settings map without duplicating
 // the string constants.
+//
+//nolint:gochecknoglobals // a fixed list, exported so callers need not restate it
 var PolicyLinters = []string{
-	policyNoDML,
-	policyNoTriggers,
-	policyNoStoredRoutines,
+	PolicyNoDML,
+	PolicyNoTriggers,
+	PolicyNoStoredRoutines,
 }
 
 type Driver struct {
@@ -61,77 +65,77 @@ func NewDriver(settings map[string]map[string]any, logger *slog.Logger) *Driver 
 		logger:  logger,
 		enabled: maps.Keys(settings),
 		linters: map[string]drivers.Linter{
-			layoutSpacing: layout.NewSpacing(
-				layout.WithLogger(logger.With("linter", layoutSpacing)),
-				layout.WithSettings(settings[layoutSpacing]),
+			LayoutSpacing: layout.NewSpacing(
+				layout.WithLogger(logger.With("linter", LayoutSpacing)),
+				layout.WithSettings(settings[LayoutSpacing]),
 			),
-			layoutIndent: layout.NewIndent(
-				layout.WithLogger(logger.With("linter", layoutIndent)),
-				layout.WithSettings(settings[layoutIndent]),
+			LayoutIndent: layout.NewIndent(
+				layout.WithLogger(logger.With("linter", LayoutIndent)),
+				layout.WithSettings(settings[LayoutIndent]),
 			),
-			layoutOperators: layout.NewOperators(
-				layout.WithLogger(logger.With("linter", layoutOperators)),
-				layout.WithSettings(settings[layoutOperators]),
+			LayoutOperators: layout.NewOperators(
+				layout.WithLogger(logger.With("linter", LayoutOperators)),
+				layout.WithSettings(settings[LayoutOperators]),
 			),
-			layoutCommas: layout.NewCommas(
-				layout.WithLogger(logger.With("linter", layoutCommas)),
-				layout.WithSettings(settings[layoutCommas]),
+			LayoutCommas: layout.NewCommas(
+				layout.WithLogger(logger.With("linter", LayoutCommas)),
+				layout.WithSettings(settings[LayoutCommas]),
 			),
-			layoutLongLines: layout.NewLongLines(
-				layout.WithLogger(logger.With("linter", layoutLongLines)),
-				layout.WithSettings(settings[layoutLongLines]),
+			LayoutLongLines: layout.NewLongLines(
+				layout.WithLogger(logger.With("linter", LayoutLongLines)),
+				layout.WithSettings(settings[LayoutLongLines]),
 			),
-			layoutFunctions: layout.NewFunctions(
-				layout.WithLogger(logger.With("linter", layoutFunctions)),
-				layout.WithSettings(settings[layoutFunctions]),
+			LayoutFunctions: layout.NewFunctions(
+				layout.WithLogger(logger.With("linter", LayoutFunctions)),
+				layout.WithSettings(settings[LayoutFunctions]),
 			),
-			layoutCTEBracket: layout.NewCTEBracket(
-				layout.WithLogger(logger.With("linter", layoutCTEBracket)),
-				layout.WithSettings(settings[layoutCTEBracket]),
+			LayoutCTEBracket: layout.NewCTEBracket(
+				layout.WithLogger(logger.With("linter", LayoutCTEBracket)),
+				layout.WithSettings(settings[LayoutCTEBracket]),
 			),
-			layoutCTENewline: layout.NewCTENewline(
-				layout.WithLogger(logger.With("linter", layoutCTENewline)),
-				layout.WithSettings(settings[layoutCTENewline]),
+			LayoutCTENewline: layout.NewCTENewline(
+				layout.WithLogger(logger.With("linter", LayoutCTENewline)),
+				layout.WithSettings(settings[LayoutCTENewline]),
 			),
-			layoutSelectTargets: layout.NewSelectTargets(
-				layout.WithLogger(logger.With("linter", layoutSelectTargets)),
-				layout.WithSettings(settings[layoutSelectTargets]),
+			LayoutSelectTargets: layout.NewSelectTargets(
+				layout.WithLogger(logger.With("linter", LayoutSelectTargets)),
+				layout.WithSettings(settings[LayoutSelectTargets]),
 			),
-			layoutSelectModifiers: layout.NewSelectModifiers(
-				layout.WithLogger(logger.With("linter", layoutSelectModifiers)),
-				layout.WithSettings(settings[layoutSelectModifiers]),
+			LayoutSelectModifiers: layout.NewSelectModifiers(
+				layout.WithLogger(logger.With("linter", LayoutSelectModifiers)),
+				layout.WithSettings(settings[LayoutSelectModifiers]),
 			),
-			layoutSetOperators: layout.NewSetOperators(
-				layout.WithLogger(logger.With("linter", layoutSetOperators)),
-				layout.WithSettings(settings[layoutSetOperators]),
+			LayoutSetOperators: layout.NewSetOperators(
+				layout.WithLogger(logger.With("linter", LayoutSetOperators)),
+				layout.WithSettings(settings[LayoutSetOperators]),
 			),
-			layoutEndOfFile: layout.NewEndOfFile(
-				layout.WithLogger(logger.With("linter", layoutEndOfFile)),
-				layout.WithSettings(settings[layoutEndOfFile]),
+			LayoutEndOfFile: layout.NewEndOfFile(
+				layout.WithLogger(logger.With("linter", LayoutEndOfFile)),
+				layout.WithSettings(settings[LayoutEndOfFile]),
 			),
-			layoutStartOfFile: layout.NewStartOfFile(
-				layout.WithLogger(logger.With("linter", layoutStartOfFile)),
-				layout.WithSettings(settings[layoutStartOfFile]),
+			LayoutStartOfFile: layout.NewStartOfFile(
+				layout.WithLogger(logger.With("linter", LayoutStartOfFile)),
+				layout.WithSettings(settings[LayoutStartOfFile]),
 			),
-			layoutKeywordNewline: layout.NewKeywordNewline(
-				layout.WithLogger(logger.With("linter", layoutKeywordNewline)),
-				layout.WithSettings(settings[layoutKeywordNewline]),
+			LayoutKeywordNewline: layout.NewKeywordNewline(
+				layout.WithLogger(logger.With("linter", LayoutKeywordNewline)),
+				layout.WithSettings(settings[LayoutKeywordNewline]),
 			),
-			layoutNewlines: layout.NewNewlines(
-				layout.WithLogger(logger.With("linter", layoutNewlines)),
-				layout.WithSettings(settings[layoutNewlines]),
+			LayoutNewlines: layout.NewNewlines(
+				layout.WithLogger(logger.With("linter", LayoutNewlines)),
+				layout.WithSettings(settings[LayoutNewlines]),
 			),
-			policyNoDML: policy.NewNoDML(
-				policy.WithLogger(logger.With("linter", policyNoDML)),
-				policy.WithSettings(settings[policyNoDML]),
+			PolicyNoDML: policy.NewNoDML(
+				policy.WithLogger(logger.With("linter", PolicyNoDML)),
+				policy.WithSettings(settings[PolicyNoDML]),
 			),
-			policyNoTriggers: policy.NewNoTriggers(
-				policy.WithLogger(logger.With("linter", policyNoTriggers)),
-				policy.WithSettings(settings[policyNoTriggers]),
+			PolicyNoTriggers: policy.NewNoTriggers(
+				policy.WithLogger(logger.With("linter", PolicyNoTriggers)),
+				policy.WithSettings(settings[PolicyNoTriggers]),
 			),
-			policyNoStoredRoutines: policy.NewNoStoredRoutines(
-				policy.WithLogger(logger.With("linter", policyNoStoredRoutines)),
-				policy.WithSettings(settings[policyNoStoredRoutines]),
+			PolicyNoStoredRoutines: policy.NewNoStoredRoutines(
+				policy.WithLogger(logger.With("linter", PolicyNoStoredRoutines)),
+				policy.WithSettings(settings[PolicyNoStoredRoutines]),
 			),
 		},
 	}
@@ -139,17 +143,20 @@ func NewDriver(settings map[string]map[string]any, logger *slog.Logger) *Driver 
 
 func (d *Driver) Lint(ctx context.Context, path, input string) error {
 	var group *errgroup.Group
+
 	group, ctx = errgroup.WithContext(ctx)
 
 	for key := range d.enabled {
 		lint, ok := d.linters[key]
 		if !ok {
 			d.logger.WarnContext(ctx, "linter unsupported or not implemented yet", slog.String("name", key))
+
 			continue
 		}
 
 		group.Go(func() error {
-			if err := lint.Lint(ctx, input); err != nil {
+			err := lint.Lint(ctx, input)
+			if err != nil {
 				errs := multierr.Errors(err)
 				for i := range errs {
 					d.logger.ErrorContext(ctx,

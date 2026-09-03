@@ -34,8 +34,15 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		logger:       slog.Default(),
-		outputWriter: os.Stdout,
+		changelog:                 nil,
+		database:                  nil,
+		executor:                  nil,
+		migrationDir:              "",
+		tag:                       "",
+		logger:                    slog.Default(),
+		confirmFunc:               nil,
+		outputWriter:              os.Stdout,
+		allowMixedRollbackSources: false,
 	}
 }
 

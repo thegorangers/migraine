@@ -29,9 +29,11 @@ func NewCommas(opts ...Option) *Commas {
 
 func (i *Commas) Lint(ctx context.Context, input string) error {
 	const lintCode = "LT04"
+
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	var err error
+
 	stream := newTokenStream(input)
 	stream.Fill()
 
@@ -41,9 +43,7 @@ func (i *Commas) Lint(ctx context.Context, input string) error {
 			continue
 		}
 
-		switch tokens[key].GetTokenType() {
-		case
-			parser.PostgreSQLLexerCOMMA:
+		if tokens[key].GetTokenType() == parser.PostgreSQLLexerCOMMA {
 			leftNL := hasHiddenNewlineToLeft(stream, tokens[key].GetTokenIndex())
 			rightNL := hasHiddenNewlineToRight(stream, tokens[key].GetTokenIndex())
 

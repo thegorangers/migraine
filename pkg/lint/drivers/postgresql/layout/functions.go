@@ -40,16 +40,17 @@ func NewFunctions(opts ...Option) *Functions {
 
 func (i *Functions) Lint(ctx context.Context, input string) error {
 	const lintCode = "LT06"
+
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	stream := newTokenStream(input)
 	stream.Fill()
 
 	var err error
+
 	tokens := stream.GetAllTokens()
 	for key := range tokens {
-		switch tokens[key].GetTokenType() {
-		case parser.PostgreSQLLexerIdentifier:
+		if tokens[key].GetTokenType() == parser.PostgreSQLLexerIdentifier {
 			if _, ok := i.builtinFuncSet[strings.ToUpper(tokens[key].GetText())]; !ok {
 				continue
 			}

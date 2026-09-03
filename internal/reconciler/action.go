@@ -54,10 +54,10 @@ func (a *Action) String() string {
 	case ActionTypeUpdateChangelog:
 		return fmt.Sprintf("[~] Update hash for %s in changelog", name)
 	case ActionTypeApplyMigration:
-		return fmt.Sprintf("[>] Apply migration %s", name)
+		return "[>] Apply migration " + name
 	case ActionTypeRollbackMigration:
-		return fmt.Sprintf("[<] Rollback migration %s", name)
+		return "[<] Rollback migration " + name
 	default:
-		return fmt.Sprintf("[?] Unknown action for %s", name)
+		return "[?] Unknown action for " + name
 	}
 }

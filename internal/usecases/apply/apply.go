@@ -35,7 +35,8 @@ func New(opts ...Option) *UseCase {
 // Applies all pending migrations (brings database up to date with changelog).
 func (uc *UseCase) Execute(ctx context.Context) error {
 	// Step 1: Sync local files to changelog
-	if err := uc.syncLocalToChangelog(ctx); err != nil {
+	err := uc.syncLocalToChangelog(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -68,7 +69,8 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	}
 
 	if rollingBack {
-		if err := uc.assertCatalogMatchesTag(ctx); err != nil {
+		err := uc.assertCatalogMatchesTag(ctx)
+		if err != nil {
 			return err
 		}
 
@@ -120,7 +122,8 @@ func (uc *UseCase) syncLocalToChangelog(ctx context.Context) error {
 	if localResult.HasActions() {
 		uc.opts.logger.InfoContext(ctx, "Syncing local files to changelog")
 
-		if _err := localToChangelog.Apply(ctx, localResult); _err != nil {
+		_err := localToChangelog.Apply(ctx, localResult)
+		if _err != nil {
 			return _err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
 	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql/layout"
 )
 
@@ -16,6 +17,7 @@ func TestNewlines_Lint(t *testing.T) {
 		ctx   context.Context
 		input string
 	}
+
 	tests := []struct {
 		name    string
 		linter  *layout.Newlines

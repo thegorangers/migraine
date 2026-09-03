@@ -13,12 +13,13 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	_, b, _, _ := runtime.Caller(0)
+	_, b, _, _ := runtime.Caller(0) //nolint:dogsled // runtime.Caller's shape is fixed; only the file is needed
 	curr := filepath.Dir(b)
 	root := filepath.Join(curr, "../..")
 
 	// Change working directory to project root
-	if err := os.Chdir(root); err != nil {
+	err := os.Chdir(root)
+	if err != nil {
 		panic(err)
 	}
 
@@ -26,7 +27,8 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 
 	// Restore working directory
-	if err := os.Chdir(root); err != nil {
+	err = os.Chdir(root)
+	if err != nil {
 		panic(err)
 	}
 
@@ -36,6 +38,8 @@ func TestMain(m *testing.M) {
 
 // TestCLIWithSubcommand tests CLI commands via subprocess.
 func TestCLIWithSubcommand(t *testing.T) {
+	t.Parallel()
+
 	t.Skip()
 
 	base := []string{"run", "./..."}
@@ -52,10 +56,14 @@ func TestCLIWithSubcommand(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.CommandContext(context.Background(), "go", append(base, tt.args...)...)
+			t.Parallel()
+
+			// G204: the arguments come from this table, not from input.
+			cmd := exec.CommandContext(context.Background(), "go", append(base, tt.args...)...) //nolint:gosec
 
 			// Set up environment and capture output
 			var stdout, stderr bytes.Buffer
+
 			cmd.Stdout = &stdout
 			cmd.Stderr = &stderr
 			cmd.Env = os.Environ()

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/antlr4-go/antlr/v4"
+
 	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
@@ -16,6 +17,7 @@ type KeywordNewline struct {
 type KeywordNewlineChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens antlr.TokenStream
 }
 
@@ -38,7 +40,9 @@ func (i *KeywordNewline) Lint(ctx context.Context, input string) error {
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &KeywordNewlineChecker{
-		tokens: stream,
+		tokens:                       stream,
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 
@@ -66,7 +70,6 @@ func (c *KeywordNewlineChecker) ExitStmt(ctx *parser.StmtContext) {
 			parser.PostgreSQLParserWHERE,
 			parser.PostgreSQLParserLIMIT,
 			parser.PostgreSQLParserOFFSET:
-
 			if token.GetLine() == lastKeywordLine {
 				c.Add(
 					token.GetLine(),
@@ -78,6 +81,5 @@ func (c *KeywordNewlineChecker) ExitStmt(ctx *parser.StmtContext) {
 
 			lastKeywordLine = token.GetLine()
 		}
-
 	}
 }

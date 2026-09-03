@@ -128,12 +128,13 @@ func ResolveAll(historyDir string, requests []Request, allowMixed bool) (map[str
 // The third return value carries a reason when the archive was present but
 // could not answer, which is not the same thing as no archive being mounted:
 // both end at the snapshot, and only one of them is expected.
-func fromHistory(dir, name string) (sql string, found bool, note string) {
+func fromHistory(dir, name string) (string, bool, string) {
 	if dir == "" {
 		return "", false, ""
 	}
 
-	if _, err := os.Stat(dir); err != nil {
+	_, statErr := os.Stat(dir)
+	if statErr != nil {
 		return "", false, ""
 	}
 

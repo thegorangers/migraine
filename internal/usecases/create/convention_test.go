@@ -125,7 +125,7 @@ func TestCreate_TolerantOfHowVersionIsWritten(t *testing.T) {
 	}
 }
 
-// The counter continues across version directories. catalog restarts
+// The counter continues across version directories. Catalog restarts
 // numbering in each one, and continuing that practice eventually produces two
 // files with one basename, which lint treats as an error.
 func TestCreate_CounterContinuesAcrossVersionDirectories(t *testing.T) {
@@ -144,7 +144,7 @@ func TestCreate_CounterContinuesAcrossVersionDirectories(t *testing.T) {
 	require.Equal(t, filepath.Join("v0.0.2", "0012_add_orders.up.sql"), created(t, dir, before))
 }
 
-// A timestamp is not a counter. oms carries one beside its four-digit names,
+// A timestamp is not a counter. Oms carries one beside its four-digit names,
 // and taking the maximum over everything would answer 20260816230420 — moving
 // the service permanently onto the scheme this convention exists to leave.
 func TestCreate_IgnoresTimestampPrefixesWhenCounting(t *testing.T) {

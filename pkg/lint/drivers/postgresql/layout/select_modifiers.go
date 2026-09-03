@@ -3,9 +3,11 @@ package layout
 import (
 	"context"
 	"fmt"
-	"github.com/antlr4-go/antlr/v4"
-	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 	"log/slog"
+
+	"github.com/antlr4-go/antlr/v4"
+
+	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
 type SelectModifiers struct {
@@ -15,6 +17,7 @@ type SelectModifiers struct {
 type SelectModifiersChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens antlr.TokenStream
 }
 
@@ -37,7 +40,9 @@ func (i *SelectModifiers) Lint(ctx context.Context, input string) error {
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &SelectModifiersChecker{
-		tokens: stream,
+		tokens:                       stream,
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 
@@ -48,6 +53,7 @@ func (c *SelectModifiersChecker) ExitDistinct_clause(ctx *parser.Distinct_clause
 	const lintCode = "LT10"
 
 	distinctToken := ctx.DISTINCT().GetSymbol()
+
 	selectToken := c.getSelectToken(distinctToken.GetTokenIndex())
 	if selectToken == nil {
 		c.Add(
@@ -56,6 +62,7 @@ func (c *SelectModifiersChecker) ExitDistinct_clause(ctx *parser.Distinct_clause
 			lintCode,
 			fmt.Errorf("%s %w", "SELECT", ErrTokenNotFound),
 		)
+
 		return
 	}
 

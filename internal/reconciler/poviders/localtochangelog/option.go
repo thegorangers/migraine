@@ -31,7 +31,10 @@ type options struct {
 
 func defaultOptions() options {
 	return options{
-		logger: slog.Default(),
+		getter:       nil,
+		writer:       nil,
+		migrationDir: "",
+		logger:       slog.Default(),
 	}
 }
 

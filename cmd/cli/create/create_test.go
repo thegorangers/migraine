@@ -1,4 +1,4 @@
-package create
+package create_test
 
 import (
 	"os"
@@ -9,10 +9,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/thegorangers/migraine/cmd/cli/create"
 	"github.com/thegorangers/migraine/cmd/cli/root"
 	"github.com/thegorangers/migraine/internal/consts"
 )
 
+// Not parallel: the cases use t.Chdir, which the testing package forbids
+// combining with t.Parallel.
+//
+//nolint:paralleltest
 func TestRunCreate(t *testing.T) {
 	t.Run("flat", func(t *testing.T) {
 		tmpDir := t.TempDir()
@@ -31,13 +36,13 @@ logger:
   handler: text
 `
 
-		err := os.WriteFile(filepath.Join(tmpDir, consts.MigraineConfigFileName), []byte(migraineYaml), 0o644)
+		err := os.WriteFile(filepath.Join(tmpDir, consts.MigraineConfigFileName), []byte(migraineYaml), 0o600)
 		require.NoError(t, err)
 
 		rootCmd, err := root.NewCommand(v)
 		require.NoError(t, err)
 
-		cr, err := NewCommand(v)
+		cr, err := create.NewCommand(v)
 		require.NoError(t, err)
 
 		rootCmd.AddCommand(cr)
@@ -49,7 +54,7 @@ logger:
 		})
 
 		err = rootCmd.Execute()
-		assert.NoError(t, err)
+		require.NoError(t, err)
 
 		checkDir(t, tmpDir)
 
@@ -81,13 +86,13 @@ logger:
   handler: text
 `
 
-		err := os.WriteFile(filepath.Join(tmpDir, consts.MigraineConfigFileName), []byte(migraineYaml), 0o644)
+		err := os.WriteFile(filepath.Join(tmpDir, consts.MigraineConfigFileName), []byte(migraineYaml), 0o600)
 		require.NoError(t, err)
 
 		rootCmd, err := root.NewCommand(v)
 		require.NoError(t, err)
 
-		cr, err := NewCommand(v)
+		cr, err := create.NewCommand(v)
 		require.NoError(t, err)
 
 		rootCmd.AddCommand(cr)
@@ -100,7 +105,7 @@ logger:
 		})
 
 		err = rootCmd.Execute()
-		assert.NoError(t, err)
+		require.NoError(t, err)
 
 		subDir := filepath.Join(tmpDir, folder)
 		checkDir(t, subDir)

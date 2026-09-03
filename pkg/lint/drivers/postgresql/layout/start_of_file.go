@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/antlr4-go/antlr/v4"
+
 	parser "github.com/thegorangers/migraine-postgresql-grammar/pkg/postgresql"
 )
 
@@ -15,6 +16,7 @@ type StartOfFile struct {
 type StartOfFileChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens antlr.TokenStream
 }
 
@@ -37,7 +39,9 @@ func (i *StartOfFile) Lint(ctx context.Context, input string) error {
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &StartOfFileChecker{
-		tokens: stream,
+		tokens:                       stream,
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 
@@ -48,6 +52,7 @@ func (c *StartOfFileChecker) ExitRoot(ctx *parser.RootContext) {
 	const lintCode = "LT13"
 
 	stmtBlockIndex := ctx.Stmtblock().GetStart().GetTokenIndex()
+
 LOOP:
 	for i := 0; i <= stmtBlockIndex; i++ {
 		token := c.tokens.Get(i)
@@ -61,6 +66,7 @@ LOOP:
 				lintCode,
 				ErrFileInitial,
 			)
+
 			break LOOP
 		}
 	}

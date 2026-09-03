@@ -8,7 +8,8 @@ import (
 // BindFlags binds multiple command flags to viper. Each flag name must be already registered on cmd.
 func BindFlags(v *viper.Viper, cmd *cobra.Command, flags ...string) error {
 	for _, flag := range flags {
-		if err := v.BindPFlag(flag, cmd.Flags().Lookup(flag)); err != nil {
+		err := v.BindPFlag(flag, cmd.Flags().Lookup(flag))
+		if err != nil {
 			return err
 		}
 	}

@@ -1,7 +1,7 @@
 package goose
 
-// GooseRevision represents a single goose migration revision from the database.
-type GooseRevision struct {
+// Revision represents a single goose migration revision from the database.
+type Revision struct {
 	ID        int32
 	VersionID int64
 	IsApplied bool

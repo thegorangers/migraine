@@ -2,8 +2,10 @@ package changelogtodb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/thegorangers/migraine/internal/domains"
 	"github.com/thegorangers/migraine/internal/reconciler"
@@ -46,6 +48,137 @@ func (r *Reconciler) Reconcile(ctx context.Context) (*reconciler.ReconcileResult
 	}
 
 	return r.applyPending(ctx, changelogState, databaseState)
+}
+
+// Rollback creates actions to rollback all migrations
+func (r *Reconciler) Rollback(ctx context.Context, databaseState *domains.Changelog) (
+	*reconciler.ReconcileResult, error,
+) {
+	result := &reconciler.ReconcileResult{Actions: make([]*reconciler.Action, 0), DryRun: true}
+
+	if databaseState == nil || len(databaseState.Revisions) == 0 {
+		r.opts.logger.InfoContext(ctx, "No migrations to rollback")
+
+		return result, nil
+	}
+
+	for _, v := range slices.Backward(databaseState.Revisions) {
+		mig := v
+		if mig == nil {
+			continue
+		}
+
+		result.Actions = append(result.Actions, &reconciler.Action{
+			Type:      reconciler.ActionTypeRollbackMigration,
+			Tag:       r.opts.tag,
+			Migration: mig,
+		})
+	}
+
+	return result, nil
+}
+
+// Apply executes all actions - applies or rolls back migrations
+func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResult) error {
+	if !result.HasActions() {
+		r.opts.logger.InfoContext(ctx, "Database is up to date, no migrations to apply")
+
+		return nil
+	}
+
+	if r.opts.confirmFunc != nil {
+		r.printPlan(result)
+
+		if !r.opts.confirmFunc(ctx) {
+			r.opts.logger.InfoContext(ctx, "Migration cancelled by user")
+
+			return nil
+		}
+	}
+
+	// Use database StateProvider as executor if no explicit executor provided
+	executor := r.opts.executor
+	if executor == nil {
+		// database already implements MigrationExecutor interface
+		if dbExecutor, ok := r.opts.database.(reconciler.MigrationExecutor); ok {
+			executor = dbExecutor
+		} else {
+			return errors.New("no migration executor available")
+		}
+	}
+
+	// Resolve every down migration before running any of them, so a partly
+	// covered archive is refused with nothing executed.
+	if planner, ok := executor.(reconciler.RollbackPlanner); ok {
+		var (
+			rollbacks []*domains.Migration
+			tag       string
+		)
+
+		for _, action := range result.Actions {
+			if action.Type == reconciler.ActionTypeRollbackMigration {
+				rollbacks = append(rollbacks, action.Migration)
+				tag = action.Tag
+			}
+		}
+
+		if len(rollbacks) > 0 {
+			err := planner.PlanRollback(ctx, tag, rollbacks, r.opts.allowMixedRollbackSources)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	for _, action := range result.Actions {
+		switch action.Type {
+		case reconciler.ActionTypeApplyMigration:
+			err := executor.ApplyMigration(ctx, action.Tag, action.Migration)
+			if err != nil {
+				return fmt.Errorf("failed to apply migration %s: %w", action.Migration.Name, err)
+			}
+
+		case reconciler.ActionTypeRollbackMigration:
+			err := executor.RollbackMigration(ctx, action.Tag, action.Migration)
+			if err != nil {
+				return fmt.Errorf("failed to rollback migration %s: %w", action.Migration.Name, err)
+			}
+
+		case reconciler.ActionTypeAddToChangelog, reconciler.ActionTypeUpdateChangelog:
+			r.opts.logger.Warn("Unexpected action type for changelog_to_db reconciler", "type", action.Type)
+		}
+	}
+
+	r.opts.logger.InfoContext(ctx, "All migrations executed successfully", "count", len(result.Actions))
+
+	return nil
+}
+
+// printPlan displays the migration plan to the user
+func (r *Reconciler) printPlan(result *reconciler.ReconcileResult) {
+	w := r.opts.outputWriter
+	if w == nil {
+		w = os.Stdout
+	}
+
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Migration Plan")
+	_, _ = fmt.Fprintln(w, "==============")
+	_, _ = fmt.Fprintln(w, "")
+
+	if !result.HasActions() {
+		_, _ = fmt.Fprintln(w, "  (no changes)")
+
+		return
+	}
+
+	for _, action := range result.Actions {
+		_, _ = fmt.Fprintf(w, "  %s\n", action.String())
+	}
+
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintf(w, "Total: %d migration(s) to apply\n", len(result.Actions))
+	_, _ = fmt.Fprintln(w, "")
 }
 
 func (r *Reconciler) reconcileWithTag(
@@ -139,132 +272,4 @@ func (r *Reconciler) applyPending(
 	}
 
 	return result, nil
-}
-
-// Rollback creates actions to rollback all migrations
-func (r *Reconciler) Rollback(ctx context.Context, databaseState *domains.Changelog) (
-	*reconciler.ReconcileResult, error,
-) {
-	result := &reconciler.ReconcileResult{Actions: make([]*reconciler.Action, 0), DryRun: true}
-
-	if databaseState == nil || len(databaseState.Revisions) == 0 {
-		r.opts.logger.InfoContext(ctx, "No migrations to rollback")
-
-		return result, nil
-	}
-
-	for i := len(databaseState.Revisions) - 1; i >= 0; i-- {
-		mig := databaseState.Revisions[i]
-		if mig == nil {
-			continue
-		}
-
-		result.Actions = append(result.Actions, &reconciler.Action{
-			Type:      reconciler.ActionTypeRollbackMigration,
-			Tag:       r.opts.tag,
-			Migration: mig,
-		})
-	}
-
-	return result, nil
-}
-
-// Apply executes all actions - applies or rolls back migrations
-func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResult) error {
-	if !result.HasActions() {
-		r.opts.logger.InfoContext(ctx, "Database is up to date, no migrations to apply")
-
-		return nil
-	}
-
-	if r.opts.confirmFunc != nil {
-		r.printPlan(result)
-
-		if !r.opts.confirmFunc(ctx) {
-			r.opts.logger.InfoContext(ctx, "Migration cancelled by user")
-
-			return nil
-		}
-	}
-
-	// Use database StateProvider as executor if no explicit executor provided
-	executor := r.opts.executor
-	if executor == nil {
-		// database already implements MigrationExecutor interface
-		if dbExecutor, ok := r.opts.database.(reconciler.MigrationExecutor); ok {
-			executor = dbExecutor
-		} else {
-			return fmt.Errorf("no migration executor available")
-		}
-	}
-
-	// Resolve every down migration before running any of them, so a partly
-	// covered archive is refused with nothing executed.
-	if planner, ok := executor.(reconciler.RollbackPlanner); ok {
-		var (
-			rollbacks []*domains.Migration
-			tag       string
-		)
-
-		for _, action := range result.Actions {
-			if action.Type == reconciler.ActionTypeRollbackMigration {
-				rollbacks = append(rollbacks, action.Migration)
-				tag = action.Tag
-			}
-		}
-
-		if len(rollbacks) > 0 {
-			if err := planner.PlanRollback(ctx, tag, rollbacks, r.opts.allowMixedRollbackSources); err != nil {
-				return err
-			}
-		}
-	}
-
-	for _, action := range result.Actions {
-		switch action.Type {
-		case reconciler.ActionTypeApplyMigration:
-			if err := executor.ApplyMigration(ctx, action.Tag, action.Migration); err != nil {
-				return fmt.Errorf("failed to apply migration %s: %w", action.Migration.Name, err)
-			}
-
-		case reconciler.ActionTypeRollbackMigration:
-			if err := executor.RollbackMigration(ctx, action.Tag, action.Migration); err != nil {
-				return fmt.Errorf("failed to rollback migration %s: %w", action.Migration.Name, err)
-			}
-
-		case reconciler.ActionTypeAddToChangelog, reconciler.ActionTypeUpdateChangelog:
-			r.opts.logger.Warn("Unexpected action type for changelog_to_db reconciler", "type", action.Type)
-		}
-	}
-
-	r.opts.logger.InfoContext(ctx, "All migrations executed successfully", "count", len(result.Actions))
-
-	return nil
-}
-
-// printPlan displays the migration plan to the user
-func (r *Reconciler) printPlan(result *reconciler.ReconcileResult) {
-	w := r.opts.outputWriter
-	if w == nil {
-		w = os.Stdout
-	}
-
-	_, _ = fmt.Fprintln(w, "")
-	_, _ = fmt.Fprintln(w, "Migration Plan")
-	_, _ = fmt.Fprintln(w, "==============")
-	_, _ = fmt.Fprintln(w, "")
-
-	if !result.HasActions() {
-		_, _ = fmt.Fprintln(w, "  (no changes)")
-
-		return
-	}
-
-	for _, action := range result.Actions {
-		_, _ = fmt.Fprintf(w, "  %s\n", action.String())
-	}
-
-	_, _ = fmt.Fprintln(w, "")
-	_, _ = fmt.Fprintf(w, "Total: %d migration(s) to apply\n", len(result.Actions))
-	_, _ = fmt.Fprintln(w, "")
 }

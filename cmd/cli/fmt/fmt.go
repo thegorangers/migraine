@@ -61,7 +61,8 @@ Use --check in CI to report without writing.`,
 	cmd.Flags().Bool(RehashFlag, false, "Convert surviving h1 hashes to h2")
 	cmd.Flags().StringP(consts.DirFlag, "d", consts.DefaultMigrationDir, "Migrations directory")
 
-	if err := utils.BindFlags(v, cmd, CheckFlag, RehashFlag, consts.DirFlag); err != nil {
+	err := utils.BindFlags(v, cmd, CheckFlag, RehashFlag, consts.DirFlag)
+	if err != nil {
 		return nil, err
 	}
 
@@ -111,9 +112,9 @@ func report(w io.Writer, res fmtuc.Result, checkOnly bool) {
 
 	verb := map[bool]string{true: "would be", false: ""}[checkOnly]
 
-	printNames(w, fmt.Sprintf("filled%s", suffix(verb)), res.Filled)
-	printNames(w, fmt.Sprintf("added to changelog.yml%s", suffix(verb)), res.Added)
-	printNames(w, fmt.Sprintf("rehashed h1 to h2%s", suffix(verb)), res.Rehashed)
+	printNames(w, "filled"+suffix(verb), res.Filled)
+	printNames(w, "added to changelog.yml"+suffix(verb), res.Added)
+	printNames(w, "rehashed h1 to h2"+suffix(verb), res.Rehashed)
 
 	if len(res.Recomputed) > 0 {
 		fmt.Fprintf(w, "\n  RECOMPUTED for finalised migrations — %d:\n", len(res.Recomputed))

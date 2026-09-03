@@ -1,7 +1,7 @@
 // Package fmt implements the `migraine fmt` use case: bring changelog.yml
 // into agreement with the migration files on disk.
 //
-// fmt is an instrument, not a gate. It never refuses to do what it was asked,
+// Fmt is an instrument, not a gate. It never refuses to do what it was asked,
 // because a deliberate replacement of a migration has to stay possible —
 // otherwise there is no way to reach a desired state during an incident. What
 // it does instead is report loudly: recomputing the hash of an already
@@ -82,13 +82,13 @@ func Format(_ context.Context, migrationDir string, logger *slog.Logger, opts ..
 
 	changelogPath := filepath.Join(migrationDir, consts.ChangeLogFileName)
 
-	existing, err := (&domains.Changelog{}).ReadFrom(changelogPath)
+	existing, err := (&domains.Changelog{Revisions: nil}).ReadFrom(changelogPath)
 	if err != nil {
 		return Result{}, fmt.Errorf("read changelog: %w", err)
 	}
 
 	if existing == nil {
-		existing = &domains.Changelog{}
+		existing = &domains.Changelog{Revisions: nil}
 	}
 
 	onDisk, duplicates, err := integrity.Scan(migrationDir)
@@ -129,7 +129,8 @@ func Format(_ context.Context, migrationDir string, logger *slog.Logger, opts ..
 			continue
 		}
 
-		if err := updateRevision(rev, disk, &o, &result, false); err != nil {
+		err := updateRevision(rev, disk, &o, &result, false)
+		if err != nil {
 			return Result{}, err
 		}
 	}
@@ -144,7 +145,8 @@ func Format(_ context.Context, migrationDir string, logger *slog.Logger, opts ..
 
 		// A brand-new entry is reported as Added, not as Added *and* Filled:
 		// its hashes were never unknown, they simply did not exist yet.
-		if err := updateRevision(rev, onDisk[name], &o, &result, true); err != nil {
+		err := updateRevision(rev, onDisk[name], &o, &result, true)
+		if err != nil {
 			return Result{}, err
 		}
 
@@ -153,7 +155,8 @@ func Format(_ context.Context, migrationDir string, logger *slog.Logger, opts ..
 	}
 
 	if !o.checkOnly && result.Changed() {
-		if err := existing.WriteTo(changelogPath); err != nil {
+		err := existing.WriteTo(changelogPath)
+		if err != nil {
 			return result, fmt.Errorf("write changelog: %w", err)
 		}
 
@@ -248,10 +251,8 @@ func resolveSide(
 func isFilled(before, after string) bool { return before == "" && after != "" }
 
 func appendOnce(dst []string, v string) []string {
-	for _, existing := range dst {
-		if existing == v {
-			return dst
-		}
+	if slices.Contains(dst, v) {
+		return dst
 	}
 
 	return append(dst, v)

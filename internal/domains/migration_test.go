@@ -105,3 +105,40 @@ func TestShouldUseTransactionForDown(t *testing.T) {
 		})
 	}
 }
+
+// A CREATE INDEX CONCURRENTLY up migration must run outside a transaction
+// without the author having to say so: the statements are right there, and
+// PostgreSQL rejects the command inside a transaction block.
+func TestShouldUseTransactionForUpSQL_ConcurrentlyRunsOutside(t *testing.T) {
+	t.Parallel()
+
+	m := &domains.Migration{Name: "0001_add_index"}
+
+	assert.False(t, m.ShouldUseTransactionForUpSQL(
+		"CREATE INDEX CONCURRENTLY idx_users_name ON users (name);"))
+}
+
+// Ordinary DDL still runs in a transaction, so a failure halfway leaves
+// nothing behind.
+func TestShouldUseTransactionForUpSQL_PlainDDLStaysWrapped(t *testing.T) {
+	t.Parallel()
+
+	m := &domains.Migration{Name: "0001_create_users"}
+
+	assert.True(t, m.ShouldUseTransactionForUpSQL(
+		"CREATE TABLE users (id bigserial PRIMARY KEY);"))
+}
+
+// An explicit declaration wins over detection: it is how anything the detector
+// does not recognise gets handled.
+func TestShouldUseTransactionForUpSQL_ExplicitDeclarationWins(t *testing.T) {
+	t.Parallel()
+
+	m := &domains.Migration{
+		Name:          "0001_odd",
+		Transactional: &domains.TxConfig{Up: false, Down: true},
+	}
+
+	assert.False(t, m.ShouldUseTransactionForUpSQL(
+		"CREATE TABLE users (id bigserial PRIMARY KEY);"))
+}

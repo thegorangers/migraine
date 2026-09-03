@@ -163,7 +163,7 @@ CREATE TABLE IF NOT EXISTS concurrent_apply_test (id serial PRIMARY KEY, note te
 `
 	down := `DROP TABLE IF EXISTS concurrent_apply_test;
 `
-	require.NoError(t, os.WriteFile(filepath.Join(verDir, "0001_init.up.sql"), []byte(up), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(verDir, "0001_init.down.sql"), []byte(down), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(verDir, "0001_init.up.sql"), []byte(up), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(verDir, "0001_init.down.sql"), []byte(down), 0o600))
 	return dir
 }

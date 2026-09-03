@@ -7,6 +7,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.3.0] - 2026-09-04
+
+### Fixed
+
+- **`apply` could not apply a `CREATE INDEX CONCURRENTLY` migration at all.**
+  The up path decided on transactions from the `transactional:` block and
+  defaulted to wrapping when none was written, so PostgreSQL rejected the
+  statement with `cannot run inside a transaction block`. Every such migration
+  failed on its first run until someone hand-wrote `transactional: {up: false}`
+  into `changelog.yml`.
+
+  `ShouldUseTransactionForUpSQL` now reads the statements, mirroring what the
+  rollback path already does. Wrapping remains the default for ordinary DDL, so
+  a failure halfway still leaves nothing behind, and an explicit
+  `transactional:` block still wins over detection.
+
+  Found by rehearsing recovery from a partial apply against a live PostgreSQL —
+  the rollback fix below came from a linter, this one only shows up when you
+  run it.
+
+  Note that a `CONCURRENTLY` statement must be alone in its migration file:
+  PostgreSQL wraps a multi-statement batch in an implicit transaction block
+  regardless of what migraine asks for.
+
+- **A rollback of a CONCURRENTLY statement no longer runs inside a
+  transaction.** `RollbackMigration` asked `ShouldUseTransactionForDown()`,
+  which reads the `transactional:` block recorded beside a migration in
+  `changelog.yml`. On the rollback path the SQL comes out of the database and
+  that changelog entry is often gone; with no block the method answers `true`,
+  so replaying `DROP INDEX CONCURRENTLY` was wrapped in a transaction
+  PostgreSQL refuses to run it in.
+
+  The decision now comes from the statements being executed, via
+  `ShouldUseTransactionForDownSQL(downSQL)` — written for this case, and the
+  deprecation note on the old method described exactly this failure. An
+  explicit `transactional:` block still wins over detection.
+
+  Found by running golangci-lint over the repository for the first time in a
+  while: the deprecated call was reported as `SA1019` and nothing in CI had
+  been looking.
+
+### Changed
+
+- **Integration tests run in CI.** Eleven tests across four files carry the
+  `integration` build tag and stand up a real PostgreSQL through
+  testcontainers — rollback atomicity, apply modes, concurrent invocations,
+  rollback source selection. They were excluded with a comment saying they
+  "run locally", which meant migraine's behaviour against an actual database
+  was verified only on whichever machine someone chose to run them by hand.
+
+  They now run as their own job, so a container image pull never delays unit
+  feedback while still gating the merge. The job runs the whole tree under the
+  tag rather than just the tagged packages: that build-tag combination is
+  otherwise never compiled in CI and can rot unnoticed.
+
+- **The linter runs in CI, over the whole repository.** `.golangci.yml` existed
+  and `task lint` existed, but no workflow ran either, so unlinted code could
+  merge. `pkg/` — the public API and the whole PostgreSQL linter, the largest
+  body of code here — was additionally excluded from linting by a "temporary
+  exclusion" with no expiry.
+
+  Both are gone: `.github/workflows/lint.yml` gates every push and pull
+  request, and the repository lints clean with `pkg/` included. The pin in
+  `Taskfile.yml` moved from v2.0.2 to v2.12.2 and now matches CI; the old pin
+  predated the Go 1.26 upgrade, and golangci-lint refuses to start when it was
+  built with an older Go than `go.mod` targets.
+
+  Getting there took 303 findings. Most were mechanical, but several linters
+  are excluded where satisfying them would make the code worse, each with the
+  reason written in `.golangci.yml` — notably `dupword`, whose autofix
+  shortened the deliberately repetitive fixtures that make a line long enough
+  for the long-line rule to have anything to test.
+
+- **`go mod tidy` is now a gate.** The test workflow ran it and moved on, so it
+  could never fail. It now fails on the resulting diff, matching the check that
+  already guards the generated sqlc code.
+
 ## [v1.2.1] - 2026-08-30
 
 ### Changed

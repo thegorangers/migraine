@@ -26,7 +26,8 @@ func NewReconciler(opts ...Option) *Reconciler {
 	}
 
 	return &Reconciler{
-		opts: o,
+		opts:     o,
+		recorded: nil,
 	}
 }
 
@@ -84,7 +85,7 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 	}
 
 	if changelogState == nil {
-		changelogState = &domains.Changelog{}
+		changelogState = &domains.Changelog{Revisions: nil}
 	}
 
 	// Build a map of existing migrations by name for quick lookup
@@ -114,7 +115,8 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 		}
 	}
 
-	if _err := r.opts.writer.WriteState(ctx, changelogState); _err != nil {
+	_err := r.opts.writer.WriteState(ctx, changelogState)
+	if _err != nil {
 		return fmt.Errorf("failed to write changelog: %w", _err)
 	}
 

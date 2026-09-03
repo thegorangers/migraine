@@ -3,7 +3,7 @@ package policy
 import "log/slog"
 
 type Option interface {
-	apply(*options)
+	apply(o *options)
 }
 
 type optionFunc func(*options)
@@ -16,7 +16,7 @@ type options struct {
 }
 
 func defaultOptions() options {
-	return options{logger: slog.Default()}
+	return options{logger: slog.Default(), settings: nil}
 }
 
 func WithLogger(l *slog.Logger) Option {

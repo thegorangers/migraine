@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,7 +52,9 @@ func TestBuilder_Build(t *testing.T) {
 		},
 		{
 			name: "config with DSN",
-			viperConfig: map[string]any{
+			// G101: a fixture DSN pointing at localhost. gosec attributes the
+			// finding to the literal, so the directive belongs here.
+			viperConfig: map[string]any{ //nolint:gosec
 				"dsn":    "postgres://user:pass@localhost:5432/db?sslmode=disable",
 				"source": "file",
 				"dir":    "migrations",
@@ -393,13 +396,8 @@ func TestBuilder_Build_YAMLFormatting(t *testing.T) {
 			lines := strings.Split(string(content), "\n")
 
 			for _, wantLine := range tt.wantLines {
-				found := false
-				for _, line := range lines {
-					if line == wantLine {
-						found = true
-						break
-					}
-				}
+				found := slices.Contains(lines, wantLine)
+
 				assert.True(t, found, "expected line not found: %q", wantLine)
 			}
 		})
@@ -512,7 +510,7 @@ func TestBuilder_Build_OverwritesExistingFile(t *testing.T) {
 	configFile := filepath.Join(tmpDir, "migraine.yaml")
 
 	// Create existing file with different content
-	err := os.WriteFile(configFile, []byte("old content"), 0o644)
+	err := os.WriteFile(configFile, []byte("old content"), 0o600)
 	require.NoError(t, err)
 
 	v := viper.New()
@@ -583,7 +581,7 @@ func TestBuilder_Build_SpacingLinterDefaults(t *testing.T) {
 		wantContains []string
 	}{
 		{
-			name: "spacing linter disabled shows commented defaults",
+			name:        "spacing linter disabled shows commented defaults",
 			viperConfig: map[string]any{},
 			wantContains: []string{
 				"# layout.spacing: # LT01 - Inappropriate spacing",

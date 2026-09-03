@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -54,6 +55,7 @@ func NewStateProvider(
 		migrationDir: migrationDir,
 		logger:       logger,
 		opts:         o,
+		plan:         nil,
 	}
 }
 
@@ -68,11 +70,11 @@ func (p *StateProvider) GetRevisionsNewerThanTag(ctx context.Context, tag string
 }
 
 // WriteState applies changes to database by comparing with current state
-func (p *StateProvider) WriteState(ctx context.Context, desired *domains.Changelog) error {
+func (p *StateProvider) WriteState(_ context.Context, _ *domains.Changelog) error {
 	// This would require a full reconciliation logic
 	// For now, this is a placeholder that should not be used directly
 	// The actual write operations happen through ApplyMigration/RollbackMigration
-	return fmt.Errorf("WriteState not implemented - use ApplyMigration/RollbackMigration instead")
+	return errors.New("WriteState not implemented - use ApplyMigration/RollbackMigration instead")
 }
 
 // ApplyMigration reads and executes .up.sql file, stores .down.sql in DB
@@ -81,7 +83,7 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migratio
 	p.logger.DebugContext(ctx, "Reading migration file", "name", migration.Name, "type", "up")
 
 	// Find the migration file by walking the directory
-	fileName := fmt.Sprintf("%s.up.sql", migration.Name)
+	fileName := migration.Name + ".up.sql"
 
 	filePath, err := utils.FindFile(p.migrationDir, fileName)
 	if err != nil {
@@ -96,7 +98,7 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migratio
 
 	// Best-effort read of .down.sql for storage in DB
 	downSQL := ""
-	downFileName := fmt.Sprintf("%s.down.sql", migration.Name)
+	downFileName := migration.Name + ".down.sql"
 
 	downFilePath, findErr := utils.FindFile(p.migrationDir, downFileName)
 	if findErr == nil {
@@ -109,7 +111,8 @@ func (p *StateProvider) ApplyMigration(ctx context.Context, tag string, migratio
 	p.logger.DebugContext(ctx, "Executing migration", "name", migration.Name)
 
 	// Delegate to repository with deploy tag
-	if err := p.repo.ApplyMigrationFromFile(ctx, tag, migration, string(content), downSQL); err != nil {
+	err = p.repo.ApplyMigrationFromFile(ctx, tag, migration, string(content), downSQL)
+	if err != nil {
 		return fmt.Errorf("failed to apply migration: %w", err)
 	}
 
@@ -152,23 +155,14 @@ func (p *StateProvider) RollbackMigration(ctx context.Context, tag string, migra
 			"name", migration.Name, "reason", resolved.Note)
 	}
 
-	if err := p.repo.RollbackMigrationFromFile(ctx, tag, migration, resolved.SQL); err != nil {
+	err = p.repo.RollbackMigrationFromFile(ctx, tag, migration, resolved.SQL)
+	if err != nil {
 		return fmt.Errorf("failed to rollback migration: %w", err)
 	}
 
 	p.logger.InfoContext(ctx, "Migration rolled back successfully", "name", migration.Name)
 
 	return nil
-}
-
-// resolveDown picks the down migration for name, honouring a plan made for
-// the whole rollback set when one exists.
-func (p *StateProvider) resolveDown(name, snapshot string) (downsource.Resolved, error) {
-	if planned, ok := p.plan[name]; ok {
-		return planned, nil
-	}
-
-	return downsource.Resolve(p.opts.historyDir, name, snapshot)
 }
 
 // PlanRollback resolves the whole rollback set up front so that a catalogue
@@ -200,4 +194,14 @@ func (p *StateProvider) PlanRollback(
 	p.plan = plan
 
 	return nil
+}
+
+// resolveDown picks the down migration for name, honouring a plan made for
+// the whole rollback set when one exists.
+func (p *StateProvider) resolveDown(name, snapshot string) (downsource.Resolved, error) {
+	if planned, ok := p.plan[name]; ok {
+		return planned, nil
+	}
+
+	return downsource.Resolve(p.opts.historyDir, name, snapshot)
 }

@@ -20,6 +20,17 @@ linters:
     - err113 # temporary disabled
     - funlen # temporary disabled
     - nestif # temporary disabled
+    # Deprecated in golangci-lint v2: `default: all` still switches them on, so
+    # every finding gets reported twice — once by the old linter and once by
+    # its replacement. Disable the old name; the v2 linter stays enabled.
+    - wsl # replaced by wsl_v5
+    - gomodguard # replaced by gomodguard_v2
+    # dupword collapses repeated words. The SQL linter's fixtures repeat words
+    # deliberately — "very very very ..." is how a test line is made longer
+    # than the limit it is testing — so its autofix silently shortens the input
+    # until the case proves nothing. Caught here when a fixed test flipped to
+    # green against truncated data.
+    - dupword
   settings:
     depguard:
       rules:
@@ -37,6 +48,12 @@ linters:
             - github.com/samber/lo
             - gopkg.in/yaml.v3
             - go.uber.org/goleak
+            # The SQL linter under pkg/ needs these. They were missing because
+            # pkg/ was excluded from linting when this list was written, so
+            # depguard never saw its imports.
+            - github.com/antlr4-go/antlr/v4
+            - go.uber.org/multierr
+            - go.uber.org/atomic
     godot:
       scope: toplevel
       period: false
@@ -48,13 +65,76 @@ linters:
       - common-false-positives
       - legacy
       - std-error-handling
+    rules:
+      # A test fixture that names only the fields the case is about states its
+      # intent; padding it with every zero-valued field hides that intent
+      # behind noise. exhaustruct is about production structs growing a field
+      # nobody filled in — a risk a table-driven test does not carry.
+      - path: _test\.go
+        linters:
+          - exhaustruct
+      # Repeated literals in table-driven tests are the data under test. A
+      # constant named testMigrationName1 reads worse at the call site than
+      # "mig_1" does, and the indirection buys nothing: the value is used once
+      # per case and never has to agree with anything outside the table.
+      - path: _test\.go
+        linters:
+          - goconst
+      # The SQL linter's fixtures are deliberately bad SQL — that is the input
+      # under test. unqueryvet objecting to `SELECT *` there is objecting to
+      # the test data, not to a query this project runs.
+      - path: pkg/lint/.*_test\.go
+        linters:
+          - unqueryvet
+          # The fixtures are long on purpose: a line has to exceed the limit
+          # for the case testing that limit to mean anything.
+          - lll
+          # Table-driven cases carry the ctx they are run with. containedctx is
+          # about a context stored on a long-lived struct, which a test table
+          # is not.
+          - containedctx
+      # Two policy checkers that enforce different rules end up structurally
+      # identical — same ANTLR walk, different node type. Merging them to
+      # satisfy dupl would couple rules that have no reason to change together.
+      - path: pkg/lint/drivers/postgresql/policy/
+        linters:
+          - dupl
+      - path: _test\.go
+        linters:
+          - dupl
+          # A table-driven case carrying the ctx it runs with is the test
+          # table, not a context stashed on a long-lived struct.
+          - containedctx
+          # maintidx scores a long table of cases as unmaintainable. A table
+          # is meant to grow one row per case; that is the format working.
+          - maintidx
+      # The rule walkers implement an ANTLR listener over PostgreSQL grammar
+      # nodes: the branching is the grammar's shape, and splitting a walk into
+      # helpers to lower a score scatters logic that is read as one traversal.
+      - path: pkg/lint/drivers/postgresql/layout/
+        linters:
+          - gocognit
+      # ST1005 reads the errFormat template ("L:\t%d | P:\t%d | C:\t%s | %w")
+      # as a capitalized error sentence. It is the linter's output format shown
+      # to a user — L for line, P for position, C for code — not prose, and
+      # lowercasing it would change what people read in their terminal.
+      - path: pkg/lint/drivers/postgresql/layout/
+        text: "ST1005"
+        linters:
+          - staticcheck
+      # ExitWith_clause and friends implement the listener interface ANTLR
+      # generates from the PostgreSQL grammar. The names are the grammar's, not
+      # ours; renaming them to Go style would stop implementing the interface.
+      - path: pkg/lint/drivers/postgresql/
+        text: "var-naming: don't use underscores in Go names"
+        linters:
+          - revive
     paths:
       - tmp
       - third_party$
       - builtin$
       - examples$
       - internal/pkg
-      - pkg # temporary exclusion
 formatters:
   enable:
     - gci
@@ -75,4 +155,3 @@ formatters:
       - builtin$
       - examples$
       - internal/pkg
-      - pkg # temporary exclusion

@@ -46,16 +46,19 @@ type mockSQLExecutor struct {
 
 func (m *mockSQLExecutor) ExecSQL(_ context.Context, sql string, inTransaction bool) error {
 	m.execCalls = append(m.execCalls, execCall{sql: sql, inTx: inTransaction})
+
 	return m.execErr
 }
 
 func (m *mockSQLExecutor) RecordMigration(_ context.Context, tag, name, checksum, downSQL string) error {
 	m.recordCalls = append(m.recordCalls, recordCall{tag: tag, name: name, checksum: checksum, downSQL: downSQL})
+
 	return m.recordErr
 }
 
 func (m *mockSQLExecutor) DeleteMigration(_ context.Context, tag, name string) error {
 	m.deleteCalls = append(m.deleteCalls, deleteCall{tag: tag, name: name})
+
 	return m.deleteErr
 }
 
@@ -66,6 +69,7 @@ func (m *mockSQLExecutor) GetDownSQL(_ context.Context, tag, name string) (strin
 
 	if m.downSQL != nil {
 		key := tag + "/" + name
+
 		return m.downSQL[key], nil
 	}
 
@@ -80,7 +84,7 @@ func writeFile(t *testing.T, dir, name, content string) {
 	t.Helper()
 
 	require.NoError(t, os.MkdirAll(dir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600))
 }
 
 // --- ApplyMigration tests ---
@@ -175,7 +179,7 @@ func TestApplyMigration_HashNil(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, mock.recordCalls, 1)
-	assert.Equal(t, "", mock.recordCalls[0].checksum)
+	assert.Empty(t, mock.recordCalls[0].checksum)
 }
 
 func TestApplyMigration_TagPassedThrough(t *testing.T) {
@@ -237,7 +241,7 @@ func TestApplyMigration_ExecSQLError(t *testing.T) {
 
 	err := executor.ApplyMigration(t.Context(), "v1", migration)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, execErr)
+	require.ErrorIs(t, err, execErr)
 	// RecordMigration should NOT have been called
 	assert.Empty(t, mock.recordCalls)
 }
@@ -259,7 +263,7 @@ func TestApplyMigration_RecordMigrationError(t *testing.T) {
 
 	err := executor.ApplyMigration(t.Context(), "v1", migration)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, recordErr)
+	require.ErrorIs(t, err, recordErr)
 	// ExecSQL was called successfully
 	require.Len(t, mock.execCalls, 1)
 }
@@ -409,7 +413,7 @@ func TestRollbackMigration_ExecSQLError(t *testing.T) {
 
 	err := executor.RollbackMigration(t.Context(), "v1", migration)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, execErr)
+	require.ErrorIs(t, err, execErr)
 	// DeleteMigration should NOT have been called
 	assert.Empty(t, mock.deleteCalls)
 }
@@ -434,7 +438,7 @@ func TestRollbackMigration_DeleteMigrationError(t *testing.T) {
 
 	err := executor.RollbackMigration(t.Context(), "v1", migration)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, deleteErr)
+	require.ErrorIs(t, err, deleteErr)
 	// ExecSQL was called successfully
 	require.Len(t, mock.execCalls, 1)
 }
@@ -565,7 +569,7 @@ func TestApplyMigration_NoDownFile_StoresEmpty(t *testing.T) {
 
 	// RecordMigration called with empty down_sql
 	require.Len(t, mock.recordCalls, 1)
-	assert.Equal(t, "", mock.recordCalls[0].downSQL)
+	assert.Empty(t, mock.recordCalls[0].downSQL)
 }
 
 func TestRollbackMigration_ReadsDownSQLFromDB(t *testing.T) {
@@ -636,4 +640,61 @@ func TestRollbackMigration_GetDownSQLError_ReturnsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "db connection lost")
 	assert.Empty(t, mock.execCalls)
 	assert.Empty(t, mock.deleteCalls)
+}
+
+// A rollback replaying CONCURRENTLY statements must not be wrapped in a
+// transaction — PostgreSQL rejects CREATE/DROP INDEX CONCURRENTLY inside one.
+// The decision has to come from the SQL being executed: on the rollback path
+// the down_sql is read out of the database, and the changelog entry describing
+// it is often gone, so an opinion recorded beside the migration cannot answer.
+func TestRollbackMigration_ConcurrentlyRunsOutsideTransaction(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	mock := &mockSQLExecutor{
+		downSQL: map[string]string{
+			"v1.0.0/add_index": "DROP INDEX CONCURRENTLY idx_users_email;",
+		},
+	}
+	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
+
+	// No Transactional block — exactly the case where the old form answered
+	// "true" and wrapped the statement in a transaction that cannot run it.
+	migration := &domains.Migration{Name: "add_index"}
+
+	err := executor.RollbackMigration(t.Context(), "v1.0.0", migration)
+	require.NoError(t, err)
+
+	require.Len(t, mock.execCalls, 1)
+	assert.False(t, mock.execCalls[0].inTx,
+		"CONCURRENTLY rollback must run outside a transaction")
+}
+
+// An explicit transactional block still wins over what the SQL looks like:
+// declaring the setting is how anything the detector does not recognise gets
+// handled.
+func TestRollbackMigration_ExplicitTransactionalBeatsSQLDetection(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	mock := &mockSQLExecutor{
+		downSQL: map[string]string{
+			"v1.0.0/add_index": "DROP INDEX CONCURRENTLY idx_users_email;",
+		},
+	}
+	executor := changelogtodb.NewFileMigrationExecutor(dir, mock, nil)
+
+	migration := &domains.Migration{
+		Name:          "add_index",
+		Transactional: &domains.TxConfig{Up: true, Down: true},
+	}
+
+	err := executor.RollbackMigration(t.Context(), "v1.0.0", migration)
+	require.NoError(t, err)
+
+	require.Len(t, mock.execCalls, 1)
+	assert.True(t, mock.execCalls[0].inTx,
+		"an explicit transactional.down must be honoured over SQL detection")
 }

@@ -7,6 +7,16 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/thegorangers/migraine/pkg/lint/drivers/postgresql"
+)
+
+// configFlag and helpFlag name flags that never belong in the generated file:
+// one names the file being generated, the other is cobra's own.
+const (
+	configFlag = "config"
+	helpFlag   = "help"
+	nameFlag   = "name"
 )
 
 const (
@@ -122,7 +132,7 @@ func (b *Builder) buildLinters() map[string]map[string]any {
 // isExcluded checks if a flag should be excluded from config using switch
 func (b *Builder) isExcluded(flag string) bool {
 	switch flag {
-	case "config", "help", "name":
+	case configFlag, helpFlag, nameFlag:
 		return true
 	default:
 		return false
@@ -132,35 +142,35 @@ func (b *Builder) isExcluded(flag string) bool {
 // getLinterComment returns the comment for a linter rule
 func (b *Builder) getLinterComment(linterName string) string {
 	switch linterName {
-	case "layout.spacing":
+	case postgresql.LayoutSpacing:
 		return "# LT01 - Inappropriate spacing"
-	case "layout.indent":
+	case postgresql.LayoutIndent:
 		return "# LT02 - Incorrect indentation"
-	case "layout.operators":
+	case postgresql.LayoutOperators:
 		return "# LT03 - Operators should follow a standard for being before/after newlines"
-	case "layout.commas":
+	case postgresql.LayoutCommas:
 		return "# LT04 - Commas should follow a standard for being before/after newlines"
-	case "layout.long_lines":
+	case postgresql.LayoutLongLines:
 		return "# LT05 - Line is too long"
-	case "layout.functions":
+	case postgresql.LayoutFunctions:
 		return "# LT06 - Function spacing"
-	case "layout.cte_bracket":
+	case postgresql.LayoutCTEBracket:
 		return "# LT07 - CTE bracket positioning"
-	case "layout.cte_newline":
+	case postgresql.LayoutCTENewline:
 		return "# LT08 - CTE newlines"
-	case "layout.select_targets":
+	case postgresql.LayoutSelectTargets:
 		return "# LT09 - SELECT targets should be on a new line unless there is only one select target"
-	case "layout.select_modifiers":
+	case postgresql.LayoutSelectModifiers:
 		return "# LT10 - SELECT modifiers (e.g. DISTINCT) must be on the same line as SELECT"
-	case "layout.set_operators":
+	case postgresql.LayoutSetOperators:
 		return "# LT11 - Set operators should be surrounded by newlines"
-	case "layout.end_of_file":
+	case postgresql.LayoutEndOfFile:
 		return "# LT12 - Files must end with a single trailing newline"
-	case "layout.start_of_file":
+	case postgresql.LayoutStartOfFile:
 		return "# LT13 - Files must not begin with newlines or whitespace"
-	case "layout.keyword_newline":
+	case postgresql.LayoutKeywordNewline:
 		return "# LT14 - Inconsistent newline before keyword"
-	case "layout.newlines":
+	case postgresql.LayoutNewlines:
 		return "# LT15 - Multiple consecutive newlines"
 	default:
 		return ""
@@ -170,32 +180,32 @@ func (b *Builder) getLinterComment(linterName string) string {
 // getLinterDefaults returns default values for a specific linter
 func (b *Builder) getLinterDefaults(linterName string) map[string]any {
 	switch linterName {
-	case "layout.spacing":
+	case postgresql.LayoutSpacing:
 		return map[string]any{
 			"align_types":         false,
 			"align_default":       false,
 			"align_nullabilities": false,
 		}
-	case "layout.indent":
+	case postgresql.LayoutIndent:
 		return map[string]any{
 			"indent_unit":    "space",
 			"tab_space_size": defaultIndent,
 		}
-	case "layout.operators":
+	case postgresql.LayoutOperators:
 		return map[string]any{
 			"line_position": "leading",
 		}
-	case "layout.commas":
+	case postgresql.LayoutCommas:
 		return map[string]any{
 			"line_position": "trailing",
 		}
-	case "layout.long_lines":
+	case postgresql.LayoutLongLines:
 		return map[string]any{
 			"max_line_length":        defaultMaxLineLength,
 			"ignore_comment_clauses": true,
 			"ignore_comment_lines":   true,
 		}
-	case "layout.select_targets":
+	case postgresql.LayoutSelectTargets:
 		return map[string]any{
 			"wildcard_policy": "single",
 		}
@@ -207,21 +217,21 @@ func (b *Builder) getLinterDefaults(linterName string) map[string]any {
 // getAllLinterNames returns all supported linter names
 func (b *Builder) getAllLinterNames() []string {
 	return []string{
-		"layout.spacing",
-		"layout.indent",
-		"layout.operators",
-		"layout.commas",
-		"layout.long_lines",
-		"layout.functions",
-		"layout.cte_bracket",
-		"layout.cte_newline",
-		"layout.select_targets",
-		"layout.select_modifiers",
-		"layout.set_operators",
-		"layout.end_of_file",
-		"layout.start_of_file",
-		"layout.keyword_newline",
-		"layout.newlines",
+		postgresql.LayoutSpacing,
+		postgresql.LayoutIndent,
+		postgresql.LayoutOperators,
+		postgresql.LayoutCommas,
+		postgresql.LayoutLongLines,
+		postgresql.LayoutFunctions,
+		postgresql.LayoutCTEBracket,
+		postgresql.LayoutCTENewline,
+		postgresql.LayoutSelectTargets,
+		postgresql.LayoutSelectModifiers,
+		postgresql.LayoutSetOperators,
+		postgresql.LayoutEndOfFile,
+		postgresql.LayoutStartOfFile,
+		postgresql.LayoutKeywordNewline,
+		postgresql.LayoutNewlines,
 	}
 }
 
@@ -234,21 +244,21 @@ func (b *Builder) writeConfigToFile(ctx context.Context, cfg *Config) error {
 
 	// Write main config fields
 	if cfg.DSN != "" {
-		sb.WriteString(fmt.Sprintf("dsn: %s\n", b.quoteIfNeeded(cfg.DSN)))
+		fmt.Fprintf(&sb, "dsn: %s\n", b.quoteIfNeeded(cfg.DSN))
 	} else {
 		sb.WriteString("# dsn: postgres://user:password@localhost:5432/dbname?sslmode=disable\n")
 	}
 
 	if cfg.Source != "" {
-		sb.WriteString(fmt.Sprintf("source: %s\n", cfg.Source))
+		fmt.Fprintf(&sb, "source: %s\n", cfg.Source)
 	}
 
 	if cfg.Dir != "" {
-		sb.WriteString(fmt.Sprintf("dir: %s\n", cfg.Dir))
+		fmt.Fprintf(&sb, "dir: %s\n", cfg.Dir)
 	}
 
 	if cfg.Strict {
-		sb.WriteString(fmt.Sprintf("strict: %t\n", cfg.Strict))
+		fmt.Fprintf(&sb, "strict: %t\n", cfg.Strict)
 	}
 
 	// Write logger section
@@ -266,24 +276,24 @@ func (b *Builder) writeLoggerSection(sb *strings.Builder, logger *LoggerConfig) 
 	sb.WriteString("\nlogger:\n")
 
 	if logger != nil && logger.Handler != "" {
-		sb.WriteString(fmt.Sprintf("    handler: %s\n", logger.Handler))
+		fmt.Fprintf(sb, "    handler: %s\n", logger.Handler)
 	} else {
 		sb.WriteString("    handler: json\n")
 	}
 
 	if logger != nil && logger.Level != 0 {
-		sb.WriteString(fmt.Sprintf("    level: %d\n", logger.Level))
+		fmt.Fprintf(sb, "    level: %d\n", logger.Level)
 	} else {
 		sb.WriteString("    # level: 0  # -4=DEBUG, 0=INFO, 4=WARN, 8=ERROR\n")
 	}
 
 	if logger != nil && logger.AddSource {
-		sb.WriteString(fmt.Sprintf("    add_source: %t\n", logger.AddSource))
+		fmt.Fprintf(sb, "    add_source: %t\n", logger.AddSource)
 	}
 }
 
 // writeLintersSection writes the linters configuration section
-func (b *Builder) writeLintersSection(ctx context.Context, sb *strings.Builder) {
+func (b *Builder) writeLintersSection(_ context.Context, sb *strings.Builder) {
 	sb.WriteString("\nlinters:\n")
 
 	enabledLinters := b.opts.viper.GetStringMap("linters")
@@ -293,7 +303,7 @@ func (b *Builder) writeLintersSection(ctx context.Context, sb *strings.Builder) 
 		for _, linterName := range b.getAllLinterNames() {
 			if settings, exists := enabledLinters[linterName]; exists {
 				comment := b.getLinterComment(linterName)
-				sb.WriteString(fmt.Sprintf("    %s: %s\n", linterName, comment))
+				fmt.Fprintf(sb, "    %s: %s\n", linterName, comment)
 
 				if settingsMap, ok := settings.(map[string]any); ok && len(settingsMap) > 0 {
 					b.writeSettings(sb, settingsMap, indentForLinters)
@@ -305,11 +315,11 @@ func (b *Builder) writeLintersSection(ctx context.Context, sb *strings.Builder) 
 	for _, linterName := range b.getAllLinterNames() {
 		if _, exists := enabledLinters[linterName]; !exists {
 			comment := b.getLinterComment(linterName)
-			sb.WriteString(fmt.Sprintf("    # %s: %s\n", linterName, comment))
+			fmt.Fprintf(sb, "    # %s: %s\n", linterName, comment)
 
 			if defaults := b.getLinterDefaults(linterName); defaults != nil {
 				for key, value := range defaults {
-					sb.WriteString(fmt.Sprintf("    #     %s: %v\n", key, value))
+					fmt.Fprintf(sb, "    #     %s: %v\n", key, value)
 				}
 			}
 		}
@@ -323,20 +333,20 @@ func (b *Builder) writeSettings(sb *strings.Builder, settings map[string]any, in
 	for key, value := range settings {
 		switch v := value.(type) {
 		case map[string]any:
-			sb.WriteString(fmt.Sprintf("%s%s:\n", indentStr, key))
+			fmt.Fprintf(sb, "%s%s:\n", indentStr, key)
 			b.writeSettings(sb, v, indent+defaultIndent)
 		case string:
-			sb.WriteString(fmt.Sprintf("%s%s: %s\n", indentStr, key, b.quoteIfNeeded(v)))
+			fmt.Fprintf(sb, "%s%s: %s\n", indentStr, key, b.quoteIfNeeded(v))
 		case bool:
-			sb.WriteString(fmt.Sprintf("%s%s: %t\n", indentStr, key, v))
+			fmt.Fprintf(sb, "%s%s: %t\n", indentStr, key, v)
 		case int, int32, int64:
-			sb.WriteString(fmt.Sprintf("%s%s: %d\n", indentStr, key, v))
+			fmt.Fprintf(sb, "%s%s: %d\n", indentStr, key, v)
 		case float32, float64:
-			sb.WriteString(fmt.Sprintf("%s%s: %v\n", indentStr, key, v))
+			fmt.Fprintf(sb, "%s%s: %v\n", indentStr, key, v)
 		default:
 			yamlBytes, err := yaml.Marshal(v)
 			if err == nil {
-				sb.WriteString(fmt.Sprintf("%s%s: %s\n", indentStr, key, strings.TrimSpace(string(yamlBytes))))
+				fmt.Fprintf(sb, "%s%s: %s\n", indentStr, key, strings.TrimSpace(string(yamlBytes)))
 			}
 		}
 	}

@@ -89,7 +89,7 @@ type DiffEntry struct {
 // ComputeDiff compares source (desired) with target (actual) and returns differences.
 // Uses map for O(1) lookups while iterating over ordered slices to preserve migration order.
 func ComputeDiff(source, target *domains.Changelog) *DiffResult {
-	result := &DiffResult{}
+	result := &DiffResult{Added: nil, Removed: nil, Modified: nil}
 
 	if source == nil && target == nil {
 		return result
@@ -108,6 +108,8 @@ func ComputeDiff(source, target *domains.Changelog) *DiffResult {
 			if targetMig == nil {
 				result.Added = append(result.Added, &DiffEntry{
 					Migration: srcMig,
+					OldHash:   nil,
+					NewHash:   nil,
 				})
 			} else if !srcMig.IsSame(targetMig) {
 				result.Modified = append(result.Modified, &DiffEntry{
@@ -128,6 +130,8 @@ func ComputeDiff(source, target *domains.Changelog) *DiffResult {
 			if _, exists := sourceMap[tgtMig.Name]; !exists {
 				result.Removed = append(result.Removed, &DiffEntry{
 					Migration: tgtMig,
+					OldHash:   nil,
+					NewHash:   nil,
 				})
 			}
 		}

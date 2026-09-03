@@ -27,7 +27,8 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 	cmd.Flags().StringP(consts.DirFlag, "d", "migrations", "Directory containing migrations")
 
-	if err := utils.BindFlags(v, cmd, consts.DirFlag); err != nil {
+	err = utils.BindFlags(v, cmd, consts.DirFlag)
+	if err != nil {
 		return nil, err
 	}
 

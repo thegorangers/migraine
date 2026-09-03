@@ -30,7 +30,6 @@ func TestEndOfFile_Lint(t *testing.T) {
 		input string
 	}
 
-	//nolint:exhaustruct
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		AddSource: true, Level: slog.LevelDebug,
 	}))
@@ -50,6 +49,7 @@ func TestEndOfFile_Lint(t *testing.T) {
 			},
 			wantErr: func(t assert.TestingT, err error, i ...any) bool {
 				slog.Default().Error(err.Error(), i...)
+
 				return assert.ErrorContains(t, err, layout.ErrMissingNewline.Error(), i...)
 			},
 		},
@@ -100,6 +100,7 @@ func TestEndOfFile_Lint(t *testing.T) {
 			},
 			wantErr: func(t assert.TestingT, err error, i ...any) bool {
 				slog.Default().Error(err.Error(), i...)
+
 				return assert.ErrorContains(t, err, layout.ErrMissingNewline.Error(), i...)
 			},
 		},

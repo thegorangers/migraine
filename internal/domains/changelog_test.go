@@ -15,10 +15,13 @@ func writeChangelog(t *testing.T, body string) string {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "changelog.yml")
 	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+
 	return path
 }
 
 func TestChangelog_ReadFrom_HappyPath(t *testing.T) {
+	t.Parallel()
+
 	path := writeChangelog(t, `revisions:
   - name: 0001_create_items
     hash:
@@ -27,6 +30,7 @@ func TestChangelog_ReadFrom_HappyPath(t *testing.T) {
 `)
 
 	var c domains.Changelog
+
 	got, err := c.ReadFrom(path)
 	require.NoError(t, err)
 	require.Len(t, got.Revisions, 1)
@@ -42,12 +46,15 @@ func TestChangelog_ReadFrom_HappyPath(t *testing.T) {
 // revision into a single map slot and re-added the real files alongside,
 // inflating the migration plan and breaking apply on `.up.sql not found`.
 func TestChangelog_ReadFrom_LegacySchema_RejectsEmptyName(t *testing.T) {
+	t.Parallel()
+
 	path := writeChangelog(t, `revisions:
   - id: 0001_create_items
     h1: ""
 `)
 
 	var c domains.Changelog
+
 	_, err := c.ReadFrom(path)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "field id not found")
@@ -57,6 +64,8 @@ func TestChangelog_ReadFrom_LegacySchema_RejectsEmptyName(t *testing.T) {
 // correct schema, a missing/empty `name:` is treated as malformed rather
 // than silently absorbed.
 func TestChangelog_ReadFrom_EmptyName_Rejected(t *testing.T) {
+	t.Parallel()
+
 	path := writeChangelog(t, `revisions:
   - name: ""
     hash:
@@ -65,13 +74,17 @@ func TestChangelog_ReadFrom_EmptyName_Rejected(t *testing.T) {
 `)
 
 	var c domains.Changelog
+
 	_, err := c.ReadFrom(path)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "empty name")
 }
 
 func TestChangelog_ReadFrom_MissingFile_ReturnsEmpty(t *testing.T) {
+	t.Parallel()
+
 	var c domains.Changelog
+
 	got, err := c.ReadFrom(filepath.Join(t.TempDir(), "no-such.yml"))
 	require.NoError(t, err)
 	require.Empty(t, got.Revisions)

@@ -37,23 +37,24 @@ func (r *Repo) WithTx(ctx context.Context, f func(_ goose_revisions.Querier) err
 		return err
 	}
 
-	if _err := f(r.source.WithTx(tx)); _err != nil {
+	_err := f(r.source.WithTx(tx))
+	if _err != nil {
 		return errors.Join(_err, tx.Rollback(ctx))
 	}
 
 	return tx.Commit(ctx)
 }
 
-func (r *Repo) GetGooseRevisions(ctx context.Context) ([]*GooseRevision, error) {
+func (r *Repo) GetGooseRevisions(ctx context.Context) ([]*Revision, error) {
 	rows, err := r.source.GetGooseRevisions(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	gooseRevisions := make([]*GooseRevision, 0, len(rows))
+	gooseRevisions := make([]*Revision, 0, len(rows))
 
 	for _, row := range rows {
-		gooseRevisions = append(gooseRevisions, &GooseRevision{
+		gooseRevisions = append(gooseRevisions, &Revision{
 			ID:        row.ID,
 			VersionID: row.VersionID,
 			IsApplied: row.IsApplied,

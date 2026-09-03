@@ -12,6 +12,10 @@ type Option[T any] interface {
 
 type optionFunc[T any] func(*options[T])
 
+// apply satisfies Option[T]. `unused` cannot see that through the generic
+// interface and reports it as dead; removing it breaks every With* option.
+//
+//nolint:unused
 func (f optionFunc[T]) apply(o *options[T]) {
 	f(o)
 }
@@ -28,8 +32,13 @@ type options[T any] struct {
 }
 
 func defaultOptions[T any]() options[T] {
+	var zero T
+
 	return options[T]{
-		challenge: func(s string) T {
+		defaultValue:  zero,
+		message:       "",
+		autoReadStdin: false,
+		challenge: func(_ string) T {
 			var t T
 
 			return t

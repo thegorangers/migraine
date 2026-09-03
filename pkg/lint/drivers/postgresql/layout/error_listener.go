@@ -10,11 +10,12 @@ import (
 
 type ErrorListener struct {
 	*antlr.DefaultErrorListener
+
 	logger *slog.Logger
 }
 
 func NewErrorListener(logger *slog.Logger) *ErrorListener {
-	return &ErrorListener{logger: logger}
+	return &ErrorListener{DefaultErrorListener: nil, logger: logger}
 }
 
 func (e *ErrorListener) SyntaxError(

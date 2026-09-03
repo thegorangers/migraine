@@ -2,6 +2,7 @@ package create
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,7 +37,7 @@ func New(opts ...Option) *UseCase {
 // Execute creates a new migration file and updates the changelog.
 func (uc *UseCase) Execute(ctx context.Context) error {
 	if uc.opts.migrationName == "" {
-		return fmt.Errorf("migration name cannot be empty")
+		return errors.New("migration name cannot be empty")
 	}
 
 	counter, width, err := nextCounter(uc.opts.migrationDir)
@@ -51,7 +52,8 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	// catalogue without a VERSION file keeps its files at the root.
 	folder := uc.opts.folder
 	if folder == "" {
-		if folder, err = versionDir(uc.opts.migrationDir); err != nil {
+		folder, err = versionDir(uc.opts.migrationDir)
+		if err != nil {
 			return err
 		}
 	}
@@ -61,12 +63,15 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 		targetDir = filepath.Join(uc.opts.migrationDir, folder)
 	}
 
-	if err := os.MkdirAll(targetDir, migrationDirMode); err != nil {
+	err = os.MkdirAll(targetDir, migrationDirMode)
+	if err != nil {
 		return fmt.Errorf("failed to create migration directory: %w", err)
 	}
 
 	upFilePath := filepath.Join(targetDir, fullName+".up.sql")
-	if err := uc.createMigrationFile(upFilePath, migrationTemplate); err != nil {
+
+	err = uc.createMigrationFile(upFilePath, migrationTemplate)
+	if err != nil {
 		return err
 	}
 
@@ -76,13 +81,16 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	// executing a comment and deleting the revision row — schema untouched,
 	// record gone. An empty file is honestly empty.
 	downFilePath := filepath.Join(targetDir, fullName+".down.sql")
-	if err := uc.createMigrationFile(downFilePath, ""); err != nil {
+
+	err = uc.createMigrationFile(downFilePath, "")
+	if err != nil {
 		return err
 	}
 
 	uc.opts.logger.InfoContext(ctx, "Created migration files", "up", upFilePath, "down", downFilePath)
 
-	if err := uc.updateChangelog(ctx, fullName); err != nil {
+	err = uc.updateChangelog(ctx, fullName)
+	if err != nil {
 		return fmt.Errorf("failed to update changelog: %w", err)
 	}
 
@@ -95,13 +103,15 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 
 // createMigrationFile creates a single migration file.
 func (uc *UseCase) createMigrationFile(path, content string) error {
-	if _, err := os.Stat(path); err == nil {
+	_, err := os.Stat(path)
+	if err == nil {
 		return fmt.Errorf("file '%s' already exists", path)
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("stat error for file %s: %w", path, err)
 	}
 
-	if err := os.WriteFile(path, []byte(content), migrationFileMode); err != nil {
+	err = os.WriteFile(path, []byte(content), migrationFileMode)
+	if err != nil {
 		return fmt.Errorf("failed to create file %s: %w", path, err)
 	}
 
@@ -113,18 +123,20 @@ func (uc *UseCase) updateChangelog(ctx context.Context, name string) error {
 
 	switch {
 	case os.IsNotExist(err):
-		changelog = &domains.Changelog{}
+		changelog = &domains.Changelog{Revisions: nil}
 	case err != nil:
 		return err
 	}
 
 	changelog.Add(name)
 
-	if _err := changelog.WriteTo(filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile)); _err != nil {
+	_err := changelog.WriteTo(filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile))
+	if _err != nil {
 		return _err
 	}
 
-	uc.opts.logger.InfoContext(ctx, "Updated changelog", "file", filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile))
+	uc.opts.logger.InfoContext(ctx, "Updated changelog",
+		"file", filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile))
 
 	return nil
 }

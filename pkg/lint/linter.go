@@ -20,6 +20,7 @@ type Linter struct {
 func NewLinter(opts ...Option) *Linter {
 	l := &Linter{
 		opts: defaultOptions(),
+		err:  atomic.Error{},
 	}
 
 	for _, opt := range opts {
@@ -35,6 +36,7 @@ func (l *Linter) Lint(ctx context.Context) error {
 
 func (l *Linter) lintContext(ctx context.Context) filepath.WalkFunc {
 	const driverName = "postgresql" // TODO: make driver name configurable
+
 	fs := &afero.Afero{Fs: l.opts.fs}
 
 	return func(path string, info os.FileInfo, err error) error {
@@ -50,7 +52,8 @@ func (l *Linter) lintContext(ctx context.Context) filepath.WalkFunc {
 				}
 
 				if driver, ok := l.opts.drivers[driverName]; ok {
-					if _dErr := driver.Lint(ctx, path, string(data)); _dErr != nil {
+					_dErr := driver.Lint(ctx, path, string(data))
+					if _dErr != nil {
 						l.err.Store(errors.Join(l.err.Load(), _dErr))
 					}
 

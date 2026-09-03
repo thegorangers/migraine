@@ -146,6 +146,7 @@ func TestFormat_CheckDoesNotWrite(t *testing.T) {
 
 	dir := t.TempDir()
 	write(t, dir, "0001_a.up.sql", sqlA)
+
 	before := "revisions:\n  - name: 0001_a\n"
 	write(t, dir, "changelog.yml", before)
 

@@ -28,6 +28,7 @@ JOIN bar USING(a)`
 		ctx   context.Context
 		input string
 	}
+
 	tests := []struct {
 		name    string
 		linter  *layout.Spacing

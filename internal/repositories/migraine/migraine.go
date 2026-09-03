@@ -16,6 +16,10 @@ import (
 	"github.com/thegorangers/migraine/internal/sqltext"
 )
 
+// unlockTimeout bounds the advisory-unlock call made on a background context,
+// so a cancelled apply cannot leave it waiting forever.
+const unlockTimeout = 5 * time.Second
+
 // applyLockKey is the int64 key passed to pg_advisory_lock to serialize
 // concurrent `migraine apply` invocations against the same database.
 //
@@ -61,39 +65,49 @@ func NewRepo(conn ConnectionPool) *Repo {
 // The returned release function MUST be called (deferred) to release the lock
 // and return the connection to the pool. We explicitly invoke pg_advisory_unlock
 // before Release() rather than relying on pool internals for teardown.
-func (r *Repo) AcquireApplySessionLock(ctx context.Context) (release func(), err error) {
+func (r *Repo) AcquireApplySessionLock(ctx context.Context) (func(), error) {
 	conn, err := r.conn.Acquire(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("acquire connection for apply lock: %w", err)
 	}
 
-	if _, lockErr := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", applyLockKey); lockErr != nil {
+	_, lockErr := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", applyLockKey)
+	if lockErr != nil {
 		conn.Release()
+
 		return nil, fmt.Errorf("acquire apply lock: %w", lockErr)
 	}
 
-	return func() {
+	return func() { //nolint:contextcheck // detaching from the apply ctx is the point; see below
 		// Best-effort unlock; if it fails (e.g. connection already broken), the
 		// lock auto-releases when the underlying TCP session closes. We still
 		// always return the conn to the pool.
 		// Use a background ctx for unlock so cancellation of the apply ctx does
 		// not strand the lock on a still-healthy connection.
-		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		unlockCtx, cancel := context.WithTimeout(context.Background(), unlockTimeout)
 		defer cancel()
+
 		_, _ = conn.Exec(unlockCtx, "SELECT pg_advisory_unlock($1)", applyLockKey)
 		conn.Release()
 	}, nil
 }
 
 func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
-	if err := r.source.CreateUUIDExtension(ctx); err != nil {
+	err := r.source.CreateUUIDExtension(ctx)
+	if err != nil {
 		return err
 	}
 
-	//nolint:exhaustruct
-	if err := r.WithTx(ctx, func(querier revisions.Querier) error {
+	err = r.WithTx(ctx, func(querier revisions.Querier) error {
 		return querier.CreateMigraineRevisionsTable(ctx)
-	}, pgx.TxOptions{}); err != nil {
+	}, pgx.TxOptions{
+		IsoLevel:       "",
+		AccessMode:     "",
+		DeferrableMode: "",
+		BeginQuery:     "",
+		CommitQuery:    "",
+	})
+	if err != nil {
 		return err
 	}
 
@@ -113,11 +127,12 @@ func (r *Repo) GetRevisions(ctx context.Context) (*domains.Changelog, error) {
 
 	changelog := new(domains.Changelog)
 	for i := range dbRevisions {
-		//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
 		changelog.Revisions = append(changelog.Revisions, &domains.Migration{
-			Name: dbRevisions[i].Name,
+			Name:          dbRevisions[i].Name,
+			Transactional: nil,
 			Hash: &domains.MigrationHash{
-				Up: dbRevisions[i].Checksum,
+				Up:   dbRevisions[i].Checksum,
+				Down: "",
 			},
 		})
 	}
@@ -131,7 +146,8 @@ func (r *Repo) WithTx(ctx context.Context, f func(_ revisions.Querier) error, op
 		return err
 	}
 
-	if _err := f(r.source.WithTx(tx)); _err != nil {
+	_err := f(r.source.WithTx(tx))
+	if _err != nil {
 		return errors.Join(_err, tx.Rollback(ctx))
 	}
 
@@ -142,33 +158,20 @@ func (r *Repo) ExecMigration(ctx context.Context, migration string, isTxQuery bo
 	if isTxQuery {
 		return r.execInTx(ctx, func(tx pgx.Tx, _ revisions.Querier) error {
 			_, err := tx.Exec(ctx, migration)
+
 			return err
-		}, pgx.TxOptions{})
+		}, pgx.TxOptions{
+			IsoLevel:       "",
+			AccessMode:     "",
+			DeferrableMode: "",
+			BeginQuery:     "",
+			CommitQuery:    "",
+		})
 	}
 
 	_, err := r.conn.Exec(ctx, migration)
 
 	return err
-}
-
-// execInTx runs fn inside a transaction, passing both the raw tx (for arbitrary SQL)
-// and a sqlc Querier bound to the tx (for generated queries). On error, the tx is
-// rolled back; otherwise it is committed.
-func (r *Repo) execInTx(
-	ctx context.Context,
-	fn func(tx pgx.Tx, q revisions.Querier) error,
-	opts pgx.TxOptions,
-) error {
-	tx, err := r.conn.BeginTx(ctx, opts)
-	if err != nil {
-		return err
-	}
-
-	if _err := fn(tx, r.source.WithTx(tx)); _err != nil {
-		return errors.Join(_err, tx.Rollback(ctx))
-	}
-
-	return tx.Commit(ctx)
 }
 
 // InsertRevision inserts a migration revision record
@@ -223,7 +226,7 @@ func (r *Repo) DeleteMigration(ctx context.Context, tag, name string) error {
 	})
 }
 
-// DBTX interface implementation - delegate to conn
+// Exec implements DBTX by delegating to the underlying connection.
 func (r *Repo) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	return r.conn.Exec(ctx, sql, args...)
 }
@@ -246,7 +249,10 @@ func (r *Repo) ApplyMigrationFromFile(
 	sqlContent string,
 	downSQL string,
 ) error {
-	inTransaction := migration.ShouldUseTransactionForUp()
+	// The statements are the argument, so ask them rather than the metadata:
+	// a CONCURRENTLY migration that declared nothing would otherwise be wrapped
+	// in a transaction PostgreSQL refuses to run it in.
+	inTransaction := migration.ShouldUseTransactionForUpSQL(sqlContent)
 
 	checksum := ""
 	if migration.Hash != nil {
@@ -271,24 +277,34 @@ func (r *Repo) ApplyMigrationFromFile(
 
 	if inTransaction {
 		return r.execInTx(ctx, func(tx pgx.Tx, q revisions.Querier) error {
-			if _, err := tx.Exec(ctx, sqlContent); err != nil {
-				return fmt.Errorf("failed to execute migration: %w", err)
+			_, execErr := tx.Exec(ctx, sqlContent)
+			if execErr != nil {
+				return fmt.Errorf("failed to execute migration: %w", execErr)
 			}
 
-			if err := q.InsertRevision(ctx, params); err != nil {
+			err := q.InsertRevision(ctx, params)
+			if err != nil {
 				return fmt.Errorf("failed to record migration: %w", err)
 			}
 
 			return nil
-		}, pgx.TxOptions{})
+		}, pgx.TxOptions{
+			IsoLevel:       "",
+			AccessMode:     "",
+			DeferrableMode: "",
+			BeginQuery:     "",
+			CommitQuery:    "",
+		})
 	}
 
 	// Non-transactional path (e.g. CREATE INDEX CONCURRENTLY): can't wrap in tx.
-	if _, err := r.conn.Exec(ctx, sqlContent); err != nil {
-		return fmt.Errorf("failed to execute migration: %w", err)
+	_, execErr := r.conn.Exec(ctx, sqlContent)
+	if execErr != nil {
+		return fmt.Errorf("failed to execute migration: %w", execErr)
 	}
 
-	if err := r.source.InsertRevision(ctx, params); err != nil {
+	err := r.source.InsertRevision(ctx, params)
+	if err != nil {
 		return fmt.Errorf("failed to record migration: %w", err)
 	}
 
@@ -319,16 +335,24 @@ func (r *Repo) RollbackMigrationFromFile(
 
 	if migration.ShouldUseTransactionForDownSQL(sqlContent) {
 		return r.execInTx(ctx, func(tx pgx.Tx, q revisions.Querier) error {
-			if _, err := tx.Exec(ctx, sqlContent); err != nil {
-				return fmt.Errorf("failed to execute rollback: %w", err)
+			_, execErr := tx.Exec(ctx, sqlContent)
+			if execErr != nil {
+				return fmt.Errorf("failed to execute rollback: %w", execErr)
 			}
 
-			if err := q.SoftDeleteRevisionByName(ctx, name); err != nil {
+			err := q.SoftDeleteRevisionByName(ctx, name)
+			if err != nil {
 				return fmt.Errorf("failed to retire revision record: %w", err)
 			}
 
 			return nil
-		}, pgx.TxOptions{}) //nolint:exhaustruct // defaults are intended
+		}, pgx.TxOptions{
+			IsoLevel:       "",
+			AccessMode:     "",
+			DeferrableMode: "",
+			BeginQuery:     "",
+			CommitQuery:    "",
+		})
 	}
 
 	// Statements such as DROP INDEX CONCURRENTLY cannot run inside a
@@ -336,7 +360,8 @@ func (r *Repo) RollbackMigrationFromFile(
 	// recoverable instead: such down migrations are required to be idempotent
 	// (DROP ... IF EXISTS), which lint enforces, so replaying after a failure
 	// between the halves succeeds rather than dead-ends.
-	if _, err := r.conn.Exec(ctx, sqlContent); err != nil {
+	_, err := r.conn.Exec(ctx, sqlContent)
+	if err != nil {
 		return fmt.Errorf("failed to execute rollback: %w", err)
 	}
 
@@ -366,9 +391,10 @@ func (r *Repo) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*dom
 
 	migrations := make([]*domains.Migration, 0, len(rows))
 	for _, row := range rows {
-		//nolint:exhaustruct // Hash computed at runtime, Transactional defaults to nil
 		migrations = append(migrations, &domains.Migration{
-			Name: row.Name,
+			Name:          row.Name,
+			Transactional: nil,
+			Hash:          nil,
 		})
 	}
 
@@ -392,4 +418,25 @@ func (r *Repo) BaselineUntaggedRevisions(ctx context.Context, tag string) (int64
 // rollback set for both, and only one of them is a mistake.
 func (r *Repo) ListActiveTags(ctx context.Context) ([]string, error) {
 	return r.source.ListActiveTags(ctx)
+}
+
+// execInTx runs fn inside a transaction, passing both the raw tx (for arbitrary SQL)
+// and a sqlc Querier bound to the tx (for generated queries). On error, the tx is
+// rolled back; otherwise it is committed.
+func (r *Repo) execInTx(
+	ctx context.Context,
+	fn func(tx pgx.Tx, q revisions.Querier) error,
+	opts pgx.TxOptions,
+) error {
+	tx, err := r.conn.BeginTx(ctx, opts)
+	if err != nil {
+		return err
+	}
+
+	_err := fn(tx, r.source.WithTx(tx))
+	if _err != nil {
+		return errors.Join(_err, tx.Rollback(ctx))
+	}
+
+	return tx.Commit(ctx)
 }

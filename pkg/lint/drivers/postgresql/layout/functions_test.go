@@ -17,6 +17,7 @@ func TestFunctions_Lint(t *testing.T) {
 		ctx   context.Context
 		input string
 	}
+
 	tests := []struct {
 		name    string
 		linter  *layout.Functions

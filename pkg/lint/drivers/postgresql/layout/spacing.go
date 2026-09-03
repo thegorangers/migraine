@@ -45,6 +45,7 @@ func (s *positionRangeSet) contains(line, col int) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -69,6 +70,7 @@ type columnInfo struct {
 type SpacingChecker struct {
 	ErrorChecker
 	*parser.BasePostgreSQLParserListener
+
 	tokens             antlr.TokenStream
 	alignTypes         bool
 	alignDefault       bool
@@ -83,6 +85,7 @@ type SpacingChecker struct {
 // - There should be a space after USING so that it's not confused for a function
 func (i *Spacing) Lint(ctx context.Context, input string) error {
 	const lintCode = "LT01"
+
 	i.opts.logger.DebugContext(ctx, "input data", slog.String("input", input))
 
 	stream := newTokenStream(input)
@@ -94,6 +97,7 @@ func (i *Spacing) Lint(ctx context.Context, input string) error {
 	stream.Fill()
 
 	var err error
+
 	tokens := stream.GetAllTokens()
 
 	for key := range tokens {
@@ -167,6 +171,7 @@ func (i *Spacing) getAlignTypes() bool {
 	if v, ok := i.opts.settings[alignTypesKey].(bool); ok {
 		return v
 	}
+
 	return false
 }
 
@@ -174,6 +179,7 @@ func (i *Spacing) getAlignDefault() bool {
 	if v, ok := i.opts.settings[alignDefaultKey].(bool); ok {
 		return v
 	}
+
 	return false
 }
 
@@ -181,6 +187,7 @@ func (i *Spacing) getAlignNullabilities() bool {
 	if v, ok := i.opts.settings[alignNullabilitiesKey].(bool); ok {
 		return v
 	}
+
 	return false
 }
 
@@ -193,11 +200,13 @@ func (i *Spacing) checkTableAlignment(_ context.Context, _ string, stream antlr.
 
 	walker := antlr.NewParseTreeWalker()
 	checker := &SpacingChecker{
-		tokens:             stream,
-		alignTypes:         i.getAlignTypes(),
-		alignDefault:       i.getAlignDefault(),
-		alignNullabilities: i.getAlignNullabilities(),
-		allowedRanges:      &positionRangeSet{},
+		tokens:                       stream,
+		alignTypes:                   i.getAlignTypes(),
+		alignDefault:                 i.getAlignDefault(),
+		alignNullabilities:           i.getAlignNullabilities(),
+		allowedRanges:                &positionRangeSet{ranges: nil},
+		ErrorChecker:                 ErrorChecker{err: nil},
+		BasePostgreSQLParserListener: nil,
 	}
 	walker.Walk(checker, tree)
 
@@ -251,6 +260,7 @@ func (c *SpacingChecker) ExitAltertablestmt(ctx *parser.AltertablestmtContext) {
 
 	// Extract column definitions from ADD COLUMN commands
 	var columns []columnInfo
+
 	for _, cmd := range cmdList {
 		// Check if this is an ADD COLUMN command
 		if cmd.ADD_P() == nil || cmd.COLUMN() == nil {
@@ -291,7 +301,9 @@ func (c *SpacingChecker) ExitAltertablestmt(ctx *parser.AltertablestmtContext) {
 			typeStartCol:    typeStart.GetColumn(),
 			typeEndCol:      typeStop.GetColumn() + len(typeStop.GetText()),
 			defaultStartCol: -1,
+			defaultEndCol:   0,
 			nullStartCol:    -1,
+			nullEndCol:      0,
 			line:            nameToken.GetLine(),
 		}
 
@@ -351,7 +363,9 @@ func (c *SpacingChecker) extractColumnDefs(list *parser.TableelementlistContext)
 			typeStartCol:    typeStart.GetColumn(),
 			typeEndCol:      typeStop.GetColumn() + len(typeStop.GetText()),
 			defaultStartCol: -1,
+			defaultEndCol:   0,
 			nullStartCol:    -1,
+			nullEndCol:      0,
 			line:            nameToken.GetLine(),
 		}
 
@@ -380,6 +394,7 @@ func (c *SpacingChecker) extractConstraintPositions(colDef *parser.ColumnDefCont
 		// Check for DEFAULT
 		if elem.DEFAULT() != nil {
 			defaultToken := elem.DEFAULT().GetSymbol()
+
 			col.defaultStartCol = defaultToken.GetColumn()
 			if elem.GetStop() != nil {
 				col.defaultEndCol = elem.GetStop().GetColumn() + len(elem.GetStop().GetText())
@@ -389,12 +404,14 @@ func (c *SpacingChecker) extractConstraintPositions(colDef *parser.ColumnDefCont
 		// Check for NOT NULL or NULL
 		if elem.NOT() != nil {
 			notToken := elem.NOT().GetSymbol()
+
 			col.nullStartCol = notToken.GetColumn()
 			if elem.GetStop() != nil {
 				col.nullEndCol = elem.GetStop().GetColumn() + len(elem.GetStop().GetText())
 			}
 		} else if elem.NULL_P() != nil {
 			nullToken := elem.NULL_P().GetSymbol()
+
 			col.nullStartCol = nullToken.GetColumn()
 			if elem.GetStop() != nil {
 				col.nullEndCol = elem.GetStop().GetColumn() + len(elem.GetStop().GetText())
@@ -410,6 +427,7 @@ func (c *SpacingChecker) checkTypeAlignment(columns []columnInfo) {
 		for _, col := range columns {
 			c.allowedRanges.add(col.line, col.nameEndCol, col.typeStartCol)
 		}
+
 		return
 	}
 
@@ -424,11 +442,13 @@ func (c *SpacingChecker) checkTypeAlignment(columns []columnInfo) {
 		for _, col := range columns {
 			c.allowedRanges.add(col.line, col.nameEndCol, col.typeStartCol)
 		}
+
 		return
 	}
 
 	// Not aligned - report error
 	var expectedCol int
+
 	maxCount := 0
 	for pos, count := range positions {
 		if count > maxCount {
@@ -455,6 +475,7 @@ func (c *SpacingChecker) checkTypeAlignment(columns []columnInfo) {
 func (c *SpacingChecker) checkDefaultAlignment(columns []columnInfo) {
 	// Filter to columns with DEFAULT
 	var withDefault []columnInfo
+
 	for _, col := range columns {
 		if col.defaultStartCol >= 0 {
 			withDefault = append(withDefault, col)
@@ -470,6 +491,7 @@ func (c *SpacingChecker) checkDefaultAlignment(columns []columnInfo) {
 		for _, col := range withDefault {
 			c.allowedRanges.add(col.line, col.typeEndCol, col.defaultStartCol)
 		}
+
 		return
 	}
 
@@ -484,11 +506,13 @@ func (c *SpacingChecker) checkDefaultAlignment(columns []columnInfo) {
 		for _, col := range withDefault {
 			c.allowedRanges.add(col.line, col.typeEndCol, col.defaultStartCol)
 		}
+
 		return
 	}
 
 	// Not aligned - report error
 	var expectedCol int
+
 	maxCount := 0
 	for pos, count := range positions {
 		if count > maxCount {
@@ -514,6 +538,7 @@ func (c *SpacingChecker) checkDefaultAlignment(columns []columnInfo) {
 func (c *SpacingChecker) checkNullabilityAlignment(columns []columnInfo) {
 	// Filter to columns with NOT NULL or NULL
 	var withNull []columnInfo
+
 	for _, col := range columns {
 		if col.nullStartCol >= 0 {
 			withNull = append(withNull, col)
@@ -533,8 +558,10 @@ func (c *SpacingChecker) checkNullabilityAlignment(columns []columnInfo) {
 				// DEFAULT comes before NOT NULL
 				spacingStart = col.defaultEndCol
 			}
+
 			c.allowedRanges.add(col.line, spacingStart, col.nullStartCol)
 		}
+
 		return
 	}
 
@@ -552,13 +579,16 @@ func (c *SpacingChecker) checkNullabilityAlignment(columns []columnInfo) {
 				// DEFAULT comes before NOT NULL
 				spacingStart = col.defaultEndCol
 			}
+
 			c.allowedRanges.add(col.line, spacingStart, col.nullStartCol)
 		}
+
 		return
 	}
 
 	// Not aligned - report error
 	var expectedCol int
+
 	maxCount := 0
 	for pos, count := range positions {
 		if count > maxCount {

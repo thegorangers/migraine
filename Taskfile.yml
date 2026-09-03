@@ -24,8 +24,17 @@ tasks:
   lint:
     silent: true
     cmds:
-      - golangci-lint version 2>/dev/null | grep -q v2.0.2 || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.0.2
-      - golangci-lint run ./... {{.CLI_ARGS}}
+      # Keep in step with .github/workflows/lint.yml. golangci-lint refuses to
+      # start when it was built with an older Go than go.mod targets, so this
+      # pin has to move with the Go version, not drift behind it.
+      - |
+        LINT="$(go env GOPATH)/bin/golangci-lint"
+        command -v golangci-lint >/dev/null 2>&1 && LINT="$(command -v golangci-lint)"
+        "$LINT" version 2>/dev/null | grep -q 2.12.2 || {
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
+          LINT="$(go env GOPATH)/bin/golangci-lint"
+        }
+        "$LINT" run ./... {{.CLI_ARGS}}
   test:
     silent: true
     cmds:

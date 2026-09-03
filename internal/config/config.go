@@ -12,7 +12,8 @@ type Config struct {
 
 // LoggerConfig represents logger configuration
 type LoggerConfig struct {
-	Handler   string `yaml:"handler,omitempty"`
-	Level     int    `yaml:"level,omitempty"`
-	AddSource bool   `yaml:"add_source,omitempty"`
+	Handler string `yaml:"handler,omitempty"`
+	Level   int    `yaml:"level,omitempty"`
+	//nolint:tagliatelle // add_source is the key people write in migraine.yml
+	AddSource bool `yaml:"add_source,omitempty"`
 }
