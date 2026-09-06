@@ -15,7 +15,7 @@ it — never by editing an applied migration, and never by hand-editing
 **The loop, in this order, every time:**
 
 ```bash
-make migration_create NAME=add_orders   # creates the .up.sql/.down.sql pair
+make migration_create MIGRATION_NAME=add_orders   # the .up.sql/.down.sql pair
 # write the SQL
 make migration_fmt                      # fills the hashes in changelog.yml
 git add migrations && git commit

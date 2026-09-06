@@ -81,7 +81,7 @@ The image is private exactly as the repository is, so it needs a one-time
 `docker login ghcr.io` with a PAT carrying `read:packages`. Making the
 repository public would remove the requirement rather than move it.
 
-Service Makefiles wrap this as `make migration_create NAME=…` and
+Service Makefiles wrap this as `make migration_create MIGRATION_NAME=…` and
 `make migration_fmt`, which also pins the version the fleet runs.
 
 ## `migraine fmt`
