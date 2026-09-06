@@ -36,7 +36,7 @@ If a service's Makefile has the targets, prefer them — they pin the migraine
 version the rest of the fleet runs:
 
 ```bash
-make migration_create NAME=add_orders
+make migration_create MIGRATION_NAME=add_orders
 # write the SQL
 make migration_fmt
 ```

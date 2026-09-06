@@ -37,18 +37,20 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 	//nolint:exhaustruct
 	cmd := &cobra.Command{
 		Use:   "apply",
-		Short: "Apply migration changes to synchronize local_to_changelog files, changelog, and changelog_to_db",
-		Long: `Apply performs reconciliation between three states:
-  1. Local migration files (source of truth for new migrations)
-  2. changelog.yml (tracked state)
-  3. Database (applied migrations)
+		Short: "Bring the database in line with changelog.yml",
+		Long: `Apply reconciles two states:
+  1. changelog.yml together with the migration files it records
+  2. the database, as recorded in migraine_revisions
 
-The apply command will:
-  - Auto-update changelog.yml with new local_to_changelog files
-  - Show migration plan for changelog_to_db changes
-  - Apply migrations after user confirmation
+It will:
+  - check that the migration directory agrees with its changelog, and refuse
+    to apply a file whose recorded hash no longer matches it
+  - show the plan and apply the pending migrations after confirmation
+  - with --tag, roll back to that tag when the database is ahead of it
 
-This command is similar to 'kubectl apply' in Kubernetes.`,
+Apply never writes changelog.yml. Filling in hashes is 'migraine fmt', which
+runs in a repository; here the directory is only read. Without --dsn there is
+nothing to apply, so the directory is checked and the findings reported.`,
 		RunE: runE(v),
 	}
 
@@ -138,6 +140,9 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 			applyuc.WithAllowMixedRollbackSources(v.GetBool(allowMixedRollbackFlag)),
 			applyuc.WithConfirmFunc(confirmFunc),
 			applyuc.WithLogger(logger),
+			// The integrity report goes where the command's own output goes, so a
+			// test can capture it and a redirect catches it.
+			applyuc.WithOutput(cmd.OutOrStdout()),
 		)
 
 		return uc.Execute(ctx)

@@ -38,10 +38,11 @@ func ParseSeverity(raw string) (Severity, error) {
 }
 
 // Policy maps findings to severities. Zero value is not usable; use
-// DefaultPolicy.
+// DefaultPolicy or ApplyPolicy.
 type Policy struct {
-	MissingHash  Severity
-	HashMismatch Severity
+	MissingHash          Severity
+	HashMismatch         Severity
+	UnsafeRollbackReplay Severity
 }
 
 // DefaultPolicy fails on anything that means the directory disagrees with
@@ -49,26 +50,50 @@ type Policy struct {
 // pod never receives one.
 func DefaultPolicy() Policy {
 	return Policy{
-		MissingHash:  SeverityError,
-		HashMismatch: SeverityError,
+		MissingHash:          SeverityError,
+		HashMismatch:         SeverityError,
+		UnsafeRollbackReplay: SeverityError,
 	}
 }
 
-func (p Policy) severity(k Kind) Severity {
+// ApplyPolicy is what apply checks a migration directory against, and it is
+// deliberately not DefaultPolicy.
+//
+// The difference is where the finding can be fixed: a repository, where every
+// one of these is fixable before the change lands, against a pod whose
+// /work/migrations is an EmptyDir unpacked from a ConfigMap and dies with the
+// Job, where nothing found can be fixed at all. So a finding stops a
+// deploy only when letting it through is worse than stopping — a file whose
+// hash no longer matches it, a migration that would be silently skipped — and
+// merely warns when it is a state the repository has yet to tidy.
+func ApplyPolicy() Policy {
+	return Policy{
+		// The one state that is always a mistake, and the reason this check
+		// exists at all: applying a file that is not the file whose hash was
+		// recorded.
+		HashMismatch: SeverityError,
+		// A hash nobody filled in yet. fmt fills it, and fmt cannot run here.
+		MissingHash: SeverityWarn,
+		// Says nothing about whether this migration can be applied forward.
+		UnsafeRollbackReplay: SeverityWarn,
+	}
+}
+
+// Severity reports what this policy does about a kind of finding.
+func (p Policy) Severity(k Kind) Severity {
 	switch k {
 	case KindUnknownHash:
 		return p.MissingHash
 	case KindHashMismatch:
 		return p.HashMismatch
+	case KindUnsafeRollbackReplay:
+		return p.UnsafeRollbackReplay
 	// A file with no entry, an entry with no file and two files claiming one
 	// name are broken states rather than policy choices: there is no reading
-	// of them that is merely a preference.
+	// of them that is merely a preference. Under apply the alternative to
+	// stopping is silently not applying a migration, so they stay errors
+	// there too.
 	case KindOrphanFile, KindMissingFile, KindDuplicateName:
-		return SeverityError
-	// A non-replayable rollback is only discovered during an incident, when
-	// there is no time to fix it — so it is an error in the repository, where
-	// there is.
-	case KindUnsafeRollbackReplay:
 		return SeverityError
 	case KindLegacyHash:
 		return SeverityWarn
@@ -84,7 +109,7 @@ func (r *Report) Render(w io.Writer, p Policy) bool {
 	for i := range r.Findings {
 		f := r.Findings[i]
 
-		sev := p.severity(f.Kind)
+		sev := p.Severity(f.Kind)
 		if sev == SeverityIgnore {
 			continue
 		}

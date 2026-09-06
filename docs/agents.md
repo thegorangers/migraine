@@ -81,7 +81,7 @@ The image is private exactly as the repository is, so it needs a one-time
 `docker login ghcr.io` with a PAT carrying `read:packages`. Making the
 repository public would remove the requirement rather than move it.
 
-Service Makefiles wrap this as `make migration_create NAME=…` and
+Service Makefiles wrap this as `make migration_create MIGRATION_NAME=…` and
 `make migration_fmt`, which also pins the version the fleet runs.
 
 ## `migraine fmt`
@@ -158,6 +158,10 @@ phase 1 of `apply` has stopped writing `changelog.yml`, and every service runs
 an updated migraine image. Otherwise an old binary meets an `h2`, fails to
 understand it, decides the revision changed, and rewrites it back to `h1` —
 on every run.
+
+The first condition is met: `apply` verifies the directory and writes nothing.
+What remains is the image — an older migraine deployed anywhere still rewrites
+`h2` back to `h1`, so the conversion waits on the rollout, not on this tool.
 
 ## Snippet for a service's `AGENTS.md` / `CLAUDE.md`
 
