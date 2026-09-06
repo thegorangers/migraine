@@ -59,10 +59,10 @@ func DefaultPolicy() Policy {
 // ApplyPolicy is what apply checks a migration directory against, and it is
 // deliberately not DefaultPolicy.
 //
-// The difference is where the finding can be fixed. lint runs in a repository,
-// where every one of these is fixable before the change lands. apply runs in a
-// pod whose /work/migrations is an EmptyDir unpacked from a ConfigMap and dies
-// with the Job: nothing found there can be fixed there. So a finding stops a
+// The difference is where the finding can be fixed: a repository, where every
+// one of these is fixable before the change lands, against a pod whose
+// /work/migrations is an EmptyDir unpacked from a ConfigMap and dies with the
+// Job, where nothing found can be fixed at all. So a finding stops a
 // deploy only when letting it through is worse than stopping — a file whose
 // hash no longer matches it, a migration that would be silently skipped — and
 // merely warns when it is a state the repository has yet to tidy.

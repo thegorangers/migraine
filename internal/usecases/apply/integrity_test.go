@@ -14,10 +14,10 @@ import (
 
 // write lays out a migration directory and returns its path together with the
 // changelog's exact bytes, so a test can assert the file was left alone.
-func write(t *testing.T, changelog string, files map[string]string) (dir, before string) {
+func write(t *testing.T, changelog string, files map[string]string) (string, string) {
 	t.Helper()
 
-	dir = t.TempDir()
+	dir := t.TempDir()
 	for name, body := range files {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600))
 	}
@@ -55,6 +55,7 @@ func TestApplyNeverWritesTheChangelog(t *testing.T) {
 			map[string]string{"0001_orders.up.sql": "CREATE TABLE orders (id int);\n"})
 
 		var out bytes.Buffer
+
 		err := apply.New(
 			apply.WithMigrationDir(dir),
 			apply.WithOutput(&out),
@@ -73,6 +74,7 @@ func TestApplyNeverWritesTheChangelog(t *testing.T) {
 			map[string]string{"0001_orders.up.sql": "CREATE TABLE orders (id int);\n"})
 
 		var out bytes.Buffer
+
 		err := apply.New(
 			apply.WithMigrationDir(dir),
 			apply.WithOutput(&out),
@@ -93,6 +95,7 @@ func TestApplyNeverWritesTheChangelog(t *testing.T) {
 			})
 
 		var out bytes.Buffer
+
 		err := apply.New(
 			apply.WithMigrationDir(dir),
 			apply.WithOutput(&out),

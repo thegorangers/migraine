@@ -76,7 +76,8 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	// where the directory has to agree with its changelog. A rollback gets no
 	// such check: it legitimately runs with the catalogue of a different
 	// version, and its SQL comes from the archive or from the database.
-	if err := uc.checkIntegrity(ctx); err != nil {
+	err = uc.checkIntegrity(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -110,7 +111,7 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 // undid an h2 hash whenever an older migraine ran, taking the revision's
 // transactional block with it.
 //
-// Filling a hash is fmt's job, and fmt runs in a repository. apply only reads.
+// Filling a hash is fmt's job, and fmt runs in a repository; apply only reads.
 //
 // The policy is ApplyPolicy, not DefaultPolicy: see its own comment for what
 // stops a deploy here and what merely warns.
