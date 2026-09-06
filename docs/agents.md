@@ -159,6 +159,10 @@ an updated migraine image. Otherwise an old binary meets an `h2`, fails to
 understand it, decides the revision changed, and rewrites it back to `h1` —
 on every run.
 
+The first condition is met: `apply` verifies the directory and writes nothing.
+What remains is the image — an older migraine deployed anywhere still rewrites
+`h2` back to `h1`, so the conversion waits on the rollout, not on this tool.
+
 ## Snippet for a service's `AGENTS.md` / `CLAUDE.md`
 
 Ready to paste: `docs/snippets/service-agents.md`.

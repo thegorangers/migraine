@@ -2,7 +2,9 @@ package apply
 
 import (
 	"context"
+	"io"
 	"log/slog"
+	"os"
 
 	"github.com/thegorangers/migraine/internal/consts"
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
@@ -44,6 +46,10 @@ type options struct {
 	confirmFunc   changelogtodb.PromptFunc[bool]
 	repo          MigraineRepo
 	logger        *slog.Logger
+	// out receives the integrity report. It is not the logger: the report is
+	// addressed to whoever is watching the run — a developer's terminal or the
+	// Job's log — and reads as a block of text, not as a stream of records.
+	out io.Writer
 
 	// historyDir is the archived catalogue of the version actually applied.
 	// The operator mounts it at a fixed path; nothing is passed on the command
@@ -63,6 +69,7 @@ func defaultOptions() options {
 		confirmFunc:               nil,
 		repo:                      nil,
 		logger:                    slog.Default(),
+		out:                       os.Stdout,
 		historyDir:                "",
 		allowMixedRollbackSources: false,
 	}
@@ -72,6 +79,13 @@ func defaultOptions() options {
 func WithMigrationDir(dir string) Option {
 	return optionFunc(func(o *options) {
 		o.migrationDir = dir
+	})
+}
+
+// WithOutput sets where the migration directory integrity report is written.
+func WithOutput(w io.Writer) Option {
+	return optionFunc(func(o *options) {
+		o.out = w
 	})
 }
 

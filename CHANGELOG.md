@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`apply` no longer writes `changelog.yml`.** Its first phase used to
+  reconcile the migration directory into the changelog, rewriting a recorded
+  hash to match whatever was on disk — which destroys the very claim the hash
+  exists to make. It now verifies the directory against the changelog instead
+  and reports what it found. Filling a hash is `migraine fmt`, which runs in a
+  repository; `apply` only reads.
+
+  Severities differ from `lint` on purpose, because `apply` runs in a pod whose
+  migration directory dies with the Job and cannot be fixed there: a hash that
+  disagrees with its file, a file with no entry, an entry with no file and a
+  duplicated name stop the run; an unfilled hash and a rollback that cannot be
+  replayed only warn.
+
+  A rollback is not checked at all: it legitimately carries the catalogue of
+  the version being rolled back to, and takes its SQL from the archive or from
+  the database.
+
+  **`migraine apply -d <dir>` without a database now checks and reports rather
+  than writing.** If you were using it to fill hashes, that is `migraine fmt`.
+
+### Removed
+
+- The `localtochangelog` reconciler and `changelogtodb`'s `FileMigrationExecutor`,
+  both unreachable once `apply` stopped writing. The executor mattered: tests
+  wired through `WithExecutor` went green against it while the live path went
+  unexercised.
+
 ## [v1.3.0] - 2026-09-04
 
 ### Fixed

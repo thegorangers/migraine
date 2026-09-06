@@ -138,6 +138,9 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 			applyuc.WithAllowMixedRollbackSources(v.GetBool(allowMixedRollbackFlag)),
 			applyuc.WithConfirmFunc(confirmFunc),
 			applyuc.WithLogger(logger),
+			// The integrity report goes where the command's own output goes, so a
+			// test can capture it and a redirect catches it.
+			applyuc.WithOutput(cmd.OutOrStdout()),
 		)
 
 		return uc.Execute(ctx)

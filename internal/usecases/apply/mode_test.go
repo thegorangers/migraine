@@ -253,3 +253,45 @@ func TestApply_ForwardApplyUnderABrandNewTag(t *testing.T) {
 	).Scan(&exists))
 	require.True(t, exists, "the pending migration should have been applied")
 }
+
+// A rollback runs with the catalogue of the version being rolled back TO, so
+// its files legitimately belong to a different release than the database — and
+// its SQL comes from the archive or from the copies recorded at apply time, not
+// from the files at all. Checking the directory there would refuse the one
+// command an incident needs.
+func TestApply_RollbackDoesNotCheckTheCatalogue(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	repo := migraine.NewRepo(p)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	_, err := p.Exec(ctx, "CREATE TABLE t0001 (id int); CREATE TABLE t0002 (id int);")
+	require.NoError(t, err)
+
+	record(t, repo, "v1.0.0", "t0001")
+	record(t, repo, "v2.0.0", "t0002")
+
+	// A catalogue that forward mode would refuse outright: the recorded hash
+	// does not belong to the file next to it.
+	dir := dirWith(t, "t0001")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "changelog.yml"), []byte(
+		"revisions:\n"+
+			"  - name: t0001\n"+
+			"    hash:\n"+
+			"      up: h2:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"), 0o600))
+
+	uc := apply.New(
+		apply.WithMigrationDir(dir),
+		apply.WithRepo(repo),
+		apply.WithTag("v1.0.0"),
+		apply.WithConfirmFunc(func(context.Context) bool { return true }),
+	)
+
+	require.NoError(t, uc.Execute(ctx), "a rollback must not be gated on the catalogue it carries")
+
+	var exists bool
+	require.NoError(t, p.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0002')",
+	).Scan(&exists))
+	require.False(t, exists, "t0002 should have been rolled back")
+}

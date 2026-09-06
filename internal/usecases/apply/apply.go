@@ -2,16 +2,17 @@ package apply
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/thegorangers/migraine/internal/integrity"
 	"github.com/thegorangers/migraine/internal/reconciler"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
-	ltc "github.com/thegorangers/migraine/internal/reconciler/poviders/localtochangelog"
 	"github.com/thegorangers/migraine/internal/reconciler/states/changelog"
 	"github.com/thegorangers/migraine/internal/reconciler/states/database"
-	"github.com/thegorangers/migraine/internal/reconciler/states/local"
 )
 
 // UseCase handles synchronization between ltc files, changelog, and changelogtodb.
@@ -34,20 +35,14 @@ func New(opts ...Option) *UseCase {
 // Execute performs the synchronization.
 // Applies all pending migrations (brings database up to date with changelog).
 func (uc *UseCase) Execute(ctx context.Context) error {
-	// Step 1: Sync local files to changelog
-	err := uc.syncLocalToChangelog(ctx)
-	if err != nil {
-		return err
-	}
-
-	// Step 2: If no database connection, stop here
+	// Step 1: With no database, there is nothing to apply — report what the
+	// directory looks like and stop. This used to reconcile the directory INTO
+	// changelog.yml; see checkIntegrity for why it no longer writes anything.
 	if uc.opts.repo == nil {
-		uc.opts.logger.InfoContext(ctx, "Syncing local files to changelog only")
-
-		return nil
+		return uc.checkIntegrity(ctx)
 	}
 
-	// Step 3: Serialize concurrent apply runs via session-scoped advisory lock.
+	// Step 2: Serialize concurrent apply runs via session-scoped advisory lock.
 	// See docs/concurrency.md. Blocks if another session holds the lock; the
 	// loser then re-reads the changelog and finds nothing to apply.
 	release, err := uc.opts.repo.AcquireApplySessionLock(ctx)
@@ -56,7 +51,7 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	}
 	defer release()
 
-	// Step 4: Decide which direction we are going before changing anything.
+	// Step 3: Decide which direction we are going before changing anything.
 	//
 	// The direction is a function of what the database currently holds, so any
 	// write performed before deciding can change the answer. Baselining first
@@ -77,6 +72,14 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 		return uc.syncChangelogToDatabase(ctx)
 	}
 
+	// Step 4: Going forward, the files are about to be executed, so this is
+	// where the directory has to agree with its changelog. A rollback gets no
+	// such check: it legitimately runs with the catalogue of a different
+	// version, and its SQL comes from the archive or from the database.
+	if err := uc.checkIntegrity(ctx); err != nil {
+		return err
+	}
+
 	// Step 5: Baseline only on the way forward. Tagging previously untagged
 	// rows is how a future rollback finds them; doing it while rolling back
 	// would rewrite the very set being rolled back.
@@ -95,37 +98,34 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	return uc.syncChangelogToDatabase(ctx)
 }
 
-// syncLocalToChangelog syncs local migration files to changelog
-func (uc *UseCase) syncLocalToChangelog(ctx context.Context) error {
-	localProvider := local.NewStateProvider(
-		local.WithMigrationDir(uc.opts.migrationDir),
-		local.WithLogger(uc.opts.logger),
-	)
-	changelogProvider := changelog.NewStateProvider(
-		changelog.WithMigrationDir(uc.opts.migrationDir),
-		changelog.WithChangelogFile(uc.opts.changelogFile),
-		changelog.WithLogger(uc.opts.logger),
-	)
-
-	localToChangelog := ltc.NewReconciler(
-		ltc.WithStateGetter(localProvider),
-		ltc.WithStateWriter(changelogProvider),
-		ltc.WithMigrationDir(uc.opts.migrationDir),
-		ltc.WithLogger(uc.opts.logger),
-	)
-
-	localResult, err := localToChangelog.Reconcile(ctx)
+// checkIntegrity verifies the migration directory against its own changelog and
+// reports what it found. It never writes.
+//
+// Until this replaced it, phase 1 reconciled the directory into changelog.yml:
+// a hash that disagreed with its file was rewritten to match the file. That is
+// backwards — the recorded hash is the claim being checked, so rewriting it
+// destroys the evidence — and it did so in two places at once. In the pod the
+// write dies with the Job, but the same binary on a developer's machine wrote
+// into the working tree, where the result was committed. It also silently
+// undid an h2 hash whenever an older migraine ran, taking the revision's
+// transactional block with it.
+//
+// Filling a hash is fmt's job, and fmt runs in a repository. apply only reads.
+//
+// The policy is ApplyPolicy, not DefaultPolicy: see its own comment for what
+// stops a deploy here and what merely warns.
+func (uc *UseCase) checkIntegrity(ctx context.Context) error {
+	report, err := integrity.Inspect(uc.opts.migrationDir,
+		filepath.Join(uc.opts.migrationDir, uc.opts.changelogFile))
 	if err != nil {
 		return err
 	}
 
-	if localResult.HasActions() {
-		uc.opts.logger.InfoContext(ctx, "Syncing local files to changelog")
+	if report.Render(uc.opts.out, integrity.ApplyPolicy()) {
+		uc.opts.logger.ErrorContext(ctx, "Migration directory disagrees with its changelog",
+			"dir", uc.opts.migrationDir)
 
-		_err := localToChangelog.Apply(ctx, localResult)
-		if _err != nil {
-			return _err
-		}
+		return errors.New("migration directory integrity check failed")
 	}
 
 	return nil

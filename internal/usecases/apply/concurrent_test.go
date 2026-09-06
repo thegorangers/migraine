@@ -18,6 +18,7 @@ import (
 
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	"github.com/thegorangers/migraine/internal/usecases/apply"
+	fmtuc "github.com/thegorangers/migraine/internal/usecases/fmt"
 )
 
 // TestApply_ConcurrentInvocations_Serialize verifies that two concurrent
@@ -48,15 +49,13 @@ func TestApply_ConcurrentInvocations_Serialize(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 
-	// Pre-populate changelog.yml by running apply() in local-only mode (no repo).
-	// This isolates the test from the orthogonal local-to-changelog file race,
-	// so we can verify the database-side serialization in isolation.
+	// The changelog is written by fmt, the way a developer writes it before
+	// committing. apply only reads it — it stopped writing changelog.yml when
+	// the integrity check replaced phase 1 — so a directory it has never seen
+	// would fail the check here rather than be reconciled into one.
 	{
-		uc := apply.New(
-			apply.WithMigrationDir(migDir),
-			apply.WithLogger(logger),
-		)
-		require.NoError(t, uc.Execute(ctx))
+		_, fErr := fmtuc.Format(ctx, migDir, logger)
+		require.NoError(t, fErr)
 	}
 
 	// Bootstrap the migraine_revisions table once so both apply() runs see it.
