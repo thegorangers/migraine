@@ -104,6 +104,12 @@ jobs:
           KO_DEFAULTBASEIMAGE: cgr.dev/chainguard/static:latest
         run: |
           VERSION=${GITHUB_REF_NAME#v}
+          # A release candidate must not move a floating tag. The rc flow exists
+          # so an image can be smoke-tested in a cluster before the real tag,
+          # and that only works while :latest and :alpine still resolve to the
+          # last real release. Any version containing a hyphen is a prerelease.
+          TAGS="${VERSION}"
+          case "${VERSION}" in *-*) ;; *) TAGS="${VERSION},latest" ;; esac
           # ko prints build logs to stderr and the single published image
           # reference to stdout. For a multi-platform build that stdout ref
           # is the multi-arch INDEX digest — the digest the :VERSION/:latest
@@ -111,7 +117,7 @@ jobs:
           ko build ./cmd/cli \
             --bare \
             --platform=linux/amd64,linux/arm64 \
-            --tags="${VERSION},latest" \
+            --tags="${TAGS}" \
             --sbom=spdx \
             --image-label="org.opencontainers.image.source=https://github.com/thegorangers/migraine" \
             --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL" \
@@ -133,10 +139,16 @@ jobs:
           KO_DEFAULTBASEIMAGE: alpine:3.21
         run: |
           VERSION=${GITHUB_REF_NAME#v}
+          # A release candidate must not move a floating tag. The rc flow exists
+          # so an image can be smoke-tested in a cluster before the real tag,
+          # and that only works while :latest and :alpine still resolve to the
+          # last real release. Any version containing a hyphen is a prerelease.
+          TAGS="${VERSION}-alpine"
+          case "${VERSION}" in *-*) ;; *) TAGS="${VERSION}-alpine,alpine" ;; esac
           ko build ./cmd/cli \
             --bare \
             --platform=linux/amd64,linux/arm64 \
-            --tags="${VERSION}-alpine,alpine" \
+            --tags="${TAGS}" \
             --sbom=spdx \
             --image-label="org.opencontainers.image.source=https://github.com/thegorangers/migraine" \
             --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL (Alpine)" \
