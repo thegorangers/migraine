@@ -28,8 +28,19 @@ jobs:
           # tag verbatim. The old check stripped the 'v' and grepped
           # [X.Y.Z], which never matched any heading — it just never ran
           # before v0.5.0 (the gate was added after the v0.4.0 release).
-          if ! grep -qF "[${{ github.ref_name }}]" CHANGELOG.md; then
-            echo "::error::No CHANGELOG entry for ${{ github.ref_name }}"
+          #
+          # A release candidate is checked against the version it is a
+          # candidate FOR: v1.4.0-rc.1 ships what [v1.4.0] documents, and
+          # nobody writes a changelog section per rc. Requiring one made the
+          # rc flow unusable — v1.4.0-rc.1 failed here on its first run.
+          TAG="${{ github.ref_name }}"
+          WANT="${TAG%%-*}"
+          if ! grep -qF "[${WANT}]" CHANGELOG.md; then
+            if [ "${WANT}" = "${TAG}" ]; then
+              echo "::error::No CHANGELOG entry for ${TAG}"
+            else
+              echo "::error::No CHANGELOG entry [${WANT}] for candidate ${TAG}"
+            fi
             exit 1
           fi
 
