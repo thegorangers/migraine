@@ -68,7 +68,7 @@ func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) 
 	var changelog domains.Changelog
 
 	for _, e := range entries {
-		upHash, hErr := utils.CalcH1ByPath(e.upPath)
+		upHash, hErr := utils.CalcH2ByPath(e.upPath)
 		if hErr != nil {
 			return nil, fmt.Errorf("failed to hash %s: %w", e.upPath, hErr)
 		}
@@ -79,7 +79,7 @@ func (p *StateProvider) GetState(_ context.Context) (*domains.Changelog, error) 
 
 		_, downStatErr := os.Stat(downPath)
 		if downStatErr == nil {
-			dh, dhErr := utils.CalcH1ByPath(downPath)
+			dh, dhErr := utils.CalcH2ByPath(downPath)
 			if dhErr != nil {
 				return nil, fmt.Errorf("failed to hash %s: %w", downPath, dhErr)
 			}

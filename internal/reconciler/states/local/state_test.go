@@ -3,12 +3,14 @@ package local_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/thegorangers/migraine/internal/reconciler/states/local"
+	"github.com/thegorangers/migraine/internal/utils"
 )
 
 func TestStateProvider_RecursiveScan(t *testing.T) {
@@ -122,4 +124,37 @@ func TestStateProvider_IgnoresNonMigrationFiles(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, changelog.Revisions, 1)
 	assert.Equal(t, "20260101000000_real", changelog.Revisions[0].Name)
+}
+
+func TestGetStateUsesH2ForUpAndDown(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	upPath := filepath.Join(dir, "0001_add_users.up.sql")
+	downPath := filepath.Join(dir, "0001_add_users.down.sql")
+
+	// Whitespace inside literals and multi-byte UTF-8 distinguish h2 (raw bytes)
+	// from the legacy whitespace-stripping, byte-wise h1 hash.
+	upSQL := "-- комментарий\nCREATE TABLE users (id int, role text DEFAULT 'read only');\n"
+	downSQL := "-- откат\nDROP TABLE users; -- 'read only'  \n"
+	require.NoError(t, os.WriteFile(upPath, []byte(upSQL), 0o600))
+	require.NoError(t, os.WriteFile(downPath, []byte(downSQL), 0o600))
+
+	sp := local.NewStateProvider(local.WithMigrationDir(dir))
+	changelog, err := sp.GetState(t.Context())
+
+	require.NoError(t, err)
+	require.Len(t, changelog.Revisions, 1)
+
+	expectedUp, err := utils.CalcH2ByPath(upPath)
+	require.NoError(t, err)
+	expectedDown, err := utils.CalcH2ByPath(downPath)
+	require.NoError(t, err)
+
+	got := changelog.Revisions[0]
+	require.NotNil(t, got.Hash)
+	assert.True(t, strings.HasPrefix(got.Hash.Up, utils.H2Prefix), "expected h2 up hash, got %q", got.Hash.Up)
+	assert.True(t, strings.HasPrefix(got.Hash.Down, utils.H2Prefix), "expected h2 down hash, got %q", got.Hash.Down)
+	assert.Equal(t, expectedUp, got.Hash.Up)
+	assert.Equal(t, expectedDown, got.Hash.Down)
 }
