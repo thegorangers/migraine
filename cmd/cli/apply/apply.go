@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"gopkg.in/yaml.v3"
 
 	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/domains"
 	"github.com/thegorangers/migraine/internal/downsource"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
@@ -44,7 +44,7 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 
 It will:
   - check that the migration directory agrees with its changelog, and refuse
-    to apply a file whose recorded hash no longer matches it
+    to apply a file whose recorded hash is missing or no longer matches it
   - show the plan and apply the pending migrations after confirmation
   - with --tag, roll back to that tag when the database is ahead of it
 
@@ -149,20 +149,13 @@ func runE(v *viper.Viper) func(cmd *cobra.Command, args []string) error {
 	}
 }
 
-// resolveTagFromChangelog reads the version field from changelog.yml.
+// resolveTagFromChangelog reads the version field from changelog.yml using
+// the same strict schema as the rest of apply, so a malformed catalogue never
+// yields a deploy tag that the integrity check will later reject.
 func resolveTagFromChangelog(migrationDir, changelogFile string) string {
-	path := filepath.Join(migrationDir, changelogFile)
+	var c domains.Changelog
 
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-
-	var parsed struct {
-		Version string `yaml:"version"`
-	}
-
-	err = yaml.Unmarshal(data, &parsed)
+	parsed, err := c.ReadFrom(filepath.Join(migrationDir, changelogFile))
 	if err != nil {
 		return ""
 	}

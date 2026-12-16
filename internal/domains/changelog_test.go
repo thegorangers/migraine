@@ -80,6 +80,40 @@ func TestChangelog_ReadFrom_EmptyName_Rejected(t *testing.T) {
 	require.Contains(t, err.Error(), "empty name")
 }
 
+// TestChangelogReadsVersion checks that the release version carried at the
+// top of changelog.yml is part of the strict schema, not an unknown field
+// rejected by KnownFields(true).
+func TestChangelogReadsVersion(t *testing.T) {
+	t.Parallel()
+
+	path := writeChangelog(t, `version: v1.2.3
+revisions:
+  - name: 0001_create_items
+    hash:
+      up: h2:up-hash
+      down: h2:down-hash
+`)
+
+	var c domains.Changelog
+
+	got, err := c.ReadFrom(path)
+	require.NoError(t, err)
+	require.Equal(t, "v1.2.3", got.Version)
+	require.Len(t, got.Revisions, 1)
+	require.Equal(t, "0001_create_items", got.Revisions[0].Name)
+
+	// fmt reads and rewrites the same struct; the version must survive a
+	// round-trip through WriteTo.
+	out := filepath.Join(t.TempDir(), "rewritten.yml")
+	require.NoError(t, got.WriteTo(out))
+
+	var rewritten domains.Changelog
+
+	again, err := rewritten.ReadFrom(out)
+	require.NoError(t, err)
+	require.Equal(t, "v1.2.3", again.Version)
+}
+
 func TestChangelog_ReadFrom_MissingFile_ReturnsEmpty(t *testing.T) {
 	t.Parallel()
 

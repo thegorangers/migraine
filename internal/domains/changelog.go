@@ -10,6 +10,7 @@ import (
 )
 
 type Changelog struct {
+	Version   string       `yaml:"version,omitempty"`
 	Revisions []*Migration `yaml:"revisions"`
 }
 

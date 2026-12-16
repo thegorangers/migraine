@@ -40,9 +40,10 @@ func TestParseSeverity(t *testing.T) {
 }
 
 // TestApplyPolicyDiffersWhereThePodCannotFix: apply runs inside a pod whose
-// migration directory is an EmptyDir unpacked from a ConfigMap. A finding that
-// can only be fixed by editing the repository must not stop a deploy there
-// unless the alternative is worse than stopping.
+// migration directory is an EmptyDir unpacked from a ConfigMap. fmt has
+// already run before that artifact was built, so anything that makes the
+// catalogue unfinished or wrong stops the deploy; only findings unrelated to
+// forward integrity still warn.
 func TestApplyPolicy(t *testing.T) {
 	t.Parallel()
 
@@ -53,11 +54,11 @@ func TestApplyPolicy(t *testing.T) {
 		require.Equal(t, integrity.SeverityError, p.Severity(integrity.KindHashMismatch))
 	})
 
-	t.Run("an unfilled hash only warns", func(t *testing.T) {
+	t.Run("an unfilled hash stops the deploy", func(t *testing.T) {
 		t.Parallel()
-		// The pod cannot run fmt: its /work/migrations dies with the Job. Failing
-		// here would block a deploy on something the deploy cannot fix.
-		require.Equal(t, integrity.SeverityWarn, p.Severity(integrity.KindUnknownHash))
+		// fmt fills hashes before the production artifact is built; an unfilled
+		// hash in the pod means an unfinished catalogue was shipped.
+		require.Equal(t, integrity.SeverityError, p.Severity(integrity.KindUnknownHash))
 	})
 
 	t.Run("a file with no entry and an entry with no file still stop it", func(t *testing.T) {
