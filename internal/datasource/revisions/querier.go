@@ -14,20 +14,24 @@ type Querier interface {
 	AddDownSqlColumn(ctx context.Context) error
 	BaselineUntaggedRevisions(ctx context.Context, tag string) (int64, error)
 	CheckDuplicateMigration(ctx context.Context, checksum string) (pgtype.UUID, error)
+	CreateMigraineRepairOperationsTable(ctx context.Context) error
 	CreateMigraineRevisionsTable(ctx context.Context) error
 	CreateUUIDExtension(ctx context.Context) error
 	CreateUniqueIndexMigraineRevisionsChecksum(ctx context.Context) error
 	DeleteChangeSet(ctx context.Context, tag string) error
+	DeleteRepairOperation(ctx context.Context, id pgtype.UUID) error
 	DeleteRevision(ctx context.Context, arg *DeleteRevisionParams) error
 	GetDownSQL(ctx context.Context, name string) (*string, error)
 	GetMigraineRevisions(ctx context.Context) ([]*MigraineRevision, error)
 	// If tag doesn't exist in DB, MAX returns NULL → created_at > NULL = FALSE → empty result → no rollback
 	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*MigraineRevision, error)
+	InsertRepairOperation(ctx context.Context, arg *InsertRepairOperationParams) error
 	InsertRevision(ctx context.Context, arg *InsertRevisionParams) error
 	// Distinct deploy tags present in the revisions table. Used to tell "roll back
 	// to a tag that was never applied here" from "nothing is newer than it": both
 	// yield an empty rollback set, but only one of them is a mistake.
 	ListActiveTags(ctx context.Context) ([]string, error)
+	ListRepairOperations(ctx context.Context) ([]*MigraineRepairOperation, error)
 	SoftDeleteRevisionByName(ctx context.Context, name string) error
 }
 

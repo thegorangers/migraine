@@ -10,6 +10,7 @@ import (
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/domains"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
+	"github.com/thegorangers/migraine/internal/repositories/migraine"
 )
 
 // Option configures the Apply use case.
@@ -37,6 +38,9 @@ type MigraineRepo interface {
 	// pg_advisory_lock. Blocks until the lock is held; returns a release fn
 	// that callers MUST defer to drop the lock and return the conn to the pool.
 	AcquireApplySessionLock(ctx context.Context) (release func(), err error)
+	// ListRepairOperations returns unresolved non-transactional operations;
+	// any entry blocks apply until reconciled via `migraine repair`.
+	ListRepairOperations(ctx context.Context) ([]migraine.RepairOperation, error)
 }
 
 type options struct {

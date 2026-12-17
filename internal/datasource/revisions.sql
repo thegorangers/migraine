@@ -15,6 +15,30 @@ create table if not exists migraine_revisions (
 -- name: AddDownSqlColumn :exec
 ALTER TABLE migraine_revisions ADD COLUMN IF NOT EXISTS down_sql TEXT;
 
+-- name: CreateMigraineRepairOperationsTable :exec
+create table if not exists migraine_repair_operations (
+    id uuid not null default uuid_generate_v4() primary key,
+    direction varchar not null check (direction in ('up', 'down')),
+    tag varchar not null,
+    name varchar not null,
+    checksum varchar not null,
+    down_sql text,
+    created_at timestamptz not null default now()
+);
+
+-- name: ListRepairOperations :many
+select id, direction, tag, name, checksum, down_sql, created_at
+from migraine_repair_operations
+order by created_at;
+
+-- name: InsertRepairOperation :exec
+insert into migraine_repair_operations (id, direction, tag, name, checksum, down_sql)
+values (@id, @direction, @tag, @name, @checksum, @down_sql);
+
+-- name: DeleteRepairOperation :exec
+delete from migraine_repair_operations
+where id = @id;
+
 -- name: CreateUniqueIndexMigraineRevisionsChecksum :exec
 CREATE UNIQUE INDEX IF NOT EXISTS migraine_revisions_checksum_active_uidx
     ON migraine_revisions (checksum)

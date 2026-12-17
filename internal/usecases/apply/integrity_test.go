@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/thegorangers/migraine/internal/domains"
+	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	"github.com/thegorangers/migraine/internal/usecases/apply"
 	"github.com/thegorangers/migraine/internal/utils"
 )
@@ -69,6 +70,10 @@ func (r *recordingRepo) ListActiveTags(context.Context) ([]string, error) {
 
 func (r *recordingRepo) AcquireApplySessionLock(context.Context) (func(), error) {
 	return func() {}, nil
+}
+
+func (r *recordingRepo) ListRepairOperations(context.Context) ([]migraine.RepairOperation, error) {
+	return nil, nil
 }
 
 // write lays out a migration directory and returns its path together with the

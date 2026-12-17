@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -99,7 +100,12 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	}
 
 	err = r.WithTx(ctx, func(querier revisions.Querier) error {
-		return querier.CreateMigraineRevisionsTable(ctx)
+		err := querier.CreateMigraineRevisionsTable(ctx)
+		if err != nil {
+			return err
+		}
+
+		return querier.CreateMigraineRepairOperationsTable(ctx)
 	}, pgx.TxOptions{
 		IsoLevel:       "",
 		AccessMode:     "",
@@ -298,14 +304,37 @@ func (r *Repo) ApplyMigrationFromFile(
 	}
 
 	// Non-transactional path (e.g. CREATE INDEX CONCURRENTLY): can't wrap in tx.
+	// Journal the operation in a separate committed transaction before running
+	// the SQL, and keep the marker on any error or cancel so a blind retry is
+	// blocked until an operator resolves the ambiguity with `migraine repair`.
+	op := RepairOperation{
+		ID:        uuid.New(),
+		Direction: RepairDirectionUp,
+		Tag:       tag,
+		Name:      migration.Name,
+		Checksum:  checksum,
+		DownSQL:   downSQL,
+		CreatedAt: time.Time{},
+	}
+
+	err := r.BeginRepairOperation(ctx, op)
+	if err != nil {
+		return fmt.Errorf("failed to begin repair operation: %w", err)
+	}
+
 	_, execErr := r.conn.Exec(ctx, sqlContent)
 	if execErr != nil {
 		return fmt.Errorf("failed to execute migration: %w", execErr)
 	}
 
-	err := r.source.InsertRevision(ctx, params)
+	err = r.source.InsertRevision(ctx, params)
 	if err != nil {
 		return fmt.Errorf("failed to record migration: %w", err)
+	}
+
+	err = r.FinishRepairOperation(ctx, op.ID)
+	if err != nil {
+		return fmt.Errorf("failed to finish repair operation: %w", err)
 	}
 
 	return nil
@@ -324,7 +353,7 @@ func (r *Repo) ApplyMigrationFromFile(
 // being rolled back to and usually does not mention this migration at all.
 func (r *Repo) RollbackMigrationFromFile(
 	ctx context.Context,
-	_ string, // tag unused for rollback — soft-delete by name
+	tag string, // recorded in the repair journal; soft-delete itself is by name
 	migration *domains.Migration,
 	sqlContent string,
 ) error {
@@ -356,16 +385,46 @@ func (r *Repo) RollbackMigrationFromFile(
 	}
 
 	// Statements such as DROP INDEX CONCURRENTLY cannot run inside a
-	// transaction, so the two halves cannot be made atomic here. They are kept
-	// recoverable instead: such down migrations are required to be idempotent
-	// (DROP ... IF EXISTS), which lint enforces, so replaying after a failure
-	// between the halves succeeds rather than dead-ends.
-	_, err := r.conn.Exec(ctx, sqlContent)
+	// transaction, so the two halves cannot be made atomic here. Journal the
+	// rollback before running the SQL and remove the marker only once the
+	// revision soft-delete commits, so an ambiguous outcome blocks apply until
+	// it is reconciled explicitly via `migraine repair`.
+	var checksum string
+	if migration.Hash != nil {
+		checksum = migration.Hash.Down
+	}
+
+	op := RepairOperation{
+		ID:        uuid.New(),
+		Direction: RepairDirectionDown,
+		Tag:       tag,
+		Name:      name,
+		Checksum:  checksum,
+		DownSQL:   sqlContent,
+		CreatedAt: time.Time{},
+	}
+
+	err := r.BeginRepairOperation(ctx, op)
+	if err != nil {
+		return fmt.Errorf("failed to begin repair operation: %w", err)
+	}
+
+	_, err = r.conn.Exec(ctx, sqlContent)
 	if err != nil {
 		return fmt.Errorf("failed to execute rollback: %w", err)
 	}
 
-	return r.SoftDeleteRevisionByName(ctx, name)
+	err = r.SoftDeleteRevisionByName(ctx, name)
+	if err != nil {
+		return err
+	}
+
+	err = r.FinishRepairOperation(ctx, op.ID)
+	if err != nil {
+		return fmt.Errorf("failed to finish repair operation: %w", err)
+	}
+
+	return nil
 }
 
 // revisionName reads the name of a migration that may not be described

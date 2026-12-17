@@ -4,6 +4,8 @@ package apply_test
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	"github.com/thegorangers/migraine/internal/usecases/apply"
+	fmtuc "github.com/thegorangers/migraine/internal/usecases/fmt"
 )
 
 func pool(t *testing.T) *pgxpool.Pool {
@@ -58,6 +61,11 @@ func dirWith(t *testing.T, names ...string) string {
 	}
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "changelog.yml"), []byte(entries.String()), 0o600))
+
+	// Forward apply requires finalized hashes; fmt fills them the same way a
+	// developer finalises the catalogue before building a release.
+	_, err := fmtuc.Format(context.Background(), dir, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, err)
 
 	return dir
 }

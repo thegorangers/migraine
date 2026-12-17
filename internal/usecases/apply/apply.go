@@ -51,6 +51,23 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 	}
 	defer release()
 
+	// Step 2b: Refuse to plan or execute any SQL while a previous
+	// non-transactional UP/DOWN left an unresolved repair marker. Running
+	// under the advisory lock guarantees no concurrent apply can race the
+	// check or clear the marker underneath us.
+	repairs, err := uc.opts.repo.ListRepairOperations(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to list repair operations: %w", err)
+	}
+
+	if len(repairs) > 0 {
+		return fmt.Errorf(
+			"database has %d unresolved repair operation(s) (first: %s %s, id %s); "+
+				"inspect them with 'migraine repair list' and reconcile with 'migraine repair resolve' before applying",
+			len(repairs), repairs[0].Direction, repairs[0].Name, repairs[0].ID,
+		)
+	}
+
 	// Step 3: Decide which direction we are going before changing anything.
 	//
 	// The direction is a function of what the database currently holds, so any

@@ -47,6 +47,23 @@ func (q *Queries) CheckDuplicateMigration(ctx context.Context, checksum string) 
 	return id, err
 }
 
+const createMigraineRepairOperationsTable = `-- name: CreateMigraineRepairOperationsTable :exec
+create table if not exists migraine_repair_operations (
+    id uuid not null default uuid_generate_v4() primary key,
+    direction varchar not null check (direction in ('up', 'down')),
+    tag varchar not null,
+    name varchar not null,
+    checksum varchar not null,
+    down_sql text,
+    created_at timestamptz not null default now()
+)
+`
+
+func (q *Queries) CreateMigraineRepairOperationsTable(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, createMigraineRepairOperationsTable)
+	return err
+}
+
 const createMigraineRevisionsTable = `-- name: CreateMigraineRevisionsTable :exec
 create table if not exists migraine_revisions (
     id uuid not null default uuid_generate_v4() primary key,
@@ -92,6 +109,16 @@ where tag = $1
 
 func (q *Queries) DeleteChangeSet(ctx context.Context, tag string) error {
 	_, err := q.db.Exec(ctx, deleteChangeSet, tag)
+	return err
+}
+
+const deleteRepairOperation = `-- name: DeleteRepairOperation :exec
+delete from migraine_repair_operations
+where id = $1
+`
+
+func (q *Queries) DeleteRepairOperation(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRepairOperation, id)
 	return err
 }
 
@@ -200,6 +227,32 @@ func (q *Queries) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*
 	return items, nil
 }
 
+const insertRepairOperation = `-- name: InsertRepairOperation :exec
+insert into migraine_repair_operations (id, direction, tag, name, checksum, down_sql)
+values ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertRepairOperationParams struct {
+	ID        pgtype.UUID
+	Direction string
+	Tag       string
+	Name      string
+	Checksum  string
+	DownSql   *string
+}
+
+func (q *Queries) InsertRepairOperation(ctx context.Context, arg *InsertRepairOperationParams) error {
+	_, err := q.db.Exec(ctx, insertRepairOperation,
+		arg.ID,
+		arg.Direction,
+		arg.Tag,
+		arg.Name,
+		arg.Checksum,
+		arg.DownSql,
+	)
+	return err
+}
+
 const insertRevision = `-- name: InsertRevision :exec
 insert into migraine_revisions (tag, name, checksum, down_sql)
 values ($1, $2, $3, $4)
@@ -245,6 +298,40 @@ func (q *Queries) ListActiveTags(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, tag)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRepairOperations = `-- name: ListRepairOperations :many
+select id, direction, tag, name, checksum, down_sql, created_at
+from migraine_repair_operations
+order by created_at
+`
+
+func (q *Queries) ListRepairOperations(ctx context.Context) ([]*MigraineRepairOperation, error) {
+	rows, err := q.db.Query(ctx, listRepairOperations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*MigraineRepairOperation
+	for rows.Next() {
+		var i MigraineRepairOperation
+		if err := rows.Scan(
+			&i.ID,
+			&i.Direction,
+			&i.Tag,
+			&i.Name,
+			&i.Checksum,
+			&i.DownSql,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
