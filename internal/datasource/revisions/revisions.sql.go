@@ -122,6 +122,29 @@ func (q *Queries) DeleteRepairOperation(ctx context.Context, id pgtype.UUID) err
 	return err
 }
 
+const deleteRepairOperationReturning = `-- name: DeleteRepairOperationReturning :one
+delete from migraine_repair_operations
+where id = $1
+returning id, direction, tag, name, checksum, down_sql, created_at
+`
+
+// Deleting inside the resolution transaction takes the row lock up front and
+// still restores the marker if any later bookkeeping statement fails.
+func (q *Queries) DeleteRepairOperationReturning(ctx context.Context, id pgtype.UUID) (*MigraineRepairOperation, error) {
+	row := q.db.QueryRow(ctx, deleteRepairOperationReturning, id)
+	var i MigraineRepairOperation
+	err := row.Scan(
+		&i.ID,
+		&i.Direction,
+		&i.Tag,
+		&i.Name,
+		&i.Checksum,
+		&i.DownSql,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
 const deleteRevision = `-- name: DeleteRevision :exec
 update migraine_revisions
 set deleted_at = now()
@@ -186,6 +209,27 @@ func (q *Queries) GetMigraineRevisions(ctx context.Context) ([]*MigraineRevision
 	return items, nil
 }
 
+const getRepairOperation = `-- name: GetRepairOperation :one
+select id, direction, tag, name, checksum, down_sql, created_at
+from migraine_repair_operations
+where id = $1
+`
+
+func (q *Queries) GetRepairOperation(ctx context.Context, id pgtype.UUID) (*MigraineRepairOperation, error) {
+	row := q.db.QueryRow(ctx, getRepairOperation, id)
+	var i MigraineRepairOperation
+	err := row.Scan(
+		&i.ID,
+		&i.Direction,
+		&i.Tag,
+		&i.Name,
+		&i.Checksum,
+		&i.DownSql,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
 const getRevisionsNewerThanTag = `-- name: GetRevisionsNewerThanTag :many
 SELECT mr.id, mr.tag, mr.name, mr.checksum, mr.down_sql, mr.created_at, mr.deleted_at
 FROM migraine_revisions mr
@@ -225,6 +269,31 @@ func (q *Queries) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*
 		return nil, err
 	}
 	return items, nil
+}
+
+const hasActiveRevisionForRepair = `-- name: HasActiveRevisionForRepair :one
+select exists(
+    select 1
+    from migraine_revisions
+    where deleted_at is null
+      and name = $1
+      and ($2::varchar = '' or checksum = $2)
+)
+`
+
+type HasActiveRevisionForRepairParams struct {
+	Name     string
+	Checksum string
+}
+
+// A crashed non-transactional apply may already have committed the revision
+// before failing to delete the repair marker. Treat an active revision with
+// the same name (and checksum when recorded) as already booked.
+func (q *Queries) HasActiveRevisionForRepair(ctx context.Context, arg *HasActiveRevisionForRepairParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasActiveRevisionForRepair, arg.Name, arg.Checksum)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertRepairOperation = `-- name: InsertRepairOperation :exec

@@ -20,11 +20,19 @@ type Querier interface {
 	CreateUniqueIndexMigraineRevisionsChecksum(ctx context.Context) error
 	DeleteChangeSet(ctx context.Context, tag string) error
 	DeleteRepairOperation(ctx context.Context, id pgtype.UUID) error
+	// Deleting inside the resolution transaction takes the row lock up front and
+	// still restores the marker if any later bookkeeping statement fails.
+	DeleteRepairOperationReturning(ctx context.Context, id pgtype.UUID) (*MigraineRepairOperation, error)
 	DeleteRevision(ctx context.Context, arg *DeleteRevisionParams) error
 	GetDownSQL(ctx context.Context, name string) (*string, error)
 	GetMigraineRevisions(ctx context.Context) ([]*MigraineRevision, error)
+	GetRepairOperation(ctx context.Context, id pgtype.UUID) (*MigraineRepairOperation, error)
 	// If tag doesn't exist in DB, MAX returns NULL → created_at > NULL = FALSE → empty result → no rollback
 	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*MigraineRevision, error)
+	// A crashed non-transactional apply may already have committed the revision
+	// before failing to delete the repair marker. Treat an active revision with
+	// the same name (and checksum when recorded) as already booked.
+	HasActiveRevisionForRepair(ctx context.Context, arg *HasActiveRevisionForRepairParams) (bool, error)
 	InsertRepairOperation(ctx context.Context, arg *InsertRepairOperationParams) error
 	InsertRevision(ctx context.Context, arg *InsertRevisionParams) error
 	// Distinct deploy tags present in the revisions table. Used to tell "roll back

@@ -3,18 +3,23 @@ package migraine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
+	"github.com/thegorangers/migraine/internal/sqltext"
 )
 
 const (
 	RepairDirectionUp   = "up"
 	RepairDirectionDown = "down"
 )
+
+var ErrRepairOperationNotFound = errors.New("repair operation not found")
 
 // RepairOperation is a durable journal entry for a non-transactional UP or
 // DOWN whose SQL and revision bookkeeping cannot commit atomically. The row
@@ -41,23 +46,26 @@ func (r *Repo) ListRepairOperations(ctx context.Context) ([]RepairOperation, err
 
 	ops := make([]RepairOperation, 0, len(rows))
 	for _, row := range rows {
-		op := RepairOperation{
-			ID:        uuid.UUID(row.ID.Bytes),
-			Direction: row.Direction,
-			Tag:       row.Tag,
-			Name:      row.Name,
-			Checksum:  row.Checksum,
-			DownSQL:   "",
-			CreatedAt: row.CreatedAt.Time,
-		}
-		if row.DownSql != nil {
-			op.DownSQL = *row.DownSql
-		}
-
-		ops = append(ops, op)
+		ops = append(ops, repairOperationFromRow(row))
 	}
 
 	return ops, nil
+}
+
+// GetRepairOperation returns a single repair marker by its UUID.
+func (r *Repo) GetRepairOperation(ctx context.Context, id uuid.UUID) (*RepairOperation, error) {
+	row, err := r.source.GetRepairOperation(ctx, pgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrRepairOperationNotFound
+		}
+
+		return nil, err
+	}
+
+	op := repairOperationFromRow(row)
+
+	return &op, nil
 }
 
 // BeginRepairOperation persists the marker before any non-transactional SQL
@@ -82,7 +90,7 @@ func (r *Repo) BeginRepairOperation(ctx context.Context, op RepairOperation) err
 	}
 
 	return r.source.InsertRepairOperation(ctx, &revisions.InsertRepairOperationParams{
-		ID:        pgtype.UUID{Bytes: [16]byte(op.ID), Valid: true},
+		ID:        pgUUID(op.ID),
 		Direction: op.Direction,
 		Tag:       op.Tag,
 		Name:      op.Name,
@@ -94,5 +102,110 @@ func (r *Repo) BeginRepairOperation(ctx context.Context, op RepairOperation) err
 // FinishRepairOperation removes the marker after revision bookkeeping has
 // committed. Deleting an already-removed marker is a no-op.
 func (r *Repo) FinishRepairOperation(ctx context.Context, id uuid.UUID) error {
-	return r.source.DeleteRepairOperation(ctx, pgtype.UUID{Bytes: [16]byte(id), Valid: true})
+	return r.source.DeleteRepairOperation(ctx, pgUUID(id))
+}
+
+// CompleteRepairOperation reconciles the revision table with a completed
+// non-transactional operation and removes its marker in a single transaction:
+//   - UP records the active revision using the checksum and down_sql captured
+//     in the marker. If a crashed run already recorded that revision, the
+//     insert is skipped and only the leftover marker is removed.
+//   - DOWN soft-deletes the active revision; an already-soft-deleted revision
+//     is left untouched.
+func (r *Repo) CompleteRepairOperation(ctx context.Context, id uuid.UUID) error {
+	return r.WithTx(ctx, func(q revisions.Querier) error {
+		row, err := q.DeleteRepairOperationReturning(ctx, pgUUID(id))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrRepairOperationNotFound
+			}
+
+			return err
+		}
+
+		op := repairOperationFromRow(row)
+
+		switch op.Direction {
+		case RepairDirectionUp:
+			booked, checkErr := q.HasActiveRevisionForRepair(ctx, &revisions.HasActiveRevisionForRepairParams{
+				Name:     op.Name,
+				Checksum: op.Checksum,
+			})
+			if checkErr != nil {
+				return fmt.Errorf("check active revision for repair: %w", checkErr)
+			}
+
+			if booked {
+				return nil
+			}
+
+			var downSQL *string
+			if sqltext.HasStatements(op.DownSQL) {
+				downSQL = &op.DownSQL
+			}
+
+			insertErr := q.InsertRevision(ctx, &revisions.InsertRevisionParams{
+				Tag:      op.Tag,
+				Name:     op.Name,
+				Checksum: op.Checksum,
+				DownSql:  downSQL,
+			})
+			if insertErr != nil {
+				return fmt.Errorf("record repaired up revision: %w", insertErr)
+			}
+		case RepairDirectionDown:
+			deleteErr := q.SoftDeleteRevisionByName(ctx, op.Name)
+			if deleteErr != nil {
+				return fmt.Errorf("retire repaired down revision: %w", deleteErr)
+			}
+		default:
+			return fmt.Errorf("unsupported repair direction %q", op.Direction)
+		}
+
+		return nil
+	}, pgx.TxOptions{
+		IsoLevel:       "",
+		AccessMode:     "",
+		DeferrableMode: "",
+		BeginQuery:     "",
+		CommitQuery:    "",
+	})
+}
+
+// AbortRepairOperation removes a repair marker for an operation the operator
+// confirmed did NOT complete, leaving the revision table untouched. An unknown
+// id is an error rather than a silent no-op so a mistyped UUID cannot pass
+// unnoticed.
+func (r *Repo) AbortRepairOperation(ctx context.Context, id uuid.UUID) error {
+	_, err := r.source.DeleteRepairOperationReturning(ctx, pgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRepairOperationNotFound
+		}
+
+		return err
+	}
+
+	return nil
+}
+
+func repairOperationFromRow(row *revisions.MigraineRepairOperation) RepairOperation {
+	op := RepairOperation{
+		ID:        uuid.UUID(row.ID.Bytes),
+		Direction: row.Direction,
+		Tag:       row.Tag,
+		Name:      row.Name,
+		Checksum:  row.Checksum,
+		DownSQL:   "",
+		CreatedAt: row.CreatedAt.Time,
+	}
+	if row.DownSql != nil {
+		op.DownSQL = *row.DownSql
+	}
+
+	return op
+}
+
+func pgUUID(id uuid.UUID) pgtype.UUID {
+	return pgtype.UUID{Bytes: [16]byte(id), Valid: true}
 }

@@ -39,6 +39,30 @@ values (@id, @direction, @tag, @name, @checksum, @down_sql);
 delete from migraine_repair_operations
 where id = @id;
 
+-- name: GetRepairOperation :one
+select id, direction, tag, name, checksum, down_sql, created_at
+from migraine_repair_operations
+where id = @id;
+
+-- name: DeleteRepairOperationReturning :one
+-- Deleting inside the resolution transaction takes the row lock up front and
+-- still restores the marker if any later bookkeeping statement fails.
+delete from migraine_repair_operations
+where id = @id
+returning id, direction, tag, name, checksum, down_sql, created_at;
+
+-- name: HasActiveRevisionForRepair :one
+-- A crashed non-transactional apply may already have committed the revision
+-- before failing to delete the repair marker. Treat an active revision with
+-- the same name (and checksum when recorded) as already booked.
+select exists(
+    select 1
+    from migraine_revisions
+    where deleted_at is null
+      and name = @name
+      and (@checksum::varchar = '' or checksum = @checksum)
+);
+
 -- name: CreateUniqueIndexMigraineRevisionsChecksum :exec
 CREATE UNIQUE INDEX IF NOT EXISTS migraine_revisions_checksum_active_uidx
     ON migraine_revisions (checksum)
