@@ -8,12 +8,12 @@ import (
 	"os"
 	"path"
 	"strconv"
-	"strings"
 
 	"github.com/spf13/afero"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/domains"
 	gooserepo "github.com/thegorangers/migraine/internal/repositories/goose"
 	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/internal/utils/migutils"
@@ -21,6 +21,7 @@ import (
 
 const (
 	filePermissions    = 0o644
+	dirPermissions     = 0o755
 	initialCSSCapacity = 100
 )
 
@@ -37,9 +38,9 @@ type gooseRepository interface {
 
 // gooseMigration represents a single migration entry converted from goose.
 type gooseMigration struct {
+	Revision *domains.Migration
 	Tag      string
-	Name     string
-	Checksum string
+	DownSQL  string
 	Done     bool
 }
 
@@ -115,24 +116,35 @@ func migrateFromGoose(
 		migrations = append(migrations, mig)
 	}
 
-	err = moveGooseMigrationFiles(gooseMigrationFiles, migDir, fs)
-	if err != nil {
-		return fmt.Errorf("on migrate : on moveGooseMigrationFiles : %w", err)
+	changelog := &domains.Changelog{
+		Version:   "",
+		Revisions: make([]*domains.Migration, 0, len(migrations)),
 	}
 
 	for _, mig := range migrations {
-		if mig.Done {
-			err := migraineRepo.RecordMigration(ctx, mig.Tag, mig.Name, mig.Checksum, "")
-			if err != nil {
-				return fmt.Errorf("on migrate : on RecordMigration : %w", err)
-			}
+		changelog.Revisions = append(changelog.Revisions, mig.Revision)
+	}
+
+	err = changelog.WriteTo(path.Join(migDir, consts.ChangeLogFileName))
+	if err != nil {
+		return fmt.Errorf("on migrate : on writeChangelog : %w", err)
+	}
+
+	for _, mig := range migrations {
+		if !mig.Done {
+			continue
+		}
+
+		err := migraineRepo.RecordMigration(ctx, mig.Tag, mig.Revision.Name, mig.Revision.Hash.Up, mig.DownSQL)
+		if err != nil {
+			return fmt.Errorf("on migrate : on RecordMigration : %w", err)
 		}
 	}
 
-	// Write changelog
-	err = writeChangelog(migDir, migrations)
+	// Move original goose files only after all outputs and records succeeded.
+	err = moveGooseMigrationFiles(gooseMigrationFiles, migDir, fs)
 	if err != nil {
-		return fmt.Errorf("on migrate : on writeChangelog : %w", err)
+		return fmt.Errorf("on migrate : on moveGooseMigrationFiles : %w", err)
 	}
 
 	return nil
@@ -158,11 +170,11 @@ func createMigraineMigrationFromGoose(
 	upContent := parsedGooseMigration[gooserepo.GooseUP].Content
 	downContent := parsedGooseMigration[gooserepo.GooseDOWN].Content
 
-	mig := &gooseMigration{
-		Tag:      tag,
-		Name:     migName,
-		Checksum: utils.CalcH1([]byte(contentTemplate + upContent)),
-		Done:     parsedGooseMigration[gooserepo.GooseUP].Done,
+	// Preserve an explicit goose NO TRANSACTION directive in the changelog;
+	// otherwise leave Transactional nil so SQL detection applies.
+	var txConfig *domains.TxConfig
+	if !parsedGooseMigration[gooserepo.GooseUP].IsTx {
+		txConfig = &domains.TxConfig{Up: false, Down: false}
 	}
 
 	// Files go directly into migDir (flat layout)
@@ -179,28 +191,26 @@ func createMigraineMigrationFromGoose(
 		return nil, fmt.Errorf("on migrate : %w", err)
 	}
 
-	return mig, nil
-}
-
-func writeChangelog(migDir string, migrations []*gooseMigration) error {
-	lockFile := path.Join(migDir, consts.ChangeLogFileName)
-
-	var buf strings.Builder
-
-	for _, mig := range migrations {
-		if mig == nil {
-			continue
-		}
-
-		done := "-"
-		if mig.Done {
-			done = "+"
-		}
-
-		buf.WriteString(done + " " + mig.Tag + " " + mig.Name + " " + mig.Checksum + "\n")
+	upHash, err := utils.CalcH2ByPath(upPath)
+	if err != nil {
+		return nil, fmt.Errorf("on migrate : on hash up file : %w", err)
 	}
 
-	return os.WriteFile(lockFile, []byte(buf.String()), filePermissions)
+	downHash, err := utils.CalcH2ByPath(downPath)
+	if err != nil {
+		return nil, fmt.Errorf("on migrate : on hash down file : %w", err)
+	}
+
+	return &gooseMigration{
+		Revision: &domains.Migration{
+			Name:          migName,
+			Transactional: txConfig,
+			Hash:          &domains.MigrationHash{Up: upHash, Down: downHash},
+		},
+		Tag:     tag,
+		DownSQL: contentTemplate + downContent,
+		Done:    parsedGooseMigration[gooserepo.GooseUP].Done,
+	}, nil
 }
 
 func writeMigrationFile(filePath, content string, aferoFs afero.Fs) error {
@@ -224,13 +234,15 @@ func writeMigrationFile(filePath, content string, aferoFs afero.Fs) error {
 func moveGooseMigrationFiles(files map[string]string, migDir string, aferoFs afero.Fs) error {
 	fs := &afero.Afero{Fs: aferoFs}
 
-	err := os.MkdirAll(gooserepo.GooseMovedDirName, os.ModePerm)
+	targetDir := path.Join(migDir, gooserepo.GooseMovedDirName)
+
+	err := fs.MkdirAll(targetDir, dirPermissions)
 	if err != nil {
 		return fmt.Errorf("failed to create goose migration dir: %w", err)
 	}
 
 	for _, file := range files {
-		newPath := strings.Replace(file, migDir+"/", gooserepo.GooseMovedDirName+"/", 1)
+		newPath := path.Join(targetDir, path.Base(file))
 
 		err := fs.Rename(file, newPath)
 		if err != nil {

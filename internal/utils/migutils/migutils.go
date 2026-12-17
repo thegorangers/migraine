@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/thegorangers/migraine/internal/repositories/goose"
@@ -53,15 +54,28 @@ func GetGooseMigrationFilesMap(dirPath string) (map[string]string, error) {
 		}
 
 		fileName := entry.Name()
-
-		fileNameParts := strings.Split(fileName, "_")
-		if len(fileNameParts) == 0 {
+		if !strings.HasSuffix(fileName, ".sql") ||
+			strings.HasSuffix(fileName, ".up.sql") ||
+			strings.HasSuffix(fileName, ".down.sql") {
 			continue
 		}
 
-		revisionVersionID := fileNameParts[0]
+		base := strings.TrimSuffix(fileName, ".sql")
 
-		migrationFiles[revisionVersionID] = path.Join(dirPath, fileName)
+		versionPrefix, name, ok := strings.Cut(base, "_")
+		if !ok || name == "" {
+			continue
+		}
+
+		versionID, parseErr := strconv.ParseInt(versionPrefix, 10, 64)
+		if parseErr != nil || versionID <= 0 {
+			continue
+		}
+
+		// Goose writes zero-padded versions (00001_name.sql) while
+		// goose_db_version stores an integer (1). Keying by the canonical
+		// integer string lets both sides meet.
+		migrationFiles[strconv.FormatInt(versionID, 10)] = path.Join(dirPath, fileName)
 	}
 
 	return migrationFiles, err
@@ -76,8 +90,12 @@ func ParseGooseMigrationFile(
 	}
 	defer file.Close()
 
-	migName := strings.TrimPrefix(params.FileName, params.MigDir+"/"+params.RevisionVersionID+"_")
-	migName = strings.TrimSuffix(migName, ".sql")
+	baseName := strings.TrimSuffix(filepath.Base(params.FileName), ".sql")
+
+	_, migName, ok := strings.Cut(baseName, "_")
+	if !ok || migName == "" {
+		migName = baseName
+	}
 
 	scanner := bufio.NewScanner(file)
 
@@ -113,13 +131,9 @@ func ParseGooseMigrationFile(
 			isNoTransaction = true
 
 			continue
-		case goose.GooseStatementBeginMark:
-			isNoTransaction = false
-
-			continue
-		case goose.GooseStatementEndMark:
-			isNoTransaction = false
-
+		case goose.GooseStatementBeginMark, goose.GooseStatementEndMark:
+			// Statement markers group SQL for goose's splitter; they do not
+			// undo a file-wide NO TRANSACTION directive.
 			continue
 		}
 
