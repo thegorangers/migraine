@@ -96,11 +96,6 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 		}
 	}
 
-	err := r.runBeforeApply(ctx)
-	if err != nil {
-		return err
-	}
-
 	// Use database StateProvider as executor if no explicit executor provided
 	executor := r.opts.executor
 	if executor == nil {
@@ -133,6 +128,13 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 				return err
 			}
 		}
+	}
+
+	// Schema initialization runs only after the whole rollback set has been
+	// resolved, so a failed preflight leaves the database untouched.
+	err := r.runBeforeApply(ctx)
+	if err != nil {
+		return err
 	}
 
 	for _, action := range result.Actions {

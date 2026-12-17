@@ -108,8 +108,9 @@ func WithPromptFunc(fn PromptFunc[bool]) Option {
 	})
 }
 
-// WithBeforeApply sets a hook run after confirmation and before the first
-// migration action. Declining confirmation or an empty plan never calls it.
+// WithBeforeApply sets a hook run after confirmation and rollback preflight,
+// before the first migration action. An empty plan, a declined confirmation
+// or a failed rollback preflight never calls it.
 func WithBeforeApply(fn func(context.Context) error) Option {
 	return optionFunc(func(o *options) {
 		o.beforeApply = fn

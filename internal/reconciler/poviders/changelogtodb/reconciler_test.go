@@ -1349,6 +1349,108 @@ func (e *hookRecordingExecutor) ApplyMigration(ctx context.Context, tag string, 
 	return e.mockExecutor.ApplyMigration(ctx, tag, m)
 }
 
+type rollbackPlannerExecutor struct {
+	*mockExecutor
+
+	planErr error
+	order   *[]string
+}
+
+func (e *rollbackPlannerExecutor) PlanRollback(
+	_ context.Context, _ string, _ []*domains.Migration, _ bool,
+) error {
+	if e.order != nil {
+		*e.order = append(*e.order, "planRollback")
+	}
+
+	return e.planErr
+}
+
+func TestApply_RollbackPreflightFailureSkipsBeforeApply(t *testing.T) {
+	t.Parallel()
+
+	database := &mockStateWriter{
+		mockStateGetter: mockStateGetter{
+			state: &domains.Changelog{},
+		},
+	}
+
+	executor := &rollbackPlannerExecutor{
+		mockExecutor: &mockExecutor{},
+		planErr:      errors.New("incomplete rollback archive"),
+	}
+
+	hookCalled := false
+
+	rec := changelogtodb.NewReconciler(
+		changelogtodb.WithDatabase(database),
+		changelogtodb.WithExecutor(executor),
+		changelogtodb.WithPromptFunc(confirmAlways(true)),
+		changelogtodb.WithBeforeApply(func(context.Context) error {
+			hookCalled = true
+
+			return nil
+		}),
+		changelogtodb.WithLogger(discardLogger()),
+	)
+
+	result := &reconciler.ReconcileResult{
+		Actions: []*reconciler.Action{
+			{Type: reconciler.ActionTypeRollbackMigration, Tag: "v1.0.0", Migration: mig("mig_2")},
+		},
+		DryRun: true,
+	}
+
+	err := rec.Apply(t.Context(), result)
+	require.ErrorContains(t, err, "incomplete rollback archive")
+	assert.False(t, hookCalled, "a failed rollback preflight must not run beforeApply")
+	assert.Empty(t, executor.rolledBack, "a failed rollback preflight must not execute rollback SQL")
+}
+
+func TestApply_RollbackPreflightCompletesBeforeBeforeApply(t *testing.T) {
+	t.Parallel()
+
+	database := &mockStateWriter{
+		mockStateGetter: mockStateGetter{
+			state: &domains.Changelog{},
+		},
+	}
+
+	var order []string
+
+	executor := &rollbackPlannerExecutor{
+		mockExecutor: &mockExecutor{},
+		order:        &order,
+	}
+
+	rec := changelogtodb.NewReconciler(
+		changelogtodb.WithDatabase(database),
+		changelogtodb.WithExecutor(executor),
+		changelogtodb.WithPromptFunc(func(context.Context) bool {
+			order = append(order, "confirm")
+
+			return true
+		}),
+		changelogtodb.WithBeforeApply(func(context.Context) error {
+			order = append(order, "beforeApply")
+
+			return nil
+		}),
+		changelogtodb.WithLogger(discardLogger()),
+	)
+
+	result := &reconciler.ReconcileResult{
+		Actions: []*reconciler.Action{
+			{Type: reconciler.ActionTypeRollbackMigration, Tag: "v1.0.0", Migration: mig("mig_2")},
+		},
+		DryRun: true,
+	}
+
+	require.NoError(t, rec.Apply(t.Context(), result))
+	assert.Equal(t, []string{"confirm", "planRollback", "beforeApply"}, order)
+	assert.Equal(t, []appliedMig{{tag: "v1.0.0", name: "mig_2"}}, executor.rolledBack)
+}
+
 // ---------------------------------------------------------------------------
 // Mixed apply+rollback in single result
 // ---------------------------------------------------------------------------

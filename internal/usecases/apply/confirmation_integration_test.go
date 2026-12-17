@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
+	"github.com/thegorangers/migraine/internal/downsource"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 	"github.com/thegorangers/migraine/internal/usecases/apply"
 	"github.com/thegorangers/migraine/internal/utils"
@@ -105,6 +106,47 @@ func TestApplyAcceptInitializesSchemaAndApplies(t *testing.T) {
 	assert.True(t, tableExists(t, repo, "t0002_next"))
 	assert.Equal(t, 1, activeRevisionCount(t, repo, "0001_init"))
 	assert.Equal(t, 1, activeRevisionCount(t, repo, "0002_next"))
+}
+
+func TestApplyRollbackPreflightFailureSkipsSchemaWrites(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	repo := migraine.NewRepo(p)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	down := "DROP TABLE t0002_extra;"
+	require.NoError(t, repo.InsertRevision(ctx, &revisions.InsertRevisionParams{
+		Tag:      "v1.0.0",
+		Name:     "0001_init",
+		Checksum: "h2:init",
+		DownSql:  &down,
+	}))
+	// An empty recorded down SQL with no archived file makes rollback preflight
+	// fail after confirmation, before any rollback SQL can run.
+	require.NoError(t, repo.InsertRevision(ctx, &revisions.InsertRevisionParams{
+		Tag:      "v1.1.0",
+		Name:     "0002_extra",
+		Checksum: "h2:extra",
+	}))
+	// Drop the repair table so we can detect whether the beforeApply schema
+	// initialization ran despite the failed rollback preflight.
+	_, err := p.Exec(ctx, "DROP TABLE migraine_repair_operations;")
+	require.NoError(t, err)
+
+	err = apply.New(
+		apply.WithRepo(repo),
+		apply.WithMigrationDir(confirmationDir(t)),
+		apply.WithTag("v1.0.0"),
+		apply.WithHistoryDir(t.TempDir()),
+		apply.WithConfirmFunc(func(context.Context) bool { return true }),
+		apply.WithLogger(discardApplyLogger()),
+		apply.WithOutput(io.Discard),
+	).Execute(ctx)
+
+	require.ErrorIs(t, err, downsource.ErrNoRollback)
+	assert.False(t, tableExists(t, repo, "migraine_repair_operations"),
+		"failed rollback preflight must not create or alter tracking/repair schema")
+	assert.Equal(t, 1, activeRevisionCount(t, repo, "0002_extra"), "failed preflight must not roll back revisions")
 }
 
 func TestRepositoryReadsTreatMissingTablesAsEmpty(t *testing.T) {
