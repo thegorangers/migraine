@@ -31,6 +31,17 @@ const unlockTimeout = 5 * time.Second
 // is exposed in docs/concurrency.md so operators can audit pg_locks).
 const applyLockKey int64 = 7392040847
 
+// pgUndefinedTable is PostgreSQL SQLSTATE 42P01 (undefined_table). Planning
+// and the repair guard read before confirmation creates the tracking schema,
+// so an absent table means "nothing recorded yet", not a failure.
+const pgUndefinedTable = "42P01"
+
+func isUndefinedTable(err error) bool {
+	var pgErr *pgconn.PgError
+
+	return errors.As(err, &pgErr) && pgErr.Code == pgUndefinedTable
+}
+
 type ConnectionPool interface {
 	// Acquire pins a connection from the pool. Required by AcquireApplySessionLock
 	// because pg_advisory_lock is session-scoped (tied to a single connection).
@@ -124,6 +135,10 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 func (r *Repo) GetRevisions(ctx context.Context) (*domains.Changelog, error) {
 	dbRevisions, err := r.source.GetMigraineRevisions(ctx)
 	if err != nil {
+		if isUndefinedTable(err) {
+			return &domains.Changelog{Version: "", Revisions: nil}, nil
+		}
+
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, consts.ErrNoRows
 		}
@@ -441,7 +456,7 @@ func revisionName(migration *domains.Migration) string {
 func (r *Repo) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error) {
 	rows, err := r.source.GetRevisionsNewerThanTag(ctx, tag)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if isUndefinedTable(err) || errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 
@@ -476,7 +491,16 @@ func (r *Repo) BaselineUntaggedRevisions(ctx context.Context, tag string) (int64
 // from "nothing is newer than that tag": the anchor query yields an empty
 // rollback set for both, and only one of them is a mistake.
 func (r *Repo) ListActiveTags(ctx context.Context) ([]string, error) {
-	return r.source.ListActiveTags(ctx)
+	tags, err := r.source.ListActiveTags(ctx)
+	if err != nil {
+		if isUndefinedTable(err) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	return tags, nil
 }
 
 // execInTx runs fn inside a transaction, passing both the raw tx (for arbitrary SQL)

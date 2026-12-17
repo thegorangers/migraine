@@ -24,15 +24,15 @@ type recordingRepo struct {
 	rolledBack []string
 }
 
-func (r *recordingRepo) Exec(context.Context, string, ...interface{}) (pgconn.CommandTag, error) {
+func (r *recordingRepo) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
 	return pgconn.CommandTag{}, nil
 }
 
-func (r *recordingRepo) Query(context.Context, string, ...interface{}) (pgx.Rows, error) {
+func (r *recordingRepo) Query(context.Context, string, ...any) (pgx.Rows, error) {
 	return nil, nil
 }
 
-func (r *recordingRepo) QueryRow(context.Context, string, ...interface{}) pgx.Row {
+func (r *recordingRepo) QueryRow(context.Context, string, ...any) pgx.Row {
 	return nil
 }
 
@@ -74,6 +74,10 @@ func (r *recordingRepo) AcquireApplySessionLock(context.Context) (func(), error)
 
 func (r *recordingRepo) ListRepairOperations(context.Context) ([]migraine.RepairOperation, error) {
 	return nil, nil
+}
+
+func (r *recordingRepo) CreateMigraineRevisionsTable(context.Context) error {
+	return nil
 }
 
 // write lays out a migration directory and returns its path together with the
@@ -122,6 +126,7 @@ func TestApplyRejectsMissingHash(t *testing.T) {
 		})
 
 	repo := &recordingRepo{}
+
 	var out bytes.Buffer
 
 	err := apply.New(

@@ -1,6 +1,7 @@
 package changelogtodb
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
@@ -27,6 +28,7 @@ type options struct {
 	tag          string // deploy-time tag
 	logger       *slog.Logger
 	confirmFunc  PromptFunc[bool]
+	beforeApply  func(context.Context) error
 	outputWriter io.Writer
 
 	allowMixedRollbackSources bool
@@ -41,6 +43,7 @@ func defaultOptions() options {
 		tag:                       "",
 		logger:                    slog.Default(),
 		confirmFunc:               nil,
+		beforeApply:               nil,
 		outputWriter:              os.Stdout,
 		allowMixedRollbackSources: false,
 	}
@@ -102,6 +105,14 @@ func WithLogger(logger *slog.Logger) Option {
 func WithPromptFunc(fn PromptFunc[bool]) Option {
 	return optionFunc(func(o *options) {
 		o.confirmFunc = fn
+	})
+}
+
+// WithBeforeApply sets a hook run after confirmation and before the first
+// migration action. Declining confirmation or an empty plan never calls it.
+func WithBeforeApply(fn func(context.Context) error) Option {
+	return optionFunc(func(o *options) {
+		o.beforeApply = fn
 	})
 }
 

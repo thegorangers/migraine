@@ -86,7 +86,7 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 			return err
 		}
 
-		return uc.syncChangelogToDatabase(ctx)
+		return uc.syncChangelogToDatabase(ctx, true)
 	}
 
 	// Step 4: Going forward, the files are about to be executed, so this is
@@ -98,22 +98,10 @@ func (uc *UseCase) Execute(ctx context.Context) error {
 		return err
 	}
 
-	// Step 5: Baseline only on the way forward. Tagging previously untagged
-	// rows is how a future rollback finds them; doing it while rolling back
-	// would rewrite the very set being rolled back.
-	if uc.opts.tag != "" {
-		count, bErr := uc.opts.repo.BaselineUntaggedRevisions(ctx, uc.opts.tag)
-		if bErr != nil {
-			return fmt.Errorf("failed to baseline untagged revisions: %w", bErr)
-		}
-
-		if count > 0 {
-			uc.opts.logger.InfoContext(ctx, "Baseline: tagged untagged revisions",
-				"count", count, "tag", uc.opts.tag)
-		}
-	}
-
-	return uc.syncChangelogToDatabase(ctx)
+	// Step 5: Schema initialization and forward baselining happen inside the
+	// reconciler's beforeApply hook — after the plan is confirmed and before
+	// the first action — so cancelling or having nothing to apply never writes.
+	return uc.syncChangelogToDatabase(ctx, false)
 }
 
 // checkIntegrity verifies the migration directory against its own changelog and
@@ -150,7 +138,7 @@ func (uc *UseCase) checkIntegrity(ctx context.Context) error {
 }
 
 // syncChangelogToDatabase syncs changelog to database
-func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
+func (uc *UseCase) syncChangelogToDatabase(ctx context.Context, rollingBack bool) error {
 	uc.opts.logger.InfoContext(ctx, "Starting full synchronization")
 
 	changelogProvider := changelog.NewStateProvider(
@@ -188,6 +176,11 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 		reconcilerOpts = append(reconcilerOpts, changelogtodb.WithPromptFunc(func(_ context.Context) bool { return true }))
 	}
 
+	// Create the tracking/repair schema only once the plan is confirmed.
+	reconcilerOpts = append(reconcilerOpts, changelogtodb.WithBeforeApply(func(ctx context.Context) error {
+		return uc.prepareDatabase(ctx, rollingBack)
+	}))
+
 	changelogToDB := changelogtodb.NewReconciler(reconcilerOpts...)
 
 	// Reconcile and apply
@@ -203,6 +196,33 @@ func (uc *UseCase) syncChangelogToDatabase(ctx context.Context) error {
 	}
 
 	return changelogToDB.Apply(ctx, result)
+}
+
+// prepareDatabase runs after plan confirmation and before the first action.
+// Baseline only on the way forward: tagging previously untagged rows is how a
+// future rollback finds them; doing it while rolling back would rewrite the
+// very set being rolled back.
+func (uc *UseCase) prepareDatabase(ctx context.Context, rollingBack bool) error {
+	err := uc.opts.repo.CreateMigraineRevisionsTable(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to ensure revisions table exists: %w", err)
+	}
+
+	if rollingBack || uc.opts.tag == "" {
+		return nil
+	}
+
+	count, err := uc.opts.repo.BaselineUntaggedRevisions(ctx, uc.opts.tag)
+	if err != nil {
+		return fmt.Errorf("failed to baseline untagged revisions: %w", err)
+	}
+
+	if count > 0 {
+		uc.opts.logger.InfoContext(ctx, "Baseline: tagged untagged revisions",
+			"count", count, "tag", uc.opts.tag)
+	}
+
+	return nil
 }
 
 // isRollback reports whether this run has to undo migrations rather than apply

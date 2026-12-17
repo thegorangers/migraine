@@ -37,10 +37,15 @@ type RepairOperation struct {
 }
 
 // ListRepairOperations returns every unresolved repair marker in the order it
-// was created.
+// was created. A missing repair table (before the first confirmed apply or
+// init) reads as empty.
 func (r *Repo) ListRepairOperations(ctx context.Context) ([]RepairOperation, error) {
 	rows, err := r.source.ListRepairOperations(ctx)
 	if err != nil {
+		if isUndefinedTable(err) {
+			return nil, nil
+		}
+
 		return nil, err
 	}
 

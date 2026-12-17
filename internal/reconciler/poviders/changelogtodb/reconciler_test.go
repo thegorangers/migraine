@@ -1231,6 +1231,124 @@ func TestApply_NoPlanWithoutConfirmFunc(t *testing.T) {
 	assert.Empty(t, buf.String())
 }
 
+func TestApply_BeforeApplyRunsAfterConfirmBeforeFirstAction(t *testing.T) {
+	t.Parallel()
+
+	database := &mockStateWriter{
+		mockStateGetter: mockStateGetter{
+			state: &domains.Changelog{},
+		},
+	}
+
+	executor := &mockExecutor{}
+
+	var order []string
+
+	rec := changelogtodb.NewReconciler(
+		changelogtodb.WithDatabase(database),
+		changelogtodb.WithExecutor(&hookRecordingExecutor{mockExecutor: executor, order: &order}),
+		changelogtodb.WithPromptFunc(func(context.Context) bool {
+			order = append(order, "confirm")
+
+			return true
+		}),
+		changelogtodb.WithBeforeApply(func(context.Context) error {
+			order = append(order, "beforeApply")
+
+			return nil
+		}),
+		changelogtodb.WithLogger(discardLogger()),
+	)
+
+	result := &reconciler.ReconcileResult{
+		Actions: []*reconciler.Action{
+			{Type: reconciler.ActionTypeApplyMigration, Tag: "", Migration: mig("mig_1")},
+			{Type: reconciler.ActionTypeApplyMigration, Tag: "", Migration: mig("mig_2")},
+		},
+		DryRun: true,
+	}
+
+	require.NoError(t, rec.Apply(t.Context(), result))
+	assert.Equal(t, []string{"confirm", "beforeApply", "apply:mig_1", "apply:mig_2"}, order)
+}
+
+func TestApply_CancelSkipsBeforeApply(t *testing.T) {
+	t.Parallel()
+
+	database := &mockStateWriter{
+		mockStateGetter: mockStateGetter{
+			state: &domains.Changelog{},
+		},
+	}
+
+	hookCalled := false
+	rec := changelogtodb.NewReconciler(
+		changelogtodb.WithDatabase(database),
+		changelogtodb.WithExecutor(&mockExecutor{}),
+		changelogtodb.WithPromptFunc(confirmAlways(false)),
+		changelogtodb.WithBeforeApply(func(context.Context) error {
+			hookCalled = true
+
+			return nil
+		}),
+		changelogtodb.WithLogger(discardLogger()),
+	)
+
+	result := &reconciler.ReconcileResult{
+		Actions: []*reconciler.Action{
+			{Type: reconciler.ActionTypeApplyMigration, Tag: "", Migration: mig("mig_1")},
+		},
+		DryRun: true,
+	}
+
+	require.NoError(t, rec.Apply(t.Context(), result))
+	assert.False(t, hookCalled, "a declined confirmation must not run beforeApply")
+}
+
+func TestApply_BeforeApplyErrorStopsExecution(t *testing.T) {
+	t.Parallel()
+
+	database := &mockStateWriter{
+		mockStateGetter: mockStateGetter{
+			state: &domains.Changelog{},
+		},
+	}
+
+	executor := &mockExecutor{}
+	rec := changelogtodb.NewReconciler(
+		changelogtodb.WithDatabase(database),
+		changelogtodb.WithExecutor(executor),
+		changelogtodb.WithPromptFunc(confirmAlways(true)),
+		changelogtodb.WithBeforeApply(func(context.Context) error {
+			return errors.New("schema init failed")
+		}),
+		changelogtodb.WithLogger(discardLogger()),
+	)
+
+	result := &reconciler.ReconcileResult{
+		Actions: []*reconciler.Action{
+			{Type: reconciler.ActionTypeApplyMigration, Tag: "", Migration: mig("mig_1")},
+		},
+		DryRun: true,
+	}
+
+	err := rec.Apply(t.Context(), result)
+	require.ErrorContains(t, err, "schema init failed")
+	assert.Empty(t, executor.appliedMigrations)
+}
+
+type hookRecordingExecutor struct {
+	*mockExecutor
+
+	order *[]string
+}
+
+func (e *hookRecordingExecutor) ApplyMigration(ctx context.Context, tag string, m *domains.Migration) error {
+	*e.order = append(*e.order, "apply:"+m.Name)
+
+	return e.mockExecutor.ApplyMigration(ctx, tag, m)
+}
+
 // ---------------------------------------------------------------------------
 // Mixed apply+rollback in single result
 // ---------------------------------------------------------------------------
