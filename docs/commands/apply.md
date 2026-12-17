@@ -198,7 +198,7 @@ dsn: "postgres://user:pass@localhost:5432/db?sslmode=disable"
 dir: "./migrations"
 tag: "v1.2.0"
 yes: true
-history_dir: "/work/history"
+history-dir: "/work/history"
 ```
 
 Precedence is **CLI flags → `MIGRAINE_*` environment variables → YAML config**.

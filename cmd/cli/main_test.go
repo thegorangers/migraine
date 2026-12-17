@@ -165,9 +165,10 @@ func TestCLIContracts(t *testing.T) {
 			wantCode: 127,
 		},
 		{
-			name:     "SIGINT while waiting for confirmation exits 130",
-			run:      runCancelledDiff,
+			name:     "SIGINT while waiting for repair confirmation exits 130",
+			run:      runCancelledRepairResolve,
 			wantCode: 130,
+			wantOut:  []string{"Apply this repair resolution? [y/N]:"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -202,6 +203,46 @@ func TestDocsCommandExamples(t *testing.T) {
 	for _, example := range extractTaskfileExamples(t) {
 		assertValidCLIExample(t, rootCmd, "Taskfile.yml", example)
 	}
+}
+
+// TestDocsConfigExamples verifies that top-level keys in the documented
+// migraine.yaml example for apply are real Viper-bound flag names (BindFlags
+// binds the flag name as the key), so a typo such as history_dir instead of
+// history-dir is caught rather than silently ignored by Viper.
+func TestDocsConfigExamples(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile("docs/commands/apply.md")
+	require.NoError(t, err)
+
+	_, section, found := strings.Cut(string(content), "## Configuration file")
+	require.True(t, found, "docs/commands/apply.md must document the configuration file")
+
+	_, block, found := strings.Cut(section, "```yaml\n")
+	require.True(t, found, "configuration section must contain a yaml block")
+
+	rawYAML, _, found := strings.Cut(block, "\n```")
+	require.True(t, found, "configuration yaml block must be closed")
+
+	var config map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(rawYAML), &config))
+	require.NotEmpty(t, config)
+
+	rootCmd := newDocCheckRoot(t)
+	applyCmd, _, err := rootCmd.Find([]string{"apply"})
+	require.NoError(t, err)
+	require.Equal(t, "apply", applyCmd.Name())
+
+	for key := range config {
+		flag := applyCmd.Flags().Lookup(key)
+		if flag == nil {
+			flag = applyCmd.InheritedFlags().Lookup(key)
+		}
+
+		assert.NotNil(t, flag, "docs/commands/apply.md: unknown config key %q (use the bound flag name)", key)
+	}
+
+	assert.Contains(t, config, "history-dir", "apply config example must document the bound history-dir key")
 }
 
 func newDocCheckRoot(t *testing.T) *cobra.Command {
@@ -260,7 +301,41 @@ func runCLI(t *testing.T, args ...string) cliResult {
 	return cliResult{exitCode: exitCode, stdout: stdout.String(), stderr: stderr.String()}
 }
 
-func runCancelledDiff(t *testing.T, _ string) cliResult {
+// promptBuffer captures subprocess output and closes ready as soon as the
+// expected prompt text has been written, giving the SIGINT test a
+// deterministic readiness signal with no fixed sleeps.
+type promptBuffer struct {
+	mu     sync.Mutex
+	buf    bytes.Buffer
+	marker string
+	ready  chan struct{}
+	once   sync.Once
+}
+
+func newPromptBuffer(marker string) *promptBuffer {
+	return &promptBuffer{marker: marker, ready: make(chan struct{})}
+}
+
+func (b *promptBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	n, err := b.buf.Write(p)
+	if strings.Contains(b.buf.String(), b.marker) {
+		b.once.Do(func() { close(b.ready) })
+	}
+
+	return n, err
+}
+
+func (b *promptBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.String()
+}
+
+func runCancelledRepairResolve(t *testing.T, pgDSN string) cliResult {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -274,26 +349,25 @@ func runCancelledDiff(t *testing.T, _ string) cliResult {
 		_ = writer.Close()
 	}()
 
+	out := newPromptBuffer("Apply this repair resolution? [y/N]:")
+
 	// G204: cliBinary is the test-built binary; no user input reaches args.
-	cmd := exec.CommandContext(ctx, cliBinary, "diff")
+	cmd := exec.CommandContext(ctx, cliBinary,
+		"repair", "resolve",
+		"--id", "3f6c8d2e-1111-2222-3333-444455556666",
+		"--outcome", "completed",
+		"--dsn", pgDSN,
+	)
 	cmd.Stdin = reader
-
-	var stdout bytes.Buffer
-
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stdout
+	cmd.Stdout = out
+	cmd.Stderr = out
 
 	require.NoError(t, cmd.Start())
 
-	// With stdin on a pipe, prompt.Prompt waits on ReadString without echoing
-	// the prompt text. Give the binary time to install its signal handler and
-	// reach the read, and verify it is blocked rather than already exited.
-	// Do not read stdout until after Wait, while the exec copy goroutine runs.
-	time.Sleep(200 * time.Millisecond)
-
-	if cmd.ProcessState != nil {
-		waitErr := cmd.Wait()
-		t.Fatalf("diff exited before SIGINT: %v\n%s", waitErr, stdout.String())
+	select {
+	case <-out.ready:
+	case <-ctx.Done():
+		t.Fatalf("timed out waiting for repair confirmation prompt; output:\n%s", out.String())
 	}
 
 	require.NoError(t, cmd.Process.Signal(os.Interrupt))
@@ -301,10 +375,10 @@ func runCancelledDiff(t *testing.T, _ string) cliResult {
 
 	var exitErr *exec.ExitError
 	if errors.As(waitErr, &exitErr) {
-		return cliResult{exitCode: exitErr.ExitCode(), stdout: stdout.String()}
+		return cliResult{exitCode: exitErr.ExitCode(), stdout: out.String()}
 	}
 
-	t.Fatalf("expected SIGINT to terminate diff, got wait error %v", waitErr)
+	t.Fatalf("expected SIGINT to terminate repair resolve, got wait error %v\n%s", waitErr, out.String())
 
 	return cliResult{}
 }
@@ -610,10 +684,14 @@ func handleFakePGMessage(conn net.Conn, state *fakePGState, msgType byte, payloa
 		return true, writePGMessage(conn, '1', nil)
 	case 'B': // Bind
 		return true, writePGMessage(conn, '2', nil)
-	case 'D': // Describe: ParameterDescription followed by NoData
+	case 'D': // Describe: ParameterDescription followed by RowDescription or NoData
 		err := writePGParameterDescription(conn, state.query)
 		if err != nil {
 			return true, err
+		}
+
+		if isGetRepairOperation(state.query) {
+			return true, writePGRowDescription(conn)
 		}
 
 		return true, writePGMessage(conn, 'n', nil)
@@ -705,11 +783,22 @@ func writePGStartupOk(w io.Writer) error {
 	return writePGMessage(w, 'Z', []byte{'I'})
 }
 
+func isGetRepairOperation(query string) bool {
+	return strings.Contains(query, "from migraine_repair_operations") &&
+		strings.Contains(query, "where id = $1")
+}
+
 func writePGParameterDescription(w io.Writer, query string) error {
 	var payload []byte
+
 	if strings.Contains(query, "$1") {
+		oid := uint32(2950) // uuid
+		if strings.Contains(query, "pg_advisory_lock") || strings.Contains(query, "pg_advisory_unlock") {
+			oid = 20 // int8
+		}
+
 		payload = binary.BigEndian.AppendUint32(payload, 1)
-		payload = binary.BigEndian.AppendUint32(payload, 20) // int8, used by pg_advisory_lock
+		payload = binary.BigEndian.AppendUint32(payload, oid)
 	} else {
 		payload = make([]byte, 4)
 	}
@@ -717,9 +806,85 @@ func writePGParameterDescription(w io.Writer, query string) error {
 	return writePGMessage(w, 't', payload)
 }
 
+// writePGRowDescription describes the seven columns of GetRepairOperation so
+// pgx can decode the binary uuid/timestamptz and raw-byte text values.
+func writePGRowDescription(w io.Writer) error {
+	cols := []struct {
+		name string
+		oid  uint32
+	}{
+		{"id", 2950},         // uuid
+		{"direction", 25},    // text
+		{"tag", 25},          // text
+		{"name", 25},         // text
+		{"checksum", 25},     // text
+		{"down_sql", 25},     // text
+		{"created_at", 1184}, // timestamptz
+	}
+
+	var payload []byte
+
+	payload = binary.BigEndian.AppendUint16(payload, uint16(len(cols))) //nolint:gosec // fixed 7-column fixture
+	for _, col := range cols {
+		payload = append(payload, col.name...)
+		payload = append(payload, 0)
+		payload = binary.BigEndian.AppendUint32(payload, 0) // table OID
+		payload = binary.BigEndian.AppendUint16(payload, 0) // column attribute
+		payload = binary.BigEndian.AppendUint32(payload, col.oid)
+		payload = binary.BigEndian.AppendUint16(payload, 0xFFFF) // type size: -1 (variable)
+		payload = binary.BigEndian.AppendUint32(payload, 0xFFFFFFFF)
+		payload = binary.BigEndian.AppendUint16(payload, 0) // text format
+	}
+
+	return writePGMessage(w, 'T', payload)
+}
+
+func writePGRepairOperationRow(w io.Writer) error {
+	// pgx requests binary format for uuid and timestamptz in Bind; text columns
+	// use the same raw bytes in both formats.
+	uuid := []byte{0x3f, 0x6c, 0x8d, 0x2e, 0x11, 0x11, 0x22, 0x22, 0x33, 0x33, 0x44, 0x44, 0x55, 0x55, 0x66, 0x66}
+	tsMicros := time.Date(2026, 12, 17, 8, 15, 4, 0, time.UTC).UnixMicro() - 946_684_800_000_000
+	createdAt := binary.BigEndian.AppendUint64(nil, uint64(tsMicros)) //nolint:gosec // positive timestamp
+
+	cols := [][]byte{
+		uuid,
+		[]byte("up"),
+		[]byte("v1.3.0"),
+		[]byte("0007_unique_name"),
+		[]byte("h2:deadbeef"),
+		nil, // down_sql NULL
+		createdAt,
+	}
+
+	var payload []byte
+
+	payload = binary.BigEndian.AppendUint16(payload, uint16(len(cols))) //nolint:gosec // fixed 7-column fixture
+	for _, col := range cols {
+		if col == nil {
+			payload = binary.BigEndian.AppendUint32(payload, 0xFFFFFFFF)
+
+			continue
+		}
+
+		payload = binary.BigEndian.AppendUint32(payload, uint32(len(col))) //nolint:gosec // short fixture values
+		payload = append(payload, col...)
+	}
+
+	err := writePGMessage(w, 'D', payload)
+	if err != nil {
+		return err
+	}
+
+	return writePGMessage(w, 'C', append([]byte("SELECT 1"), 0))
+}
+
 func writePGExecute(w io.Writer, query string) (bool, error) {
 	if strings.Contains(query, "pg_advisory_lock") || strings.Contains(query, "pg_advisory_unlock") {
 		return false, writePGMessage(w, 'C', append([]byte("SELECT 1"), 0))
+	}
+
+	if isGetRepairOperation(query) {
+		return false, writePGRepairOperationRow(w)
 	}
 
 	// SQLSTATE 42P01 (undefined_table) tells the repository the tracking schema
