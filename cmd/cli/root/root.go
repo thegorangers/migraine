@@ -2,9 +2,11 @@ package root
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -32,14 +34,23 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			err := v.ReadInConfig()
+			err := v.BindPFlags(cmd.Flags())
+			if err != nil {
+				return err
+			}
+
+			// Resolve the config path only after flags are parsed so an
+			// explicit --config overrides the default migraine.yaml.
+			v.SetConfigFile(v.GetString(ConfigFlag))
+
+			err = v.ReadInConfig()
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
 
-			err = v.BindPFlags(cmd.Flags())
-			if err != nil {
-				return err
+			// Validate source after CLI, environment and YAML have been merged.
+			if source := v.GetString(SourceFlag); source != "" && source != "file" {
+				return fmt.Errorf("unsupported source %q: only %q is supported", source, "file")
 			}
 
 			slog.SetDefault(slog.New(getLoggerHandler(v)))
@@ -71,13 +82,16 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 }
 
 func setConfig(cmd *cobra.Command, v *viper.Viper) error {
-	var cfgFile string
-
-	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", consts.MigraineConfigFileName, "config file")
+	cmd.PersistentFlags().StringP(ConfigFlag, "c", consts.MigraineConfigFileName, "config file")
 	cmd.PersistentFlags().String(DSNFlag, "", "DSN string for your db")
-	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type. file|s3|etc")
+	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type (only \"file\" is supported)")
 
-	err := v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag))
+	err := v.BindPFlag(ConfigFlag, cmd.PersistentFlags().Lookup(ConfigFlag))
+	if err != nil {
+		return err
+	}
+
+	err = v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag))
 	if err != nil {
 		return err
 	}
@@ -90,12 +104,10 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	v.SetDefault(DSNFlag, "")
 	v.SetDefault(SourceFlag, "file")
 
-	v.AddConfigPath(".")
-	v.SetConfigName("migraine")
 	v.SetConfigType("yaml")
-	v.SetConfigFile(cfgFile)
 
 	v.SetEnvPrefix(EnvPrefix)
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 
 	return nil
