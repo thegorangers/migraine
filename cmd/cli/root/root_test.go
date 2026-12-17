@@ -160,6 +160,29 @@ logger:
 		assert.Equal(t, customPath, v.ConfigFileUsed())
 		assert.Equal(t, "from-env-config", v.GetString(testDirFlag))
 	})
+
+	t.Run("explicit MIGRAINE_CONFIG matching default disables discovery", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Chdir(tmpDir)
+
+		// migraine.yaml is absent; implicit discovery must not fall back to migraine.yml.
+		require.NoError(t, os.WriteFile(
+			filepath.Join(tmpDir, "migraine.yml"),
+			[]byte("dir: from-yml\nlogger:\n  handler: text\n"),
+			0o600,
+		))
+		t.Setenv("MIGRAINE_CONFIG", "migraine.yaml")
+
+		v := viper.New()
+		cmd := newProbeCommand(t, v)
+
+		cmd.SetArgs([]string{"probe"})
+		require.NoError(t, cmd.Execute())
+
+		assert.NotEqual(t, "migraine.yml", filepath.Base(v.ConfigFileUsed()))
+		assert.Empty(t, v.GetString(testDirFlag))
+		assert.Empty(t, v.GetString("logger.handler"))
+	})
 }
 
 //nolint:paralleltest // uses t.Setenv and t.Chdir

@@ -39,10 +39,11 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 				return err
 			}
 
-			// Pin the config file only when --config or MIGRAINE_CONFIG is
-			// explicitly set; otherwise keep Viper's implicit discovery so
-			// files such as migraine.yml continue to load by default.
-			if cmd.Flags().Changed(ConfigFlag) || v.GetString(ConfigFlag) != consts.MigraineConfigFileName {
+			// Pin the config file when --config or MIGRAINE_CONFIG is explicitly
+			// present (even if set to the default value); otherwise keep Viper's
+			// implicit discovery so files such as migraine.yml load by default.
+			_, configEnvSet := os.LookupEnv(EnvPrefix + "_CONFIG")
+			if cmd.Flags().Changed(ConfigFlag) || configEnvSet {
 				v.SetConfigFile(v.GetString(ConfigFlag))
 			}
 
