@@ -177,21 +177,85 @@ func (r *Repo) CompleteRepairOperation(ctx context.Context, id uuid.UUID) error 
 	})
 }
 
-// AbortRepairOperation removes a repair marker for an operation the operator
-// confirmed did NOT complete, leaving the revision table untouched. An unknown
-// id is an error rather than a silent no-op so a mistyped UUID cannot pass
-// unnoticed.
+// AbortRepairOperation reconciles the revision table with an operation the
+// operator confirmed did NOT complete (or manually undid) and removes its
+// marker in a single transaction:
+//   - UP soft-deletes any active revision for the name, so bookkeeping left by
+//     a crashed run (or an earlier completed resolution) does not hide a
+//     manually undone migration. With no active row this is a no-op.
+//   - DOWN keeps an already-active revision untouched; if the crashed run had
+//     committed the soft-delete, the most recent soft-deleted row is
+//     reactivated (or inserted from the marker if none remains).
+//
+// An unknown id is an error rather than a silent no-op so a mistyped UUID
+// cannot pass unnoticed.
 func (r *Repo) AbortRepairOperation(ctx context.Context, id uuid.UUID) error {
-	_, err := r.source.DeleteRepairOperationReturning(ctx, pgUUID(id))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrRepairOperationNotFound
+	return r.WithTx(ctx, func(q revisions.Querier) error {
+		row, err := q.DeleteRepairOperationReturning(ctx, pgUUID(id))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrRepairOperationNotFound
+			}
+
+			return err
 		}
 
-		return err
-	}
+		op := repairOperationFromRow(row)
 
-	return nil
+		switch op.Direction {
+		case RepairDirectionUp:
+			err = q.SoftDeleteRevisionByName(ctx, op.Name)
+			if err != nil {
+				return fmt.Errorf("soft-delete uncompleted up revision: %w", err)
+			}
+		case RepairDirectionDown:
+			active, err := q.HasActiveRevisionForRepair(ctx, &revisions.HasActiveRevisionForRepairParams{
+				Name:     op.Name,
+				Checksum: "",
+			})
+			if err != nil {
+				return fmt.Errorf("check active revision for repair: %w", err)
+			}
+
+			if active {
+				return nil
+			}
+
+			restored, err := q.RestoreSoftDeletedRevisionByName(ctx, op.Name)
+			if err != nil {
+				return fmt.Errorf("restore soft-deleted down revision: %w", err)
+			}
+
+			if restored > 0 {
+				return nil
+			}
+
+			var downSQL *string
+			if sqltext.HasStatements(op.DownSQL) {
+				downSQL = &op.DownSQL
+			}
+
+			insertErr := q.InsertRevision(ctx, &revisions.InsertRevisionParams{
+				Tag:      op.Tag,
+				Name:     op.Name,
+				Checksum: op.Checksum,
+				DownSql:  downSQL,
+			})
+			if insertErr != nil {
+				return fmt.Errorf("record restored down revision: %w", insertErr)
+			}
+		default:
+			return fmt.Errorf("unsupported repair direction %q", op.Direction)
+		}
+
+		return nil
+	}, pgx.TxOptions{
+		IsoLevel:       "",
+		AccessMode:     "",
+		DeferrableMode: "",
+		BeginQuery:     "",
+		CommitQuery:    "",
+	})
 }
 
 func repairOperationFromRow(row *revisions.MigraineRepairOperation) RepairOperation {

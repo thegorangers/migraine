@@ -5,11 +5,13 @@ package migraine_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/repositories/migraine"
 )
 
@@ -234,6 +236,161 @@ CREATE TRIGGER fail_repair_revision_insert BEFORE INSERT ON migraine_revisions
 	require.NoError(t, err, "failed bookkeeping must roll back the marker deletion")
 	require.Equal(t, "0009_rollback", op.Name)
 	require.Zero(t, activeRevisionCount(t, pool, "0009_rollback"))
+}
+
+func TestAbortRepairOperationReconcilesCommittedBookkeeping(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	repo := migraine.NewRepo(pool)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	// UP after committed bookkeeping: SQL and revision INSERT committed, the
+	// operator manually undid the SQL and confirmed not-completed. The stale
+	// active revision must be soft-deleted together with removing the marker.
+	upDown := "DROP INDEX CONCURRENTLY IF EXISTS idx_abort_up;"
+	require.NoError(t, repo.InsertRevision(ctx, insertParams("0010_abort_up", upDown)))
+	upID := uuid.New()
+	require.NoError(t, repo.BeginRepairOperation(ctx, migraine.RepairOperation{
+		ID:        upID,
+		Direction: migraine.RepairDirectionUp,
+		Tag:       "v1",
+		Name:      "0010_abort_up",
+		Checksum:  "h2:0010_abort_up",
+		DownSQL:   upDown,
+	}))
+	require.Equal(t, 1, activeRevisionCount(t, pool, "0010_abort_up"))
+
+	require.NoError(t, repo.AbortRepairOperation(ctx, upID))
+	_, err := repo.GetRepairOperation(ctx, upID)
+	require.ErrorIs(t, err, migraine.ErrRepairOperationNotFound)
+	require.Zero(t, activeRevisionCount(t, pool, "0010_abort_up"))
+
+	var softDeleted int
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT count(*) FROM migraine_revisions WHERE name = '0010_abort_up' AND deleted_at IS NOT NULL",
+	).Scan(&softDeleted))
+	require.Equal(t, 1, softDeleted)
+
+	// Repeating abort on the consumed marker is rejected and changes nothing.
+	require.ErrorIs(t, repo.AbortRepairOperation(ctx, upID), migraine.ErrRepairOperationNotFound)
+	require.Zero(t, activeRevisionCount(t, pool, "0010_abort_up"))
+
+	// UP before any bookkeeping: abort stays a clean marker-only removal.
+	upNoBookID := uuid.New()
+	require.NoError(t, repo.BeginRepairOperation(ctx, migraine.RepairOperation{
+		ID:        upNoBookID,
+		Direction: migraine.RepairDirectionUp,
+		Tag:       "v1",
+		Name:      "0011_abort_up_pending",
+		Checksum:  "h2:0011_abort_up_pending",
+	}))
+	require.NoError(t, repo.AbortRepairOperation(ctx, upNoBookID))
+	require.Zero(t, activeRevisionCount(t, pool, "0011_abort_up_pending"))
+
+	// DOWN after committed soft-delete: the operator manually restored the DB
+	// object and confirmed not-completed. The original revision row must be
+	// reactivated with its original id, created_at, tag, checksum and down_sql.
+	downSQL := "DROP INDEX CONCURRENTLY IF EXISTS idx_abort_down;"
+	require.NoError(t, repo.InsertRevision(ctx, &revisions.InsertRevisionParams{
+		Tag:      "v1.2.0",
+		Name:     "0012_abort_down",
+		Checksum: "h2:0012_abort_down",
+		DownSql:  &downSQL,
+	}))
+	var origID uuid.UUID
+	var origCreatedAt time.Time
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT id, created_at FROM migraine_revisions WHERE name = '0012_abort_down'",
+	).Scan(&origID, &origCreatedAt))
+	require.NoError(t, repo.SoftDeleteRevisionByName(ctx, "0012_abort_down"))
+
+	downID := uuid.New()
+	require.NoError(t, repo.BeginRepairOperation(ctx, migraine.RepairOperation{
+		ID:        downID,
+		Direction: migraine.RepairDirectionDown,
+		Tag:       "v1.2.0",
+		Name:      "0012_abort_down",
+		Checksum:  "h2:0012_abort_down",
+		DownSQL:   downSQL,
+	}))
+	require.Zero(t, activeRevisionCount(t, pool, "0012_abort_down"))
+
+	require.NoError(t, repo.AbortRepairOperation(ctx, downID))
+	_, err = repo.GetRepairOperation(ctx, downID)
+	require.ErrorIs(t, err, migraine.ErrRepairOperationNotFound)
+	require.Equal(t, 1, activeRevisionCount(t, pool, "0012_abort_down"))
+
+	var gotID uuid.UUID
+	var gotTag, gotChecksum string
+	var gotCreatedAt time.Time
+	var gotDownSQL *string
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT id, tag, checksum, down_sql, created_at FROM migraine_revisions WHERE name = '0012_abort_down' AND deleted_at IS NULL",
+	).Scan(&gotID, &gotTag, &gotChecksum, &gotDownSQL, &gotCreatedAt))
+	require.Equal(t, origID, gotID)
+	require.WithinDuration(t, origCreatedAt, gotCreatedAt, time.Microsecond)
+	require.Equal(t, "v1.2.0", gotTag)
+	require.Equal(t, "h2:0012_abort_down", gotChecksum)
+	require.NotNil(t, gotDownSQL)
+	require.Equal(t, downSQL, *gotDownSQL)
+
+	// DOWN where soft-delete never happened (revision still active): abort
+	// keeps the single active row without duplicating or restoring old rows.
+	require.NoError(t, repo.InsertRevision(ctx, insertParams("0013_abort_down_active", downSQL)))
+	downActiveID := uuid.New()
+	require.NoError(t, repo.BeginRepairOperation(ctx, migraine.RepairOperation{
+		ID:        downActiveID,
+		Direction: migraine.RepairDirectionDown,
+		Tag:       "v1",
+		Name:      "0013_abort_down_active",
+		Checksum:  "h2:0013_abort_down_active",
+	}))
+	require.NoError(t, repo.AbortRepairOperation(ctx, downActiveID))
+	require.Equal(t, 1, activeRevisionCount(t, pool, "0013_abort_down_active"))
+
+	var totalRows int
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT count(*) FROM migraine_revisions WHERE name = '0013_abort_down_active'",
+	).Scan(&totalRows))
+	require.Equal(t, 1, totalRows)
+}
+
+func TestAbortRepairOperationRollsBackMarkerOnRestoreFailure(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	repo := migraine.NewRepo(pool)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	downSQL := "DROP INDEX CONCURRENTLY IF EXISTS idx_abort_fail;"
+	require.NoError(t, repo.InsertRevision(ctx, insertParams("0014_abort_fail", downSQL)))
+	require.NoError(t, repo.SoftDeleteRevisionByName(ctx, "0014_abort_fail"))
+
+	_, err := pool.Exec(ctx, `
+CREATE FUNCTION fail_repair_revision_restore() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION 'injected revision restore failure';
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER fail_repair_revision_restore BEFORE UPDATE ON migraine_revisions
+    FOR EACH ROW EXECUTE FUNCTION fail_repair_revision_restore();`)
+	require.NoError(t, err)
+
+	downID := uuid.New()
+	require.NoError(t, repo.BeginRepairOperation(ctx, migraine.RepairOperation{
+		ID:        downID,
+		Direction: migraine.RepairDirectionDown,
+		Tag:       "v1",
+		Name:      "0014_abort_fail",
+		Checksum:  "h2:0014_abort_fail",
+		DownSQL:   downSQL,
+	}))
+
+	require.Error(t, repo.AbortRepairOperation(ctx, downID))
+
+	op, err := repo.GetRepairOperation(ctx, downID)
+	require.NoError(t, err, "failed restore must roll back the marker deletion")
+	require.Equal(t, "0014_abort_fail", op.Name)
+	require.Zero(t, activeRevisionCount(t, pool, "0014_abort_fail"))
 }
 
 func activeRevisionCount(t *testing.T, pool *pgxpool.Pool, name string) int {

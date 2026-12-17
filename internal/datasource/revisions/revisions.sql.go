@@ -408,6 +408,28 @@ func (q *Queries) ListRepairOperations(ctx context.Context) ([]*MigraineRepairOp
 	return items, nil
 }
 
+const restoreSoftDeletedRevisionByName = `-- name: RestoreSoftDeletedRevisionByName :execrows
+UPDATE migraine_revisions
+SET deleted_at = NULL
+WHERE id = (
+    SELECT mr.id
+    FROM migraine_revisions mr
+    WHERE mr.name = $1 AND mr.deleted_at IS NOT NULL
+    ORDER BY mr.created_at DESC, mr.id DESC
+    LIMIT 1
+)
+`
+
+// Reactivates the most recent soft-deleted row when a committed non-transactional
+// DOWN was manually undone and confirmed not-completed via repair resolve.
+func (q *Queries) RestoreSoftDeletedRevisionByName(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreSoftDeletedRevisionByName, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const softDeleteRevisionByName = `-- name: SoftDeleteRevisionByName :exec
 UPDATE migraine_revisions
 SET deleted_at = now()

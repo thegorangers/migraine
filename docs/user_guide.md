@@ -221,7 +221,11 @@ migraine repair resolve --id <uuid> --outcome not-completed --yes
 - `completed` records the revision bookkeeping (for UP) or soft-deletes the
   revision (for DOWN), then removes the marker — atomically, and idempotently
   if the crashed run had already written the bookkeeping.
-- `not-completed` removes only the marker, leaving the revision table unchanged.
+- `not-completed` aligns the revision table with the manually restored state
+  before removing the marker, atomically: for UP it soft-deletes any active
+  revision left by committed bookkeeping; for DOWN it reactivates the
+  soft-deleted revision if the rollback bookkeeping had committed. If the
+  revision table already matches, only the marker is removed.
 - Without `--yes`, `resolve` prints the exact planned change and asks for
   confirmation; declining changes nothing.
 

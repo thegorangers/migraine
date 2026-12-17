@@ -303,3 +303,53 @@ func TestApply_RollbackDoesNotCheckTheCatalogue(t *testing.T) {
 	).Scan(&exists))
 	require.False(t, exists, "t0002 should have been rolled back")
 }
+
+// A rollback carries the catalogue of the release being rolled back to. An
+// older catalogue with a missing hash must still execute DOWN and must never
+// be routed through forward integrity (which rejects missing hashes).
+func TestApply_RollbackWithMissingHashInOldCatalog(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	repo := migraine.NewRepo(p)
+	require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+	_, err := p.Exec(ctx, "CREATE TABLE t0001 (id int); CREATE TABLE t0002 (id int);")
+	require.NoError(t, err)
+
+	record(t, repo, "v1.0.0", "t0001")
+	record(t, repo, "v2.0.0", "t0002")
+
+	// The old catalogue has no hash on t0001 at all: forward apply rejects it
+	// under ApplyPolicy, but a rollback must run DOWN from the DB snapshot.
+	dir := dirWith(t, "t0001")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "changelog.yml"), []byte(
+		"revisions:\n  - name: t0001\n"), 0o600))
+
+	require.NoError(t, apply.New(
+		apply.WithMigrationDir(dir),
+		apply.WithRepo(repo),
+		apply.WithTag("v1.0.0"),
+		apply.WithConfirmFunc(func(context.Context) bool { return true }),
+		apply.WithLogger(discardApplyLogger()),
+		apply.WithOutput(io.Discard),
+	).Execute(ctx))
+
+	var t1Exists, t2Exists bool
+	require.NoError(t, p.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0001')").Scan(&t1Exists))
+	require.NoError(t, p.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 't0002')").Scan(&t2Exists))
+	require.True(t, t1Exists, "rollback target revision must remain applied")
+	require.False(t, t2Exists, "DOWN must execute even though the old catalogue has a missing hash")
+	require.Zero(t, activeRevisionCount(t, repo, "t0002"))
+
+	// Sanity check that the very same catalogue fails forward integrity.
+	var out strings.Builder
+	err = apply.New(
+		apply.WithMigrationDir(dir),
+		apply.WithRepo(repo),
+		apply.WithOutput(&out),
+	).Execute(ctx)
+	require.ErrorContains(t, err, "integrity check failed")
+	require.Contains(t, out.String(), "t0001")
+}

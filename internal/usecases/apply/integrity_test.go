@@ -20,11 +20,16 @@ import (
 // recordingRepo is a unit-test MigraineRepo that records whether any
 // migration mutation reached the database layer.
 type recordingRepo struct {
-	applied    []string
-	rolledBack []string
+	applied      []string
+	rolledBack   []string
+	execCalls    int
+	createdTable int
+	baselined    int
 }
 
 func (r *recordingRepo) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	r.execCalls++
+
 	return pgconn.CommandTag{}, nil
 }
 
@@ -61,6 +66,8 @@ func (r *recordingRepo) RollbackMigrationFromFile(_ context.Context, _ string, m
 }
 
 func (r *recordingRepo) BaselineUntaggedRevisions(context.Context, string) (int64, error) {
+	r.baselined++
+
 	return 0, nil
 }
 
@@ -77,7 +84,54 @@ func (r *recordingRepo) ListRepairOperations(context.Context) ([]migraine.Repair
 }
 
 func (r *recordingRepo) CreateMigraineRevisionsTable(context.Context) error {
+	r.createdTable++
+
 	return nil
+}
+
+// TestApplyRejectsDuplicateChangelogName pins strict apply to rejecting a
+// catalogue that lists the same revision name twice, even when only one
+// .up.sql exists on disk. No confirmation, schema initialization or SQL may
+// happen.
+func TestApplyRejectsDuplicateChangelogName(t *testing.T) {
+	t.Parallel()
+
+	upSQL := "CREATE TABLE orders (id int);\n"
+	dir, before := write(t,
+		"revisions:\n"+
+			"  - name: 0001_orders\n"+
+			"    hash:\n"+
+			"      up: "+utils.CalcH2([]byte(upSQL))+"\n"+
+			"  - name: 0001_orders\n"+
+			"    hash:\n"+
+			"      up: "+utils.CalcH2([]byte(upSQL))+"\n",
+		map[string]string{"0001_orders.up.sql": upSQL})
+
+	repo := &recordingRepo{}
+	confirmed := false
+
+	var out bytes.Buffer
+
+	err := apply.New(
+		apply.WithMigrationDir(dir),
+		apply.WithRepo(repo),
+		apply.WithConfirmFunc(func(context.Context) bool {
+			confirmed = true
+
+			return true
+		}),
+		apply.WithOutput(&out),
+	).Execute(context.Background())
+
+	require.Error(t, err, "a duplicate name inside changelog.yml must fail strict apply")
+	require.Equal(t, before, changelogOf(t, dir))
+	require.False(t, confirmed, "duplicate catalogue entries must fail before the confirmation prompt")
+	require.Empty(t, repo.applied)
+	require.Empty(t, repo.rolledBack)
+	require.Zero(t, repo.execCalls, "no SQL may run for a duplicate changelog name")
+	require.Zero(t, repo.createdTable, "tracking schema must not be initialized")
+	require.Zero(t, repo.baselined, "baseline must not run")
+	require.Contains(t, out.String(), "0001_orders")
 }
 
 // write lays out a migration directory and returns its path together with the

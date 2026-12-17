@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
@@ -133,6 +134,105 @@ func TestMigrateGooseProducesReadableChangelogAndRollbackSnapshot(t *testing.T) 
 	report, err := integrity.Inspect(migDir, filepath.Join(migDir, consts.ChangeLogFileName))
 	require.NoError(t, err)
 	require.Empty(t, report.Findings)
+}
+
+func TestMigrateGooseImportsPendingFileWithoutGooseRow(t *testing.T) {
+	t.Parallel()
+
+	migDir := t.TempDir()
+	copyFixture(t, "00001_create_users.sql", migDir)
+	copyFixture(t, "00002_add_users_email_index.sql", migDir)
+
+	v := viper.New()
+	v.Set(consts.DefaultMigrationDir, migDir)
+
+	migraineRepo := &fakeMigraineRepo{}
+	gooseRepo := &fakeGooseRepo{revisions: []*gooserepo.Revision{
+		{ID: 1, VersionID: 1, IsApplied: true},
+	}}
+
+	require.NoError(t, migrateFromGoose(context.Background(), v, migraineRepo, gooseRepo))
+
+	changelog, err := new(domains.Changelog).ReadFrom(filepath.Join(migDir, consts.ChangeLogFileName))
+	require.NoError(t, err)
+	require.Len(t, changelog.Revisions, 2)
+	assert.Equal(t, "0_create_users", changelog.Revisions[0].Name)
+	assert.Equal(t, "1_add_users_email_index", changelog.Revisions[1].Name)
+	require.Len(t, migraineRepo.recorded, 1, "only the applied goose row is recorded; the pending file has no DB row")
+	assert.Equal(t, "0_create_users", migraineRepo.recorded[0].name)
+}
+
+func TestMigrateGooseOrdersByNumericVersionAndResolvesHistory(t *testing.T) {
+	t.Parallel()
+
+	migDir := t.TempDir()
+	copyFixture(t, "00001_create_users.sql", migDir)
+	copyFixture(t, "00002_add_users_email_index.sql", migDir)
+
+	statusSQL := "-- +goose Up\nALTER TABLE users ADD COLUMN status TEXT;\n" +
+		"-- +goose Down\nALTER TABLE users DROP COLUMN status;\n"
+	require.NoError(t, os.WriteFile(filepath.Join(migDir, "00003_add_status.sql"), []byte(statusSQL), 0o600))
+
+	v := viper.New()
+	v.Set(consts.DefaultMigrationDir, migDir)
+
+	migraineRepo := &fakeMigraineRepo{}
+	// Returned in tstamp order: version 2's rows carry earlier timestamps than
+	// version 1's, and both versions have repeated UP/DOWN history. The latest
+	// row wins: version 1 is applied, version 2 is rolled back, version 3 has
+	// no row and is pending.
+	gooseRepo := &fakeGooseRepo{revisions: []*gooserepo.Revision{
+		{ID: 1, VersionID: 2, IsApplied: true},
+		{ID: 2, VersionID: 1, IsApplied: true},
+		{ID: 3, VersionID: 2, IsApplied: false},
+		{ID: 4, VersionID: 1, IsApplied: false},
+		{ID: 5, VersionID: 1, IsApplied: true},
+	}}
+
+	require.NoError(t, migrateFromGoose(context.Background(), v, migraineRepo, gooseRepo))
+
+	changelog, err := new(domains.Changelog).ReadFrom(filepath.Join(migDir, consts.ChangeLogFileName))
+	require.NoError(t, err)
+	require.Len(t, changelog.Revisions, 3, "history rows must not duplicate changelog entries")
+	assert.Equal(t, "0_create_users", changelog.Revisions[0].Name)
+	assert.Equal(t, "1_add_users_email_index", changelog.Revisions[1].Name)
+	assert.Equal(t, "2_add_status", changelog.Revisions[2].Name)
+
+	require.Len(t, migraineRepo.recorded, 1, "only the version whose latest history row is applied is recorded")
+	assert.Equal(t, "0_create_users", migraineRepo.recorded[0].name)
+}
+
+func TestMigrateGooseRejectsDuplicateNormalizedVersionBeforeOutputs(t *testing.T) {
+	t.Parallel()
+
+	migDir := t.TempDir()
+	for _, name := range []string{"1_first.sql", "00001_second.sql"} {
+		require.NoError(t, os.WriteFile(filepath.Join(migDir, name),
+			[]byte("-- +goose Up\nSELECT 1;\n-- +goose Down\nSELECT 1;\n"), 0o600))
+	}
+
+	v := viper.New()
+	v.Set(consts.DefaultMigrationDir, migDir)
+
+	migraineRepo := &fakeMigraineRepo{}
+	gooseRepo := &fakeGooseRepo{revisions: []*gooserepo.Revision{
+		{ID: 1, VersionID: 1, IsApplied: true},
+	}}
+
+	err := migrateFromGoose(context.Background(), v, migraineRepo, gooseRepo)
+	require.Error(t, err)
+
+	entries, readErr := os.ReadDir(migDir)
+	require.NoError(t, readErr)
+
+	for _, entry := range entries {
+		assert.False(t, strings.HasSuffix(entry.Name(), ".up.sql") || strings.HasSuffix(entry.Name(), ".down.sql"),
+			"duplicate version must fail before writing %s", entry.Name())
+		assert.NotEqual(t, consts.ChangeLogFileName, entry.Name(), "duplicate version must fail before writing changelog.yml")
+		assert.NotEqual(t, gooserepo.GooseMovedDirName, entry.Name(), "duplicate version must fail before archiving sources")
+	}
+
+	assert.Empty(t, migraineRepo.recorded)
 }
 
 func TestMigrateGooseKeepsSourcesWhenRecordingFails(t *testing.T) {

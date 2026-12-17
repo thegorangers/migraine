@@ -151,6 +151,23 @@ func TestInspect_DuplicateNameAcrossVersionDirs(t *testing.T) {
 	require.Contains(t, kinds(rep), integrity.KindDuplicateName)
 }
 
+// Two changelog entries claiming the same name are ambiguous even when only
+// one .up.sql exists on disk: the reconciler would otherwise apply or diff
+// against an arbitrary one of them.
+func TestInspect_DuplicateChangelogName(t *testing.T) {
+	t.Parallel()
+
+	dir := setup(t,
+		"revisions:\n  - name: 0001_a\n  - name: 0001_a\n",
+		file{"0001_a.up.sql", upSQL},
+	)
+
+	rep, err := integrity.Inspect(dir, filepath.Join(dir, "changelog.yml"))
+	require.NoError(t, err)
+	require.Contains(t, kinds(rep), integrity.KindDuplicateName)
+	require.Equal(t, []string{"0001_a"}, rep.Names(integrity.KindDuplicateName))
+}
+
 // A migration with no .down.sql is not a violation, and neither is an empty
 // one: create writes .down.sql empty on purpose.
 func TestInspect_DownSideIsOptional(t *testing.T) {

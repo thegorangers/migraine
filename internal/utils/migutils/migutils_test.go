@@ -27,6 +27,20 @@ func TestGetGooseMigrationFilesMapMatchesZeroPaddedVersions(t *testing.T) {
 	assert.Equal(t, filepath.Join(dir, "2_add_index.sql"), files["2"])
 }
 
+func TestGetGooseMigrationFilesMapRejectsDuplicateNormalizedVersion(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	for _, name := range []string{"1_first.sql", "00001_second.sql"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("-- +goose Up\n"), 0o600))
+	}
+
+	_, err := migutils.GetGooseMigrationFilesMap(dir)
+	require.Error(t, err, "two files normalizing to version 1 must fail instead of overwriting the map entry")
+	assert.Contains(t, err.Error(), "1_first.sql")
+	assert.Contains(t, err.Error(), "00001_second.sql")
+}
+
 func TestParseGooseMigrationFileKeepsNoTransactionAcrossStatements(t *testing.T) {
 	t.Parallel()
 

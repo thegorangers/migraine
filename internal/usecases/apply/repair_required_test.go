@@ -9,8 +9,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/thegorangers/migraine/internal/domains"
@@ -311,4 +315,150 @@ CREATE TRIGGER fail_repair_delete BEFORE DELETE ON migraine_repair_operations
 		apply.WithOutput(io.Discard),
 	).Execute(ctx))
 	require.Equal(t, 1, activeRevisionCount(t, repo, "0003_crash"), "no duplicate revision after repair")
+}
+
+// cancelOnMatchPool cancels the caller's context deterministically the moment
+// the wrapped pool is asked to run a matching statement, proving that a cancel
+// arriving after the repair marker committed cannot lose the marker.
+type cancelOnMatchPool struct {
+	*pgxpool.Pool
+
+	match  string
+	cancel context.CancelFunc
+	once   sync.Once
+}
+
+func (p *cancelOnMatchPool) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	if strings.Contains(sql, p.match) {
+		p.once.Do(p.cancel)
+
+		return pgconn.CommandTag{}, context.Canceled
+	}
+
+	return p.Pool.Exec(ctx, sql, args...)
+}
+
+func TestContextCancellationAfterCommittedRepairMarkerPreservesMarkerAndBlocksApply(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("up cancel after marker before bookkeeping", func(t *testing.T) {
+		p := pool(t)
+		_, err := p.Exec(ctx, "CREATE TABLE t_cancel_up (id int);")
+		require.NoError(t, err)
+
+		cancelCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		repo := migraine.NewRepo(&cancelOnMatchPool{
+			Pool:   p,
+			match:  "CREATE INDEX CONCURRENTLY idx_cancel_up",
+			cancel: cancel,
+		})
+		require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+		//nolint:exhaustruct
+		mig := &domains.Migration{Name: "0004_cancel_up"}
+		err = repo.ApplyMigrationFromFile(cancelCtx, "v1.0.0", mig,
+			"CREATE INDEX CONCURRENTLY idx_cancel_up ON t_cancel_up (id);",
+			"DROP INDEX CONCURRENTLY IF EXISTS idx_cancel_up;",
+		)
+		require.ErrorIs(t, err, context.Canceled)
+
+		ops, err := repo.ListRepairOperations(ctx)
+		require.NoError(t, err)
+		require.Len(t, ops, 1, "cancellation after the marker committed must preserve the marker")
+		require.Equal(t, migraine.RepairDirectionUp, ops[0].Direction)
+		require.Equal(t, "0004_cancel_up", ops[0].Name)
+		require.Zero(t, activeRevisionCount(t, repo, "0004_cancel_up"))
+
+		err = apply.New(
+			apply.WithRepo(repo),
+			apply.WithMigrationDir(finalizedDir(t, map[string]string{
+				"0004_cancel_up.up.sql": "CREATE INDEX CONCURRENTLY idx_cancel_up ON t_cancel_up (id);\n",
+			})),
+			apply.WithOutput(io.Discard),
+		).Execute(ctx)
+		require.ErrorContains(t, err, "migraine repair list")
+	})
+
+	t.Run("up cancel after committed bookkeeping", func(t *testing.T) {
+		p := pool(t)
+		_, err := p.Exec(ctx, "CREATE TABLE t_cancel_up_book (id int);")
+		require.NoError(t, err)
+
+		cancelCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		repo := migraine.NewRepo(&cancelOnMatchPool{
+			Pool:   p,
+			match:  "delete from migraine_repair_operations",
+			cancel: cancel,
+		})
+		require.NoError(t, repo.CreateMigraineRevisionsTable(ctx))
+
+		//nolint:exhaustruct
+		mig := &domains.Migration{Name: "0005_cancel_up_book"}
+		err = repo.ApplyMigrationFromFile(cancelCtx, "v1.0.0", mig,
+			"CREATE INDEX CONCURRENTLY idx_cancel_up_book ON t_cancel_up_book (id);",
+			"DROP INDEX CONCURRENTLY IF EXISTS idx_cancel_up_book;",
+		)
+		require.ErrorIs(t, err, context.Canceled)
+
+		ops, err := repo.ListRepairOperations(ctx)
+		require.NoError(t, err)
+		require.Len(t, ops, 1)
+		require.Equal(t, 1, activeRevisionCount(t, repo, "0005_cancel_up_book"),
+			"bookkeeping committed before the cancellation")
+
+		err = apply.New(
+			apply.WithRepo(repo),
+			apply.WithMigrationDir(finalizedDir(t, map[string]string{
+				"0005_cancel_up_book.up.sql": "CREATE INDEX CONCURRENTLY idx_cancel_up_book ON t_cancel_up_book (id);\n",
+			})),
+			apply.WithOutput(io.Discard),
+		).Execute(ctx)
+		require.ErrorContains(t, err, "migraine repair list")
+	})
+
+	t.Run("down cancel after committed soft-delete", func(t *testing.T) {
+		p := pool(t)
+		_, err := p.Exec(ctx, "CREATE TABLE t_cancel_down (id int); CREATE INDEX idx_cancel_down ON t_cancel_down (id);")
+		require.NoError(t, err)
+
+		baseRepo := migraine.NewRepo(p)
+		require.NoError(t, baseRepo.CreateMigraineRevisionsTable(ctx))
+		record(t, baseRepo, "v1.0.0", "0006_cancel_down")
+
+		cancelCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		repo := migraine.NewRepo(&cancelOnMatchPool{
+			Pool:   p,
+			match:  "delete from migraine_repair_operations",
+			cancel: cancel,
+		})
+
+		//nolint:exhaustruct
+		mig := &domains.Migration{Name: "0006_cancel_down"}
+		err = repo.RollbackMigrationFromFile(cancelCtx, "v1.0.0", mig,
+			"DROP INDEX CONCURRENTLY IF EXISTS idx_cancel_down;")
+		require.ErrorIs(t, err, context.Canceled)
+		require.False(t, indexExists(t, baseRepo, "idx_cancel_down"))
+
+		ops, err := baseRepo.ListRepairOperations(ctx)
+		require.NoError(t, err)
+		require.Len(t, ops, 1)
+		require.Equal(t, migraine.RepairDirectionDown, ops[0].Direction)
+		require.Zero(t, activeRevisionCount(t, baseRepo, "0006_cancel_down"),
+			"soft-delete committed before the cancellation")
+
+		err = apply.New(
+			apply.WithRepo(baseRepo),
+			apply.WithMigrationDir(finalizedDir(t, map[string]string{
+				"0006_cancel_down.up.sql": "CREATE INDEX CONCURRENTLY idx_cancel_down ON t_cancel_down (id);\n",
+			})),
+			apply.WithOutput(io.Discard),
+		).Execute(ctx)
+		require.ErrorContains(t, err, "migraine repair list")
+	})
 }

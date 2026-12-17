@@ -101,8 +101,28 @@ func (r *fakeRepo) AbortRepairOperation(_ context.Context, id uuid.UUID) error {
 		return r.abortErr
 	}
 
-	if _, ok := r.ops[id]; !ok {
+	op, ok := r.ops[id]
+	if !ok {
 		return migraine.ErrRepairOperationNotFound
+	}
+
+	switch op.Direction {
+	case migraine.RepairDirectionUp:
+		for i := range r.revisions {
+			if r.revisions[i].name == op.Name {
+				r.revisions[i].active = false
+			}
+		}
+	case migraine.RepairDirectionDown:
+		if len(r.activeRevisions(op.Name)) == 0 {
+			r.revisions = append(r.revisions, fakeRevision{
+				tag:      op.Tag,
+				name:     op.Name,
+				checksum: op.Checksum,
+				downSQL:  op.DownSQL,
+				active:   true,
+			})
+		}
 	}
 
 	delete(r.ops, id)
@@ -252,6 +272,71 @@ func TestResolve_DownNotCompletedKeepsActiveRevision(t *testing.T) {
 	require.Empty(t, repo.ops)
 	assert.Len(t, repo.activeRevisions("0001_existing"), 1, "not-completed DOWN must keep the active revision")
 	assert.Equal(t, []string{"get", "abort"}, repo.calls)
+}
+
+func TestResolve_UpNotCompletedAfterCommittedBookkeepingSoftDeletesActiveRevision(t *testing.T) {
+	t.Parallel()
+
+	id := uuid.New()
+	op := migraine.RepairOperation{
+		ID:        id,
+		Direction: migraine.RepairDirectionUp,
+		Tag:       "v1.2.0",
+		Name:      "0002_concurrent_up",
+		Checksum:  "h2:up-checksum",
+		DownSQL:   "DROP INDEX CONCURRENTLY IF EXISTS idx_concurrent;",
+	}
+	repo := newFakeRepo(op)
+	// The non-transactional SQL and revision INSERT committed before the crash,
+	// and the operator has since manually undone the SQL.
+	repo.revisions = append(repo.revisions, fakeRevision{
+		tag:      op.Tag,
+		name:     op.Name,
+		checksum: op.Checksum,
+		downSQL:  op.DownSQL,
+		active:   true,
+	})
+
+	var out bytes.Buffer
+
+	uc := repair.New(repo, repair.WithConfirmFunc(allowConfirm), repair.WithOutput(&out))
+	require.NoError(t, uc.Resolve(t.Context(), id, repair.OutcomeNotCompleted))
+
+	require.Empty(t, repo.ops)
+	assert.Empty(t, repo.activeRevisions("0002_concurrent_up"),
+		"not-completed UP after committed bookkeeping must soft-delete the stale active revision")
+	assert.Contains(t, out.String(), "soft-delete active revision")
+}
+
+func TestResolve_DownNotCompletedAfterCommittedSoftDeleteRestoresActiveRevision(t *testing.T) {
+	t.Parallel()
+
+	id := uuid.New()
+	op := migraine.RepairOperation{
+		ID:        id,
+		Direction: migraine.RepairDirectionDown,
+		Tag:       "v1.0.0",
+		Name:      "0001_existing",
+		Checksum:  "h2:down-checksum",
+		DownSQL:   "DROP INDEX CONCURRENTLY IF EXISTS idx_existing;",
+	}
+	repo := newFakeRepo(op)
+	// The non-transactional DOWN and soft-delete committed before the crash,
+	// and the operator has since manually restored the database object.
+	repo.revisions[0].active = false
+
+	var out bytes.Buffer
+
+	uc := repair.New(repo, repair.WithConfirmFunc(allowConfirm), repair.WithOutput(&out))
+	require.NoError(t, uc.Resolve(t.Context(), id, repair.OutcomeNotCompleted))
+
+	require.Empty(t, repo.ops)
+	restored := repo.activeRevisions("0001_existing")
+	require.Len(t, restored, 1, "not-completed DOWN after committed soft-delete must restore the active revision")
+	assert.Equal(t, "v1.0.0", restored[0].tag)
+	assert.Equal(t, "h2:down-checksum", restored[0].checksum)
+	assert.Equal(t, "DROP INDEX CONCURRENTLY IF EXISTS idx_existing;", restored[0].downSQL)
+	assert.Contains(t, out.String(), "restore active revision")
 }
 
 func TestResolve_UnknownIDAndInvalidOutcomeLeaveStateUnchanged(t *testing.T) {

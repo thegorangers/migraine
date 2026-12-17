@@ -21,7 +21,8 @@ const (
 	// database and revision bookkeeping must catch up with it.
 	OutcomeCompleted Outcome = "completed"
 	// OutcomeNotCompleted means the SQL did not take effect (or was manually
-	// undone), so only the repair marker should be removed.
+	// undone), so revision bookkeeping must match the absent change before the
+	// repair marker is removed.
 	OutcomeNotCompleted Outcome = "not-completed"
 )
 
@@ -140,7 +141,17 @@ func (uc *UseCase) Resolve(ctx context.Context, id uuid.UUID, outcome Outcome) e
 
 func plannedChange(op *migraine.RepairOperation, outcome Outcome) string {
 	if outcome == OutcomeNotCompleted {
-		return "delete repair marker without changing revisions"
+		if op.Direction == migraine.RepairDirectionDown {
+			return fmt.Sprintf(
+				"restore active revision %q (checksum: %s, down_sql: %s) if soft-deleted, and delete repair marker",
+				op.Name, op.Checksum, op.DownSQL,
+			)
+		}
+
+		return fmt.Sprintf(
+			"soft-delete active revision %q if committed bookkeeping left one, and delete repair marker",
+			op.Name,
+		)
 	}
 
 	if op.Direction == migraine.RepairDirectionDown {

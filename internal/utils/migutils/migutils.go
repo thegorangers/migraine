@@ -74,11 +74,18 @@ func GetGooseMigrationFilesMap(dirPath string) (map[string]string, error) {
 
 		// Goose writes zero-padded versions (00001_name.sql) while
 		// goose_db_version stores an integer (1). Keying by the canonical
-		// integer string lets both sides meet.
-		migrationFiles[strconv.FormatInt(versionID, 10)] = path.Join(dirPath, fileName)
+		// integer string lets both sides meet; two files normalizing to the
+		// same integer are ambiguous and must fail rather than overwrite.
+		key := strconv.FormatInt(versionID, 10)
+		if existing, dup := migrationFiles[key]; dup {
+			return nil, fmt.Errorf("duplicate goose migration version %s: %s and %s",
+				key, path.Base(existing), fileName)
+		}
+
+		migrationFiles[key] = path.Join(dirPath, fileName)
 	}
 
-	return migrationFiles, err
+	return migrationFiles, nil
 }
 
 func ParseGooseMigrationFile(

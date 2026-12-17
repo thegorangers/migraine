@@ -1,12 +1,13 @@
 package goose
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 
 	"github.com/spf13/afero"
@@ -76,24 +77,69 @@ func migrateFromGoose(
 		return fmt.Errorf("on migrate : on GetGooseMigrationFiles : %w", err)
 	}
 
-	if len(gooseRevisions) != len(gooseMigrationFiles) {
-		return errors.New("goose db revisions and goose migration files counters differ")
+	// Resolve the current state of each goose version from its full history:
+	// rows are ordered by serial id so the latest UP/DOWN wins even when
+	// tstamp values tie or run out of order.
+	orderedHistory := slices.Clone(gooseRevisions)
+	slices.SortFunc(orderedHistory, func(a, b *gooserepo.Revision) int {
+		if byID := cmp.Compare(a.ID, b.ID); byID != 0 {
+			return byID
+		}
+
+		return cmp.Compare(a.VersionID, b.VersionID)
+	})
+
+	appliedByVersion := make(map[string]bool, len(orderedHistory))
+	for _, row := range orderedHistory {
+		appliedByVersion[strconv.FormatInt(row.VersionID, 10)] = row.IsApplied
 	}
 
+	// Import the union of files on disk and versions known to goose_db_version:
+	// a pending file may have no row yet, and a rolled-back version still has
+	// history. Sorting numerically keeps the changelog in version order rather
+	// than timestamp order.
+	versionSet := make(map[int64]struct{}, len(gooseMigrationFiles)+len(appliedByVersion))
+	for key := range gooseMigrationFiles {
+		versionID, parseErr := strconv.ParseInt(key, 10, 64)
+		if parseErr != nil {
+			return fmt.Errorf("invalid goose migration version %q: %w", key, parseErr)
+		}
+
+		versionSet[versionID] = struct{}{}
+	}
+
+	for key := range appliedByVersion {
+		versionID, parseErr := strconv.ParseInt(key, 10, 64)
+		if parseErr != nil {
+			return fmt.Errorf("invalid goose revision version %q: %w", key, parseErr)
+		}
+
+		versionSet[versionID] = struct{}{}
+	}
+
+	versions := make([]int64, 0, len(versionSet))
+	for versionID := range versionSet {
+		versions = append(versions, versionID)
+	}
+
+	slices.Sort(versions)
+
 	parsedGooseMigrations := make(
-		[]map[string]gooserepo.ParsedGooseMigration, 0, len(gooseRevisions),
+		[]map[string]gooserepo.ParsedGooseMigration, 0, len(versions),
 	)
 
-	for _, gooseRevision := range gooseRevisions {
-		revisionVersionID := strconv.FormatInt(gooseRevision.VersionID, 10)
-		if _, ok := gooseMigrationFiles[revisionVersionID]; !ok {
+	for _, versionID := range versions {
+		revisionVersionID := strconv.FormatInt(versionID, 10)
+
+		fileName, ok := gooseMigrationFiles[revisionVersionID]
+		if !ok {
 			return fmt.Errorf("%s %w", revisionVersionID, consts.ErrGooseRevisionFileMissing)
 		}
 
 		parsedGooseMigration, err := migutils.ParseGooseMigrationFile(
 			&gooserepo.ParseGooseMigrationFileParams{
-				FileName:          gooseMigrationFiles[revisionVersionID],
-				Done:              gooseRevision.IsApplied,
+				FileName:          fileName,
+				Done:              appliedByVersion[revisionVersionID],
 				RevisionVersionID: revisionVersionID,
 				MigDir:            migDir,
 			},

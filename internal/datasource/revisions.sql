@@ -115,6 +115,19 @@ UPDATE migraine_revisions
 SET deleted_at = now()
 WHERE name = @name AND deleted_at IS NULL;
 
+-- name: RestoreSoftDeletedRevisionByName :execrows
+-- Reactivates the most recent soft-deleted row when a committed non-transactional
+-- DOWN was manually undone and confirmed not-completed via repair resolve.
+UPDATE migraine_revisions
+SET deleted_at = NULL
+WHERE id = (
+    SELECT mr.id
+    FROM migraine_revisions mr
+    WHERE mr.name = @name AND mr.deleted_at IS NOT NULL
+    ORDER BY mr.created_at DESC, mr.id DESC
+    LIMIT 1
+);
+
 -- name: BaselineUntaggedRevisions :execrows
 UPDATE migraine_revisions
 SET tag = @tag

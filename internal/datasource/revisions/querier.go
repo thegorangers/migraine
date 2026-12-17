@@ -40,6 +40,9 @@ type Querier interface {
 	// yield an empty rollback set, but only one of them is a mistake.
 	ListActiveTags(ctx context.Context) ([]string, error)
 	ListRepairOperations(ctx context.Context) ([]*MigraineRepairOperation, error)
+	// Reactivates the most recent soft-deleted row when a committed non-transactional
+	// DOWN was manually undone and confirmed not-completed via repair resolve.
+	RestoreSoftDeletedRevisionByName(ctx context.Context, name string) (int64, error)
 	SoftDeleteRevisionByName(ctx context.Context, name string) error
 }
 

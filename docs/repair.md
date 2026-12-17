@@ -96,8 +96,8 @@ UUID identifies the exact attempt.
 
 | Direction | `--outcome completed` | `--outcome not-completed` |
 |---|---|---|
-| `up` | Inserts the active revision using the marker's saved checksum and `down_sql`, then deletes the marker — in one transaction. If the crashed run already recorded that revision, only the marker is deleted. | Deletes the marker only; `migraine_revisions` is untouched. |
-| `down` | Soft-deletes the active revision (`deleted_at`), then deletes the marker — in one transaction. | Deletes the marker only; the revision stays active. |
+| `up` | Inserts the active revision using the marker's saved checksum and `down_sql`, then deletes the marker — in one transaction. If the crashed run already recorded that revision, only the marker is deleted. | Soft-deletes any active revision for that name (for example after a crash following committed bookkeeping whose SQL you manually undid), then deletes the marker — in one transaction. With no active revision, only the marker is deleted. |
+| `down` | Soft-deletes the active revision (`deleted_at`), then deletes the marker — in one transaction. | Reactivates the most recent soft-deleted revision with its original tag, checksum, `down_sql` and `created_at` (if the crashed run had committed the soft-delete and you manually restored the database object), then deletes the marker — in one transaction. If the revision is still active, only the marker is deleted. |
 
 Unknown UUIDs, invalid `--outcome` values, or a declined confirmation make no
 changes. Manual edits to `migraine_revisions` or `migraine_repair_operations`
