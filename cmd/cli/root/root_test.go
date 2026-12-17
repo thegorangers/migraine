@@ -119,6 +119,50 @@ logger:
 }
 
 //nolint:paralleltest // uses t.Setenv and t.Chdir
+func TestImplicitConfigDiscovery(t *testing.T) {
+	t.Run("migraine.yml without config flag", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Chdir(tmpDir)
+
+		cfgYAML := `
+dir: from-yml
+logger:
+  handler: text
+  level: 4
+`
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "migraine.yml"), []byte(cfgYAML), 0o600))
+
+		v := viper.New()
+		cmd := newProbeCommand(t, v)
+
+		cmd.SetArgs([]string{"probe"})
+		require.NoError(t, cmd.Execute())
+
+		assert.Equal(t, "migraine.yml", filepath.Base(v.ConfigFileUsed()))
+		assert.Equal(t, "from-yml", v.GetString(testDirFlag))
+		assert.Equal(t, "text", v.GetString("logger.handler"))
+	})
+
+	t.Run("MIGRAINE_CONFIG without config flag", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Chdir(tmpDir)
+
+		customPath := filepath.Join(tmpDir, "env-config.yml")
+		require.NoError(t, os.WriteFile(customPath, []byte("dir: from-env-config\n"), 0o600))
+		t.Setenv("MIGRAINE_CONFIG", customPath)
+
+		v := viper.New()
+		cmd := newProbeCommand(t, v)
+
+		cmd.SetArgs([]string{"probe"})
+		require.NoError(t, cmd.Execute())
+
+		assert.Equal(t, customPath, v.ConfigFileUsed())
+		assert.Equal(t, "from-env-config", v.GetString(testDirFlag))
+	})
+}
+
+//nolint:paralleltest // uses t.Setenv and t.Chdir
 func TestNestedEnvironmentKeys(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Chdir(tmpDir)

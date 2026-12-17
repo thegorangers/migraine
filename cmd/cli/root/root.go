@@ -39,12 +39,17 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 				return err
 			}
 
-			// Resolve the config path only after flags are parsed so an
-			// explicit --config overrides the default migraine.yaml.
-			v.SetConfigFile(v.GetString(ConfigFlag))
+			// Pin the config file only when --config or MIGRAINE_CONFIG is
+			// explicitly set; otherwise keep Viper's implicit discovery so
+			// files such as migraine.yml continue to load by default.
+			if cmd.Flags().Changed(ConfigFlag) || v.GetString(ConfigFlag) != consts.MigraineConfigFileName {
+				v.SetConfigFile(v.GetString(ConfigFlag))
+			}
 
 			err = v.ReadInConfig()
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			var notFoundErr viper.ConfigFileNotFoundError
+
+			if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.As(err, &notFoundErr) {
 				return err
 			}
 
@@ -104,6 +109,8 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	v.SetDefault(DSNFlag, "")
 	v.SetDefault(SourceFlag, "file")
 
+	v.AddConfigPath(".")
+	v.SetConfigName("migraine")
 	v.SetConfigType("yaml")
 
 	v.SetEnvPrefix(EnvPrefix)
