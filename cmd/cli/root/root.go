@@ -47,9 +47,9 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 				v.SetConfigFile(v.GetString(ConfigFlag))
 			}
 
-			err = v.ReadInConfig()
 			var notFoundErr viper.ConfigFileNotFoundError
 
+			err = v.ReadInConfig()
 			if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.As(err, &notFoundErr) {
 				return err
 			}

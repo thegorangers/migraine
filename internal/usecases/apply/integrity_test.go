@@ -29,7 +29,7 @@ func (r *recordingRepo) Exec(context.Context, string, ...any) (pgconn.CommandTag
 }
 
 func (r *recordingRepo) Query(context.Context, string, ...any) (pgx.Rows, error) {
-	return nil, nil
+	return nil, nil //nolint:nilnil // stub Query is unused by the apply paths under test
 }
 
 func (r *recordingRepo) QueryRow(context.Context, string, ...any) pgx.Row {

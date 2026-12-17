@@ -137,6 +137,7 @@ func TestGetStateUsesH2ForUpAndDown(t *testing.T) {
 	// from the legacy whitespace-stripping, byte-wise h1 hash.
 	upSQL := "-- комментарий\nCREATE TABLE users (id int, role text DEFAULT 'read only');\n"
 	downSQL := "-- откат\nDROP TABLE users; -- 'read only'  \n"
+
 	require.NoError(t, os.WriteFile(upPath, []byte(upSQL), 0o600))
 	require.NoError(t, os.WriteFile(downPath, []byte(downSQL), 0o600))
 

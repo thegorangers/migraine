@@ -183,7 +183,7 @@ func Inspect(migrationDir, changelogPath string) (*Report, error) {
 		return nil, err
 	}
 
-	changelog, err := (&domains.Changelog{Revisions: nil}).ReadFrom(changelogPath)
+	changelog, err := (&domains.Changelog{Version: "", Revisions: nil}).ReadFrom(changelogPath)
 	if err != nil {
 		return nil, err
 	}

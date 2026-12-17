@@ -36,7 +36,6 @@ func newProbeCommand(t *testing.T, v *viper.Viper) *cobra.Command {
 	return rootCmd
 }
 
-//nolint:paralleltest // uses t.Setenv and t.Chdir
 func TestConfigPrecedence(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Chdir(tmpDir)
@@ -185,7 +184,6 @@ logger:
 	})
 }
 
-//nolint:paralleltest // uses t.Setenv and t.Chdir
 func TestNestedEnvironmentKeys(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Chdir(tmpDir)

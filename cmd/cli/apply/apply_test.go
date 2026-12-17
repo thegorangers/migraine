@@ -1,4 +1,4 @@
-package apply
+package apply //nolint:testpackage // tests the unexported resolveTagFromChangelog fallback directly
 
 import (
 	"os"

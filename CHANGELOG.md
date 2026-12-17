@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Durable repair journal for non-transactional migrations and rollbacks.**
+  Before running SQL that cannot join a transaction, migraine writes a marker
+  to `migraine_repair_operations`. If the process dies or the SQL fails, the
+  next `apply` refuses to guess whether the change took effect. Inspect the
+  markers with `migraine repair list` and reconcile them with
+  `migraine repair resolve --id <uuid> --outcome completed|not-completed`.
+  Resolution prints the exact revision change, asks for confirmation, and
+  updates the revision table and deletes the marker in one transaction; if a
+  crash already wrote the revision bookkeeping, resolving again removes only
+  the leftover marker. See `docs/repair.md`.
+
+- **Explicit rollback-source control in `apply`.** DOWN migrations are
+  resolved for the entire rollback set before the first change: the reviewed
+  archive (`--history-dir`, default `/work/history`) wins over the copy stored
+  in `migraine_revisions.down_sql`. Mixing the two sources in one rollback is
+  refused unless `--allow-mixed-rollback-sources` is passed. Empty and
+  comment-only DOWN migrations are rejected during preflight.
+
+### Changed
+
+- **`apply` is strict by default, including missing hashes.** An unfilled hash
+  in `changelog.yml` now stops a forward `apply` with an error, matching a
+  stale `h2` hash, an unrecorded file or a missing file. Run `migraine fmt`
+  before committing and building the production artifact. `changelog.yml`
+  accepts a top-level `version:` field (used as the tag fallback) and stores
+  `h2:` hashes (SHA-256 of the raw file bytes); `diff` now computes `h2` for
+  both UP and DOWN. Rolling back to an older tag is exempt from the forward
+  integrity check because it legitimately carries the older catalogue.
+- **No database writes before plan confirmation.** Schema initialization and
+  tagging of untagged baseline revisions run only after the plan is confirmed;
+  a cancelled or no-op run leaves the database untouched. A forward `apply`
+  without `--yes` on a non-interactive stdin fails fast instead of silently
+  cancelling.
+- **Configuration precedence is CLI flags → `MIGRAINE_*` environment → YAML.**
+  `--config` / `MIGRAINE_CONFIG` selects the config path (implicit discovery
+  still loads `migraine.yaml` or `migraine.yml` when neither is set), nested
+  keys map with underscores (e.g. `MIGRAINE_LOGGER_HANDLER`), and `--source`
+  accepts only `file`.
+- **`migrate goose` writes the current changelog format**, with `h2` hashes,
+  explicit transactionality and saved DOWN snapshots for applied revisions.
+
+### Removed
+
+- Removed the Taskfile aliases `run-up`, `run-down` and `run-rollout-undo`;
+  their underlying `up`, `down` and `rollout undo` commands do not exist. Use
+  `apply --tag` (and `repair` for non-transactional recovery) instead.
+
 ## [v1.4.0] - 2026-09-06
 
 ### Changed
@@ -22,7 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migration directory dies with the Job and cannot be fixed there: a hash that
   disagrees with its file, a file with no entry, an entry with no file and a
   duplicated name stop the run; an unfilled hash and a rollback that cannot be
-  replayed only warn.
+  replayed only warn. *(Update: unfilled hashes became a hard error in the
+  unreleased production-readiness changes above; only an unsafe non-transactional
+  rollback replay still warns.)*
 
   A rollback is not checked at all: it legitimately carries the catalogue of
   the version being rolled back to, and takes its SQL from the archive or from

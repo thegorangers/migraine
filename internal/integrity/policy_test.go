@@ -39,9 +39,9 @@ func TestParseSeverity(t *testing.T) {
 	})
 }
 
-// TestApplyPolicyDiffersWhereThePodCannotFix: apply runs inside a pod whose
-// migration directory is an EmptyDir unpacked from a ConfigMap. fmt has
-// already run before that artifact was built, so anything that makes the
+// TestApplyPolicyDiffersWhereThePodCannotFix. Apply runs inside a pod whose
+// migration directory is an EmptyDir unpacked from a ConfigMap. The fmt step
+// has already run before that artifact was built, so anything that makes the
 // catalogue unfinished or wrong stops the deploy; only findings unrelated to
 // forward integrity still warn.
 func TestApplyPolicy(t *testing.T) {

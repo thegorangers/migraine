@@ -58,6 +58,12 @@ CREATE TABLE users (
 DROP TABLE users;
 ```
 
+Record the `h2` hashes in `changelog.yml` (`apply` requires finalized hashes):
+
+```bash
+migraine fmt
+```
+
 ## 4. Lint
 
 Check your SQL for style issues:
