@@ -24,8 +24,9 @@ import (
 const benchmarkApplyLockKey int64 = 7392040847
 
 // TestApplyLargeCataloguePreservesOrderAndCompleteness applies 100, 500 and
-// 1000 synthetic revisions against PostgreSQL 16 and verifies that both the
-// data rows and migraine_revisions preserve the exact changelog order.
+// 1000 synthetic revisions from a freshly reset schema (isolated cold apply)
+// against PostgreSQL 16 and verifies that both the data rows and
+// migraine_revisions preserve the exact changelog order.
 func TestApplyLargeCataloguePreservesOrderAndCompleteness(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
@@ -34,8 +35,10 @@ func TestApplyLargeCataloguePreservesOrderAndCompleteness(t *testing.T) {
 	for _, count := range []int{100, 500, 1000} {
 		t.Run(fmt.Sprintf("revisions-%d", count), func(t *testing.T) {
 			dir := writeScaleCatalogue(t, count)
+			_, err := p.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+			require.NoError(t, err)
 			start := time.Now()
-			err := apply.New(
+			err = apply.New(
 				apply.WithRepo(repo),
 				apply.WithMigrationDir(dir),
 				apply.WithTag("v1.0.0"),
