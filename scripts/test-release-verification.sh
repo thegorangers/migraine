@@ -183,23 +183,32 @@ printf 'PASS: full-history secret-scan gates wired with fetch-depth 0 and read-o
 
 # Disposable clone tag reset: when the source repo already has a candidate tag
 # on an older commit, the dry-run clone must replace it with the exact HEAD.
+# Run with empty global/system git config to prove the script sets a local
+# identity for every commit and annotated tag (CI runners have no user config).
 grep -qF 'git -C "$OUT_DIR/src" tag -d "$TAG"' "$REPO_ROOT/scripts/release-dry-run.sh" \
   || { echo "FAIL: release-dry-run.sh must remove any inherited candidate tag before re-tagging HEAD" >&2; exit 1; }
-TAG_SRC="$TMP_ROOT/tag-src"
-git init -q "$TAG_SRC"
-git -C "$TAG_SRC" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m old
-OLD_HEAD=$(git -C "$TAG_SRC" rev-parse HEAD)
-git -C "$TAG_SRC" tag -a "$TAG" -m old "$OLD_HEAD"
-git -C "$TAG_SRC" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m new
-NEW_HEAD=$(git -C "$TAG_SRC" rev-parse HEAD)
-TAG_DST="$TMP_ROOT/tag-dst"
-git clone -q --shared --no-checkout "$TAG_SRC" "$TAG_DST"
-git -C "$TAG_DST" checkout -q --detach "$NEW_HEAD"
-git -C "$TAG_DST" tag -d "$TAG" >/dev/null 2>&1 || true
-git -C "$TAG_DST" tag -a "$TAG" -m "dry-run $TAG" "$NEW_HEAD"
-[[ "$(git -C "$TAG_DST" rev-parse "$TAG^{}")" == "$NEW_HEAD" ]] \
-  || { echo "FAIL: disposable clone still resolves $TAG to the old commit" >&2; exit 1; }
-printf 'PASS: disposable clone replaces pre-existing candidate tag with HEAD\n'
+(
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  TAG_SRC="$TMP_ROOT/tag-src"
+  git init -q "$TAG_SRC"
+  git -C "$TAG_SRC" config user.name "migraine-ci-test"
+  git -C "$TAG_SRC" config user.email "migraine-ci-test@example.invalid"
+  git -C "$TAG_SRC" commit -q --allow-empty -m old
+  OLD_HEAD=$(git -C "$TAG_SRC" rev-parse HEAD)
+  git -C "$TAG_SRC" tag -a "$TAG" -m old "$OLD_HEAD"
+  git -C "$TAG_SRC" commit -q --allow-empty -m new
+  NEW_HEAD=$(git -C "$TAG_SRC" rev-parse HEAD)
+  TAG_DST="$TMP_ROOT/tag-dst"
+  git clone -q --shared --no-checkout "$TAG_SRC" "$TAG_DST"
+  git -C "$TAG_DST" config user.name "migraine-ci-test"
+  git -C "$TAG_DST" config user.email "migraine-ci-test@example.invalid"
+  git -C "$TAG_DST" checkout -q --detach "$NEW_HEAD"
+  git -C "$TAG_DST" tag -d "$TAG" >/dev/null 2>&1 || true
+  git -C "$TAG_DST" tag -a "$TAG" -m "dry-run $TAG" "$NEW_HEAD"
+  [[ "$(git -C "$TAG_DST" rev-parse "$TAG^{}")" == "$NEW_HEAD" ]] \
+    || { echo "FAIL: disposable clone still resolves $TAG to the old commit" >&2; exit 1; }
+)
+printf 'PASS: disposable clone replaces pre-existing candidate tag with HEAD (no global git identity)\n'
 
 # GoReleaser artifact filter: must copy Archives and "Linux Package" (.deb/.rpm)
 # entries under `set -e` even when trailing Metadata/SBOM rows do not match.

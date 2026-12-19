@@ -52,7 +52,9 @@ git -C "$OUT_DIR/src" checkout --quiet --detach "$COMMIT"
 # (for example after an rc1 tag was cut on an earlier commit). Drop the
 # inherited ref in the disposable clone before tagging the exact HEAD.
 git -C "$OUT_DIR/src" tag -d "$TAG" >/dev/null 2>&1 || true
-git -C "$OUT_DIR/src" tag -a "$TAG" -m "dry-run ${TAG}" "$COMMIT"
+git -C "$OUT_DIR/src" -c user.name="migraine-release-dry-run" \
+  -c user.email="release-dry-run@example.invalid" \
+  tag -a "$TAG" -m "dry-run ${TAG}" "$COMMIT"
 [[ "$(git -C "$OUT_DIR/src" rev-parse "$TAG^{}")" == "$COMMIT" ]] || {
   echo "FAIL: disposable dry-run tag $TAG does not resolve to $COMMIT" >&2
   exit 1

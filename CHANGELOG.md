@@ -85,6 +85,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `set -e`, and replaces an inherited candidate tag in its disposable clone so
   re-running the dry-run after an earlier `-rc.1` tag still verifies the
   exact HEAD commit.
+- **Release self-tests no longer depend on global Git identity.** The
+  temporary commit/annotated-tag fixtures in `scripts/test-release-verification.sh`
+  and the disposable tag in `scripts/release-dry-run.sh` now set an explicit
+  repository-local or per-command identity, and the self-test runs that block
+  with `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_SYSTEM=/dev/null` to
+  reproduce a clean CI runner.
+
+### Security
+
+- **`github.com/klauspost/compress` v1.19.2 → v1.20.2** — fixes HIGH
+  CVE-2026-116591 (denial of service via crafted zstd compressed input),
+  pulled in indirectly through testcontainers' `moby/go-archive` compression
+  support. Verified clean with Trivy 0.70.0 and `govulncheck` v1.7.0.
 
 ### Documentation
 
