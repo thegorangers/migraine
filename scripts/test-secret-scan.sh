@@ -90,9 +90,11 @@ grep -q "$SYNTHETIC_PAT" "${TMP_ROOT}/worktree.log" \
 printf 'PASS: uncommitted synthetic secret blocked\n'
 
 # 4. Installer must reject a tampered archive served from a local mirror.
+# Ask the installer for the current host's asset name so the same check runs
+# on Linux/macOS and amd64/arm64 without duplicating the OS/arch mapping.
 MIRROR="${TMP_ROOT}/mirror"
 mkdir -p "$MIRROR"
-TARBALL="gitleaks_${VER_NUM}_linux_x64.tar.gz"
+TARBALL="$("${ROOT_DIR}/scripts/install-gitleaks.sh" --print-asset-name)"
 CHECKSUMS="gitleaks_${VER_NUM}_checksums.txt"
 curl -sSfL -o "${MIRROR}/${CHECKSUMS}" \
   "https://github.com/gitleaks/gitleaks/releases/download/${VERSION}/${CHECKSUMS}"

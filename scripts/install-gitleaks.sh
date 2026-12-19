@@ -7,6 +7,7 @@
 # and the pinned manifest digest together.
 #
 # Usage: scripts/install-gitleaks.sh [-b|--bindir DIR] [-f|--force]
+#        scripts/install-gitleaks.sh --print-asset-name
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,12 +27,14 @@ esac
 
 BINDIR="${ROOT_DIR}/bin"
 FORCE=0
+PRINT_ASSET=0
 while (($# > 0)); do
   case "$1" in
     -b|--bindir) BINDIR="${2:-}"; shift 2 ;;
     -f|--force) FORCE=1; shift ;;
+    --print-asset-name) PRINT_ASSET=1; shift ;;
     -h|--help)
-      sed -n '2,12p' "$0"
+      sed -n '2,13p' "$0"
       exit 0
       ;;
     *) printf 'FAIL: unknown argument: %s\n' "$1" >&2; exit 1 ;;
@@ -55,13 +58,6 @@ sha256_check() {
   fi
 }
 
-EXPECTED_BIN="${BINDIR}/gitleaks"
-if [[ "$FORCE" -eq 0 && -x "$EXPECTED_BIN" ]] \
-  && [[ "$("$EXPECTED_BIN" version 2>/dev/null || true)" == "${VERSION#v}" ]]; then
-  printf 'Gitleaks %s is already installed at %s\n' "$VERSION" "$EXPECTED_BIN"
-  exit 0
-fi
-
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 case "$OS" in
   linux|darwin) ;;
@@ -76,6 +72,18 @@ case "$ARCH" in
 esac
 
 ARCHIVE="gitleaks_${VERSION#v}_${OS}_${ARCH}.tar.gz"
+if [[ "$PRINT_ASSET" -eq 1 ]]; then
+  printf '%s\n' "$ARCHIVE"
+  exit 0
+fi
+
+EXPECTED_BIN="${BINDIR}/gitleaks"
+if [[ "$FORCE" -eq 0 && -x "$EXPECTED_BIN" ]] \
+  && [[ "$("$EXPECTED_BIN" version 2>/dev/null || true)" == "${VERSION#v}" ]]; then
+  printf 'Gitleaks %s is already installed at %s\n' "$VERSION" "$EXPECTED_BIN"
+  exit 0
+fi
+
 BASE_URL="${GITLEAKS_RELEASE_BASE:-https://github.com/gitleaks/gitleaks/releases/download/${VERSION}}"
 
 TMP_DIR="$(mktemp -d)"
