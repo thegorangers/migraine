@@ -50,6 +50,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`migrate goose` writes the current changelog format**, with `h2` hashes,
   explicit transactionality and saved DOWN snapshots for applied revisions.
 
+### Fixed
+
+- **Release dry-run covers the full artifact set and pre-existing tags.**
+  `scripts/release-dry-run.sh` now strips the `dist/` prefix from GoReleaser
+  v2 artifact paths, includes `.deb`/`.rpm` (`Linux Package`) entries under
+  `set -e`, and replaces an inherited candidate tag in its disposable clone so
+  re-running the dry-run after an earlier `-rc.1` tag still verifies the
+  exact HEAD commit.
+
+### Documentation
+
+- Added `docs/compatibility.md` (tracking schema, Operator pairing, image
+  variants, semver and 30-day minor support window, backup boundary) and
+  `docs/troubleshooting.md` (hash finalization, non-interactive DSN handling,
+  plaintext `migraine.yaml` warning, repair workflow, rollback-source rules).
+  Updated `docs/comparison.md` for CRD `v1` and operator HA/namespaced modes.
+
 ### Removed
 
 - Removed the Taskfile aliases `run-up`, `run-down` and `run-rollout-undo`;

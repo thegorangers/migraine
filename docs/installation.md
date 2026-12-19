@@ -118,7 +118,7 @@ migrate:
 
 ## Windows
 
-Prerequisites: [Go 1.24+](https://go.dev/dl/), [Git](https://git-scm.com/download/win)
+Prerequisites: [Go 1.26+](https://go.dev/dl/), [Git](https://git-scm.com/download/win)
 
 ```powershell
 git clone https://github.com/thegorangers/migraine.git
@@ -142,7 +142,7 @@ Download from [GitHub Releases](https://github.com/thegorangers/migraine/release
 
 ## Build from source
 
-Prerequisites: Go 1.24+
+Prerequisites: Go 1.26+
 
 ```shell
 git clone https://github.com/thegorangers/migraine.git

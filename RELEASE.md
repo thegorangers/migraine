@@ -4,9 +4,22 @@
 2. Move `[Unreleased]` → `[vX.Y.Z] - YYYY-MM-DD` in CHANGELOG.
 3. Commit + push to master.
 4. Tag: `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`.
-5. `release.yml` auto-builds, signs, attaches SBOM.
+5. `release.yml` auto-builds, signs, attaches SBOMs and SLSA provenance, and
+   publishes the `.tar.gz`, `.deb`, and `.rpm` artifacts listed in
+   [docs/compatibility.md](docs/compatibility.md).
 6. `release-verify.yml` re-checks the published release: signatures, SBOM
    attestation and that the tags resolve to the digests just built.
+
+Before tagging, run the local non-publishing gates on a clean checkout:
+
+```bash
+./scripts/test-release-verification.sh   # positive + negative consumer fixtures
+./scripts/release-dry-run.sh             # real GoReleaser + ko build, ephemeral signing, consumer verification
+```
+
+`release-dry-run.sh` tags a disposable local clone with the exact candidate
+tag (replacing any inherited ref in that clone only) and never pushes images,
+tags, or releases.
 
 **No release on Friday.**
 

@@ -12,9 +12,9 @@ Thanks for your interest! Migraine is a small project maintained in spare time, 
 
 ### Prerequisites
 
-- **Go** — version pinned in `go.mod` (`go` directive, currently 1.24+).
+- **Go** — version pinned in `go.mod` (`go 1.26.0`, `toolchain go1.26.12`).
 - **[Task](https://taskfile.dev/)** — task runner.
-- **golangci-lint v2.8.0** — `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.8.0`.
+- **golangci-lint v2.12.2** — `task lint` installs this pinned version automatically when needed.
 - **Docker** — required for integration tests (testcontainers spins up Postgres).
 - **sqlc** — only if you touch SQL in `internal/storages/`.
 

@@ -37,6 +37,11 @@ migraine apply --tag v1.1.0 -y
 migraine apply --tag v1.0.0 -y
 ```
 
+> **Security & backup notes:** `migraine init --dsn` writes the DSN (including
+> the password) to `migraine.yaml` — do not commit it; prefer `MIGRAINE_DSN`
+> in CI. Always confirm a restorable PostgreSQL backup before production
+> migrations or rollbacks.
+
 ## Why migraine
 
 - **Deploy-time tagging** — rollback = redeploy an older tag; DOWN SQL is checked before the first change.
@@ -61,6 +66,8 @@ For GitOps-native migrations with Flux/ArgoCD, see [migraine-operator](https://g
 - [User Guide](docs/user_guide.md)
 - [Production Guarantees](docs/guarantees.md)
 - [Recovering with `migraine repair`](docs/repair.md)
+- [Troubleshooting and recovery runbook](docs/troubleshooting.md)
+- [Compatibility and versioning policy](docs/compatibility.md)
 - Command reference: [`apply`](docs/commands/apply.md), [`fmt`](docs/commands/fmt.md), [`lint`](docs/commands/lint.md)
 - [Installation](docs/installation.md)
 - [Instructions for coding agents](AGENTS.md) — and the [reasoning behind them](docs/agents.md)
