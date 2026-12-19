@@ -1,15 +1,15 @@
 # Compatibility and versioning policy
 
 This page defines the supported formats, tracking schema, container variants,
-platforms, and support windows for the Migraine v1 line (`v1.4.0`, candidate
-`v1.4.0-rc.2`; the earlier `v1.4.0-rc.1` tag points to baseline `af6f880`).
+platforms, and support windows for the Migraine v2 line (`v2.0.0`, candidate
+`v2.0.0-rc.1`; the earlier `v1.4.0-rc.1` tag points to baseline `af6f880`).
 
 ## Compatibility matrix
 
 | Surface | Supported versions / formats | Notes |
 | --- | --- | --- |
-| Migraine CLI | `v1.4.0` line (RC `v1.4.0-rc.2`); upgrade from `v1.3.0` verified | Strict `h2` catalogue verification and the durable repair journal are standard in the v1.4 line. |
-| `migraine-operator` | Operator `v1.7.0` (CRD `v1` storage + conversion hub); works with Operator `v1.6.0` | Pin `spec.migraineImage` to an explicit released CLI tag or `@sha256:` digest rather than the floating `:alpine` default. |
+| Migraine CLI | `v2.0.0` line (candidate will be tagged `v2.0.0-rc.1`); upgrade from `v1.3.0` verified | Strict `h2` catalogue verification and the durable repair journal are standard in the v2.0 line. |
+| `migraine-operator` | Operator `v2.0.0` (CRD `v1` storage + conversion hub); works with Operator `v1.6.0` | Pin `spec.migraineImage` to an explicit released CLI tag or `@sha256:` digest rather than the floating `:alpine` default. |
 | Changelog format (`changelog.yml`) | `h2:` hashes (SHA-256 of raw file bytes, base64-encoded); optional top-level `version:` tag fallback | `apply` is strict and read-only: unfilled hashes, stale hashes, orphan files, or duplicate names stop the run. Run `migraine fmt` in the repository before building the artifact. |
 | Tracking schema (PostgreSQL) | `migraine_revisions` + `migraine_repair_operations` | Auto-created by CLI `>= v1.4.0`. Existing `v1.3.x` / `v1.4.0-rc.1` revision rows are preserved. Do not edit tracking tables manually. |
 | PostgreSQL | `14+` (verified on `16-alpine`) | PostgreSQL only; other databases are not supported. Uses advisory locks for single-writer serialization. |
@@ -35,11 +35,13 @@ commands are in [release-verification.md](release-verification.md).
 
 ## Semver and support windows
 
-- **Patch (`1.4.x`)** — bug fixes only; no breaking CLI flag, output, exit-code,
+- **Patch (`2.0.x`)** — bug fixes only; no breaking CLI flag, output, exit-code,
   changelog, or tracking-schema changes.
-- **Minor (`1.x.0`)** — additive, backward-compatible commands or flags.
-- **Major (`2.0.0`)** — breaking CLI or tracking-schema changes, with a tested
-  migration path from the previous major.
+- **Minor (`2.x.0`)** — additive, backward-compatible commands or flags.
+- **Major (`2.0.0`, future `3.0.0`)** — breaking CLI or tracking-schema changes,
+  with a tested migration path from the previous major. Under this published
+  policy, `apply` rejecting previously accepted catalogues with unfilled
+  hashes is a breaking behavior change and therefore ships as `v2.0.0`.
 
 Security fixes are provided for the latest minor release and for the
 immediately preceding minor release during a **30-day** overlap after a new

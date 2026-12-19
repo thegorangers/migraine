@@ -102,9 +102,12 @@ nfpms:
       - rpm
     bindir: /usr/bin
 
-# macOS Homebrew
+# macOS Homebrew: public cask upload is disabled by default so pushing a tag
+# cannot mutate the public thegorangers/homebrew-tap repo without a separate
+# explicit approval. Flip skip_upload to false only for an approved release.
 homebrew_casks:
   - name: migraine
+    skip_upload: true
     repository:
       owner: thegorangers
       name: homebrew-tap

@@ -33,7 +33,7 @@ The same dry-run and negative fixtures run in `test.yml` on every pull request.
 
 ## Verifying a published release as a consumer
 
-Replace `<tag>` (for example `v1.4.0-rc.2`) and `<version>` (`1.4.0-rc.2`) with the release you are installing.
+Replace `<tag>` (for example `v2.0.0-rc.1`) and `<version>` (`2.0.0-rc.1`) with the release you are installing.
 
 ### 1. Verify the checksum signature and archive checksums
 

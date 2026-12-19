@@ -212,4 +212,25 @@ mkdir -p "$ART_OUT"
   || { echo "FAIL: artifact filter did not copy both archive and .deb package" >&2; exit 1; }
 printf 'PASS: artifact filter copies archives and Linux Package entries under set -e\n'
 
+# Public Homebrew tap safety: pushing a release tag runs GoReleaser with
+# HOMEBREW_TAP_GITHUB_TOKEN. Unless a Homebrew upload was separately approved,
+# homebrew_casks must set skip_upload: true so a tag push cannot mutate the
+# public thegorangers/homebrew-tap repository.
+python3 - "$REPO_ROOT/.goreleaser.yaml" <<'PY' || { echo "FAIL: homebrew_casks must set skip_upload: true before tag push unless separately approved" >&2; exit 1; }
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+in_casks = False
+ok = False
+for line in lines:
+    if line.startswith("homebrew_casks:"):
+        in_casks = True
+        continue
+    if in_casks and line and not line.startswith((" ", "#")):
+        break
+    if in_casks and line.strip() == "skip_upload: true":
+        ok = True
+sys.exit(0 if ok else 1)
+PY
+printf 'PASS: Homebrew public cask upload disabled by default (skip_upload: true)\n'
+
 printf 'All CLI release-verification self-tests passed.\n'

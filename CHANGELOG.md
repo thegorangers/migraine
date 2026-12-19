@@ -75,10 +75,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Release notes
 
-- The clean-room-accepted production release candidate is tagged
-  `v1.4.0-rc.2` (default in `scripts/check-candidate-tag.sh`); the earlier
-  `v1.4.0-rc.1` tag points to the pre-readiness baseline commit `af6f880`.
-  Go runtime code is unchanged since the accepted commit `2837fe87`.
+- The clean-room-accepted production candidate will be tagged `v2.0.0-rc.1`
+  (default in `scripts/check-candidate-tag.sh`), followed by stable `v2.0.0`.
+  Under the published semver policy, `apply` rejecting previously accepted
+  catalogues with unfilled `h2` hashes is a breaking behavior change and
+  requires a major version bump. The earlier `v1.4.0-rc.1` tag points to the
+  pre-readiness baseline commit `af6f880`. Go runtime code is unchanged since
+  the accepted commit `2837fe87`.
+
+## [v2.0.0] - TBD
+
+Release notes for the `v2.0.0` line are staged under `[Unreleased]` above;
+this heading satisfies the candidate changelog gate (`[v2.0.0]` for tag
+`v2.0.0-rc.N`) and will be dated when stable `v2.0.0` is released.
 
 ## [v1.4.0] - 2026-09-06
 
