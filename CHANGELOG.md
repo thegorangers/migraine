@@ -52,6 +52,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Post-release workflow verifies attestations cryptographically.**
+  `release-verify.yml` now verifies the cosign keyless image signatures, SLSA
+  provenance v1 and SPDX SBOM attestations against the immutable multi-arch
+  index digests (checking the attested subjects and matching the release SBOM
+  assets), and the `checksums.txt` Sigstore bundle rather than checking SBOM
+  JSON well-formedness alone. `scripts/test-release-verification.sh` asserts
+  the workflow wiring statically.
 - **Release dry-run covers the full artifact set and pre-existing tags.**
   `scripts/release-dry-run.sh` now strips the `dist/` prefix from GoReleaser
   v2 artifact paths, includes `.deb`/`.rpm` (`Linux Package`) entries under
