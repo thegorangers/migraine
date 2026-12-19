@@ -17,11 +17,17 @@ builds:
     ignore:
       - goos: linux
         goarch: arm64
+    # Reproducible builds: strip local filesystem paths and pin timestamps to
+    # the commit rather than wall-clock build time so identical source produces
+    # identical archive checksums.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
     ldflags:
       - -s -w
       - -X github.com/thegorangers/migraine/cmd/cli/version.version={{.Version}}
       - -X github.com/thegorangers/migraine/cmd/cli/version.commit={{.ShortCommit}}
-      - -X github.com/thegorangers/migraine/cmd/cli/version.date={{.Date}}
+      - -X github.com/thegorangers/migraine/cmd/cli/version.date={{.CommitDate}}
 
 archives:
   - id: migraine
@@ -35,6 +41,28 @@ archives:
 
 checksum:
   name_template: "checksums.txt"
+  algorithm: sha256
+
+# Generate an SPDX SBOM per release archive with syft (pinned in release.yml).
+sboms:
+  - id: archives
+    artifacts: archive
+    documents:
+      - "${artifact}.sbom.spdx.json"
+
+# Sign checksums.txt with keyless cosign (GitHub Actions OIDC). The detached
+# checksums.txt.sig and checksums.txt.pem are uploaded alongside the archives.
+signs:
+  - cmd: cosign
+    certificate: "${artifact}.pem"
+    artifacts: checksum
+    args:
+      - sign-blob
+      - --yes
+      - --new-bundle-format=false
+      - --output-certificate=${certificate}
+      - --output-signature=${signature}
+      - ${artifact}
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"

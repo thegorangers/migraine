@@ -12,9 +12,106 @@ permissions:
   # exchanges a GitHub OIDC token for a short-lived Sigstore Fulcio cert.
   # No long-lived signing key is stored anywhere.
   id-token: write
+  # attestations: write — actions/attest and attest-build-provenance record
+  # artifact and container SLSA provenance for the verified digests.
+  attestations: write
 
 jobs:
+  # Non-publishing dry-run gate: exact commit/tag binding, generated drift,
+  # tidy modules, GoReleaser snapshot archives/SBOM/checksums, negative
+  # fixtures, and dependency/IaC scanning before any release write.
+  verify-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag matches checked-out commit
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          TAG_COMMIT=$(git rev-list -n 1 "$GITHUB_REF_NAME")
+          if [ "$TAG_COMMIT" != "$GIT_SHA" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} points at ${TAG_COMMIT}, not ${GIT_SHA}"
+            exit 1
+          fi
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Install sqlc, syft, and cosign (pinned)
+        run: |
+          VERSION="$(cat .sqlc-version)"
+          curl -sSL "https://github.com/sqlc-dev/sqlc/releases/download/${VERSION}/sqlc_${VERSION#v}_linux_amd64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin sqlc
+          curl -sSL "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin syft
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.2
+        with:
+          cosign-release: v3.0.6
+
+      - name: Check generated code and tidy modules
+        run: |
+          sqlc generate
+          if ! git diff --quiet -- internal/datasource; then
+            echo "::error::internal/datasource is out of date. Run 'task sqlc' and commit the result."
+            git --no-pager diff -- internal/datasource
+            exit 1
+          fi
+          go mod tidy
+          if ! git diff --quiet -- go.mod go.sum; then
+            echo "::error::go.mod/go.sum are not tidy. Run 'go mod tidy' and commit the result."
+            git --no-pager diff -- go.mod go.sum
+            exit 1
+          fi
+
+      - name: Install pinned GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: v2.18.0
+          install-only: true
+
+      - name: Run release-verification negative fixtures
+        run: scripts/test-release-verification.sh
+
+      - name: Run non-publishing release dry-run
+        run: scripts/release-dry-run.sh "${{ runner.temp }}/candidate"
+
+      - name: Upload dry-run candidate bundle
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-candidate-dry-run
+          path: |
+            ${{ runner.temp }}/candidate/candidate/candidate.json
+            ${{ runner.temp }}/candidate/candidate/checksums.txt
+            ${{ runner.temp }}/candidate/candidate/sbom.spdx.json
+            ${{ runner.temp }}/candidate/candidate/provenance.json
+
+      - name: Scan dependencies with govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
+
+      - name: Scan source and manifests with Trivy
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: '1'
+
   release:
+    needs: verify-candidate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -49,12 +146,19 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Install sqlc
+      - name: Install sqlc, syft, and cosign (pinned)
         run: |
-          # Single source for the version: .sqlc-version, which Taskfile reads too.
+          # Single source for sqlc: .sqlc-version, which Taskfile reads too.
           VERSION="$(cat .sqlc-version)"
           curl -sSL "https://github.com/sqlc-dev/sqlc/releases/download/${VERSION}/sqlc_${VERSION#v}_linux_amd64.tar.gz" \
             | tar xz -C /usr/local/bin sqlc
+          curl -sSL "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz" \
+            | tar xz -C /usr/local/bin syft
+
+      - name: Install cosign (signs checksums.txt via .goreleaser.yaml)
+        uses: sigstore/cosign-installer@v4.1.2
+        with:
+          cosign-release: v3.0.6
 
       - name: Generate sqlc code
         run: sqlc generate
@@ -63,11 +167,16 @@ jobs:
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: "~> v2"
+          version: v2.18.0
           args: release --clean -p 4
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+
+      - name: Attest release checksums (GitHub artifact attestation)
+        uses: actions/attest@v4
+        with:
+          subject-checksums: ./dist/checksums.txt
 
   docker:
     runs-on: ubuntu-latest
@@ -75,7 +184,7 @@ jobs:
     # then attaches SBOMs to the existing release. Without `needs`, both jobs
     # race and softprops can create a partial release that GoReleaser cannot
     # PATCH (422 tag_name already_exists).
-    needs: release
+    needs: [verify-candidate, release]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -104,15 +213,20 @@ jobs:
 
       - name: Install ko
         uses: ko-build/setup-ko@v0.9
+        with:
+          version: v0.19.2
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v4.1.2
+        with:
+          cosign-release: v3.0.6
 
       - name: Build and push images (chainguard)
         id: chainguard
         env:
           KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
           KO_DEFAULTBASEIMAGE: cgr.dev/chainguard/static:latest
+          GIT_SHA: ${{ github.sha }}
         run: |
           VERSION=${GITHUB_REF_NAME#v}
           # A release candidate must not move a floating tag. The rc flow exists
@@ -134,6 +248,7 @@ jobs:
             --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL" \
             --image-label="org.opencontainers.image.licenses=MIT" \
             --image-label="org.opencontainers.image.version=${VERSION}" \
+            --image-label="org.opencontainers.image.revision=${GIT_SHA}" \
             > image-ref.txt
           DIGEST=$(cat image-ref.txt)
           echo "Resolved chainguard image digest: ${DIGEST}"
@@ -147,7 +262,8 @@ jobs:
         id: alpine
         env:
           KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
-          KO_DEFAULTBASEIMAGE: alpine:3.21
+          KO_DEFAULTBASEIMAGE: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+          GIT_SHA: ${{ github.sha }}
         run: |
           VERSION=${GITHUB_REF_NAME#v}
           # A release candidate must not move a floating tag. The rc flow exists
@@ -165,6 +281,7 @@ jobs:
             --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL (Alpine)" \
             --image-label="org.opencontainers.image.licenses=MIT" \
             --image-label="org.opencontainers.image.version=${VERSION}" \
+            --image-label="org.opencontainers.image.revision=${GIT_SHA}" \
             > image-ref-alpine.txt
           DIGEST=$(cat image-ref-alpine.txt)
           echo "Resolved alpine image digest: ${DIGEST}"
@@ -178,6 +295,20 @@ jobs:
         run: |
           cosign sign --yes "${{ steps.chainguard.outputs.digest }}"
           cosign sign --yes "${{ steps.alpine.outputs.digest }}"
+
+      - name: Attest build provenance (chainguard)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/thegorangers/migraine
+          subject-digest: ${{ steps.chainguard.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (alpine)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/thegorangers/migraine
+          subject-digest: ${{ steps.alpine.outputs.digest }}
+          push-to-registry: true
 
       - name: Generate SBOM (chainguard)
         uses: anchore/sbom-action@v0

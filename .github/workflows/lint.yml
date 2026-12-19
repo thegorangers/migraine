@@ -35,3 +35,31 @@ jobs:
           # older Go than go.mod targets refuses to start at all.
           version: v2.12.2
           args: --timeout=10m
+
+  # Dependency and manifest scanning on every PR; triage rules and time-boxed
+  # suppressions are documented in docs/release-verification.md.
+  security-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Scan Go dependencies and source with govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
+
+      - name: Scan Dockerfiles, manifests and secrets with Trivy
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: '1'

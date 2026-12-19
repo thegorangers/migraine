@@ -1,0 +1,16 @@
+# Keep Go modules, GitHub Actions, and container base images on reviewed
+# update PRs instead of floating silently.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+# Container images are built with ko in release.yml (chainguard/static and a
+# digest-pinned alpine base); base-image digest bumps are reviewed there.

@@ -95,3 +95,43 @@ jobs:
       # guarantee. Runner images ship Docker, which is all testcontainers needs.
       - name: Run integration tests
         run: go test -tags=integration -timeout=15m ./...
+
+  # Consumer-like dry-run on every PR: snapshot archives, SBOMs, checksums,
+  # ephemeral signature verification, and the negative fixtures.
+  release-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Install sqlc and syft (pinned)
+        run: |
+          VERSION="$(cat .sqlc-version)"
+          curl -sSL "https://github.com/sqlc-dev/sqlc/releases/download/${VERSION}/sqlc_${VERSION#v}_linux_amd64.tar.gz" \
+            | tar xz -C /usr/local/bin sqlc
+          curl -sSL "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz" \
+            | tar xz -C /usr/local/bin syft
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.2
+        with:
+          cosign-release: v3.0.6
+
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: v2.18.0
+          install-only: true
+
+      - name: Run release-verification negative fixtures
+        run: scripts/test-release-verification.sh
+
+      - name: Run non-publishing release dry-run
+        run: scripts/release-dry-run.sh "${{ runner.temp }}/candidate"
