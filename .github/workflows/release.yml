@@ -93,20 +93,41 @@ jobs:
           path: |
             ${{ runner.temp }}/candidate/candidate/candidate.json
             ${{ runner.temp }}/candidate/candidate/checksums.txt
-            ${{ runner.temp }}/candidate/candidate/sbom.spdx.json
-            ${{ runner.temp }}/candidate/candidate/provenance.json
+            ${{ runner.temp }}/candidate/candidate/sbom-chainguard.spdx.json
+            ${{ runner.temp }}/candidate/candidate/provenance-chainguard.json
+            ${{ runner.temp }}/candidate/candidate/sbom-alpine.spdx.json
+            ${{ runner.temp }}/candidate/candidate/provenance-alpine.json
 
       - name: Scan dependencies with govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 
       - name: Scan source and manifests with Trivy
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
           scanners: vuln,secret,misconfig
           severity: CRITICAL,HIGH
-          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: '1'
+
+      - name: Scan built Chainguard container image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          input: ${{ runner.temp }}/candidate/candidate/cli-chainguard.tar
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore
+          exit-code: '1'
+
+      - name: Scan built Alpine container image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          input: ${{ runner.temp }}/candidate/candidate/cli-alpine.tar
+          scanners: vuln
+          severity: CRITICAL,HIGH
           trivyignores: .trivyignore
           exit-code: '1'
 
@@ -225,7 +246,7 @@ jobs:
         id: chainguard
         env:
           KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
-          KO_DEFAULTBASEIMAGE: cgr.dev/chainguard/static:latest
+          KO_DEFAULTBASEIMAGE: cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80
           GIT_SHA: ${{ github.sha }}
         run: |
           VERSION=${GITHUB_REF_NAME#v}

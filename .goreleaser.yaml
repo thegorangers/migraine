@@ -50,18 +50,16 @@ sboms:
     documents:
       - "${artifact}.sbom.spdx.json"
 
-# Sign checksums.txt with keyless cosign (GitHub Actions OIDC). The detached
-# checksums.txt.sig and checksums.txt.pem are uploaded alongside the archives.
+# Sign checksums.txt with keyless cosign v3 (GitHub Actions OIDC). The
+# Sigstore bundle checksums.txt.sigstore.json is uploaded with the archives.
 signs:
   - cmd: cosign
-    certificate: "${artifact}.pem"
+    signature: "${artifact}.sigstore.json"
     artifacts: checksum
     args:
       - sign-blob
       - --yes
-      - --new-bundle-format=false
-      - --output-certificate=${certificate}
-      - --output-signature=${signature}
+      - --bundle=${signature}
       - ${artifact}
 
 snapshot:

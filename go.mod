@@ -2,7 +2,7 @@ module github.com/thegorangers/migraine
 
 go 1.26.0
 
-toolchain go1.26.7
+toolchain go1.26.12
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1

@@ -135,3 +135,23 @@ jobs:
 
       - name: Run non-publishing release dry-run
         run: scripts/release-dry-run.sh "${{ runner.temp }}/candidate"
+
+      - name: Scan built Chainguard container image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          input: ${{ runner.temp }}/candidate/candidate/cli-chainguard.tar
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore
+          exit-code: '1'
+
+      - name: Scan built Alpine container image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          input: ${{ runner.temp }}/candidate/candidate/cli-alpine.tar
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore
+          exit-code: '1'

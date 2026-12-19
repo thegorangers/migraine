@@ -38,7 +38,14 @@ done
 
 [[ -n "$CANDIDATE_DIR" && -d "$CANDIDATE_DIR" ]] || fail "--dir must point to an existing candidate directory"
 [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "--commit must be an exact 40-character lowercase git SHA"
+if [[ -z "$COSIGN_KEY" && -z "$COSIGN_IDENTITY" ]]; then
+  fail "cryptographic trust configuration is required (--cosign-key for dry-runs or --cosign-identity for published releases)"
+fi
+if [[ -n "$COSIGN_KEY" && -n "$COSIGN_IDENTITY" ]]; then
+  fail "pass either --cosign-key or --cosign-identity, not both"
+fi
 command -v jq >/dev/null 2>&1 || fail "jq is required to validate the candidate manifest and SBOM"
+command -v cosign >/dev/null 2>&1 || fail "cosign is required for signature and attestation verification"
 
 MANIFEST="$CANDIDATE_DIR/candidate.json"
 [[ -f "$MANIFEST" ]] || fail "missing candidate manifest: $MANIFEST"
@@ -76,14 +83,23 @@ CHECKSUMS_FILE="$CANDIDATE_DIR/$CHECKSUMS_REL"
 [[ -f "$CHECKSUMS_FILE" && -s "$CHECKSUMS_FILE" ]] || fail "missing or empty checksums file: $CHECKSUMS_FILE"
 
 ARCHIVE_COUNT=0
+CLI_ARCHIVE_COUNT=0
 while IFS= read -r rel; do
   [[ -n "$rel" ]] || continue
   ARCHIVE_COUNT=$((ARCHIVE_COUNT + 1))
-  [[ -f "$CANDIDATE_DIR/$rel" ]] || fail "declared archive is missing: $rel"
+  [[ -f "$CANDIDATE_DIR/$rel" ]] || fail "declared artifact is missing: $rel"
   awk -v f="$rel" '$2 == f || $2 == "*" f { found=1 } END { exit !found }' "$CHECKSUMS_FILE" \
-    || fail "checksums file does not cover declared archive: $rel"
+    || fail "checksums file does not cover declared artifact: $rel"
+  base=$(basename "$rel")
+  # Every CLI binary archive (not just the first) must carry the exact
+  # candidate version in its release filename.
+  if [[ "$base" == migraine_*_linux_*.tar.gz || "$base" == migraine_*_darwin_*.tar.gz ]]; then
+    CLI_ARCHIVE_COUNT=$((CLI_ARCHIVE_COUNT + 1))
+    [[ "$base" == migraine_"${CAND_VERSION}"_* ]] \
+      || fail "archive version mismatch: '${base}' does not match candidate version '${CAND_VERSION}'"
+  fi
 done < <(jq -r '(.artifacts // [])[]' "$MANIFEST")
-(( ARCHIVE_COUNT > 0 )) || fail "candidate manifest declares no CLI archives"
+(( CLI_ARCHIVE_COUNT > 0 )) || fail "candidate manifest declares no CLI binary archives"
 
 if ! (cd "$CANDIDATE_DIR" && sha256sum --strict --check "$CHECKSUMS_REL" >/dev/null 2>&1); then
   fail "checksum verification failed: $CHECKSUMS_REL does not match the candidate archives"
@@ -136,27 +152,35 @@ while IFS=$'\t' read -r ref sbom_rel prov_rel; do
     and any(.subject[]?; .digest.sha256 == $d)
   ' "$CANDIDATE_DIR/$prov_rel" >/dev/null 2>&1 \
     || fail "provenance ${prov_rel} is not a valid SLSA statement for image digest sha256:${digest}"
+
+  if [[ -n "$COSIGN_KEY" ]]; then
+    [[ -f "$CANDIDATE_DIR/${sbom_rel}.sig" ]] || fail "missing SBOM signature: ${sbom_rel}.sig"
+    [[ -f "$CANDIDATE_DIR/${prov_rel}.sig" ]] || fail "missing provenance signature: ${prov_rel}.sig"
+    cosign verify-blob --new-bundle-format=false --insecure-ignore-tlog \
+      --key "$COSIGN_KEY" --signature "$CANDIDATE_DIR/${sbom_rel}.sig" "$CANDIDATE_DIR/$sbom_rel" >/dev/null 2>&1 \
+      || fail "cosign signature verification failed for SBOM ${sbom_rel}"
+    cosign verify-blob --new-bundle-format=false --insecure-ignore-tlog \
+      --key "$COSIGN_KEY" --signature "$CANDIDATE_DIR/${prov_rel}.sig" "$CANDIDATE_DIR/$prov_rel" >/dev/null 2>&1 \
+      || fail "cosign signature verification failed for provenance ${prov_rel}"
+  fi
 done < <(jq -r '.images[] | [.ref, (.sbom // ""), (.provenance // "")] | @tsv' "$MANIFEST")
 
-# 6. Optional signature verification. Local dry-runs pass an ephemeral public
-# key (--cosign-key); published releases verify the keyless certificate and
-# signature against the GitHub Actions OIDC identity.
+# 6. Signature and authenticated attestation verification. Local dry-runs pass
+# an ephemeral public key (--cosign-key); published releases verify keyless
+# OIDC signatures and attestations against the GitHub Actions identity.
 if [[ -n "$COSIGN_KEY" ]]; then
-  command -v cosign >/dev/null 2>&1 || fail "cosign is required for --cosign-key verification"
   [[ -f "$CHECKSUMS_FILE.sig" ]] || fail "missing checksum signature: ${CHECKSUMS_FILE}.sig"
   cosign verify-blob --new-bundle-format=false --insecure-ignore-tlog \
     --key "$COSIGN_KEY" --signature "${CHECKSUMS_FILE}.sig" "$CHECKSUMS_FILE" >/dev/null 2>&1 \
     || fail "cosign signature verification failed for ${CHECKSUMS_FILE}"
-fi
-if [[ -n "$COSIGN_IDENTITY" ]]; then
-  command -v cosign >/dev/null 2>&1 || fail "cosign is required for --cosign-identity verification"
-  [[ -f "$CHECKSUMS_FILE.sig" && -f "$CHECKSUMS_FILE.pem" ]] \
-    || fail "published candidate must include checksums.txt.sig and checksums.txt.pem"
-  cosign verify-blob --new-bundle-format=false \
-    --certificate "$CHECKSUMS_FILE.pem" \
+else
+  [[ -f "${CHECKSUMS_FILE}.sigstore.json" ]] \
+    || fail "published candidate must include ${CHECKSUMS_FILE}.sigstore.json"
+  cosign verify-blob \
+    --bundle "${CHECKSUMS_FILE}.sigstore.json" \
     --certificate-identity-regexp "$COSIGN_IDENTITY" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --signature "$CHECKSUMS_FILE.sig" "$CHECKSUMS_FILE" >/dev/null 2>&1 \
+    "$CHECKSUMS_FILE" >/dev/null 2>&1 \
     || fail "keyless cosign signature verification failed for ${CHECKSUMS_FILE}"
   while IFS= read -r ref; do
     cosign verify \
@@ -164,7 +188,17 @@ if [[ -n "$COSIGN_IDENTITY" ]]; then
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       "$ref" >/dev/null 2>&1 \
       || fail "keyless cosign signature verification failed for ${ref}"
+    cosign verify-attestation --type spdxjson \
+      --certificate-identity-regexp "$COSIGN_IDENTITY" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      "$ref" >/dev/null 2>&1 \
+      || fail "authenticated SPDX SBOM attestation verification failed for ${ref}"
+    cosign verify-attestation --type slsaprovenance1 \
+      --certificate-identity-regexp "$COSIGN_IDENTITY" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      "$ref" >/dev/null 2>&1 \
+      || fail "authenticated SLSA provenance attestation verification failed for ${ref}"
   done < <(jq -r '.images[].ref' "$MANIFEST")
 fi
 
-printf 'OK: candidate %s (%s) verified: %d archive(s), %d image(s)\n' "$CAND_TAG" "$EXPECTED_COMMIT" "$ARCHIVE_COUNT" "$IMAGE_COUNT"
+printf 'OK: candidate %s (%s) verified: %d artifact(s) (%d CLI archives), %d image(s)\n' "$CAND_TAG" "$EXPECTED_COMMIT" "$ARCHIVE_COUNT" "$CLI_ARCHIVE_COUNT" "$IMAGE_COUNT"

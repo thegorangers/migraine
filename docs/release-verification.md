@@ -5,7 +5,7 @@ This page describes how `migraine` CLI release candidates are verified before pu
 ## Published artifacts
 
 - CLI archives `migraine_<version>_<os>_<arch>.tar.gz` for Linux amd64, Linux arm64 (via `.goreleaser.yaml` ignore rules as applicable), macOS amd64, and macOS arm64, plus `.deb` and `.rpm` packages built by nFPM.
-- `checksums.txt` (SHA-256) covering every archive, package, and source tarball, signed by GoReleaser's `signs` pipe with keyless cosign (`checksums.txt.sig` and `checksums.txt.pem`). GitHub artifact attestations are also recorded with `actions/attest` against `./dist/checksums.txt`.
+- `checksums.txt` (SHA-256) covering every archive, package, and source tarball, signed by GoReleaser's `signs` pipe with keyless cosign (`checksums.txt.sigstore.json`). GitHub artifact attestations are also recorded with `actions/attest` against `./dist/checksums.txt`.
 - Container images `ghcr.io/thegorangers/migraine:<version>` (Chainguard static base) and `ghcr.io/thegorangers/migraine:<version>-alpine` (digest-pinned Alpine 3.21 base). Both multi-arch index digests are keyless-signed with cosign, carry SPDX SBOM attestations, and have GitHub SLSA build-provenance attestations (`actions/attest-build-provenance`).
 - SPDX SBOMs (`sbom.spdx.json` and `sbom-alpine.spdx.json`) attached to the GitHub release.
 
@@ -18,12 +18,14 @@ A release candidate (`vX.Y.Z-rcN`) is marked as a GitHub prerelease (`prerelease
 1. Checks out the exact commit and, on a tag push, verifies `git rev-list -n 1 <tag>` equals `github.sha`.
 2. Regenerates `internal/datasource` with `sqlc generate` (pinned via `.sqlc-version`) and fails on any diff. Runs `go mod tidy` and fails if `go.mod` or `go.sum` changes.
 3. Runs `scripts/test-release-verification.sh`. The intentionally invalid fixtures must all fail with a clear diagnostic before any publish step:
+   - a candidate verified without a cryptographic trust root (`--cosign-key` or `--cosign-identity` is mandatory);
    - altered archive bytes or a changed checksum;
    - a release candidate tagged as `latest` or `alpine`;
    - a tag or commit mismatch against the checked-out source;
-   - a missing archive declared in the candidate manifest.
-4. Runs `scripts/release-dry-run.sh`, which builds from a clean `git archive HEAD` copy using `goreleaser release --snapshot` (archives, syft SPDX SBOMs, and `checksums.txt`), signs the checksums with an ephemeral throwaway cosign key, extracts the Linux binary, and checks that `migraine version` reports the expected version and short commit. Snapshot mode never publishes artifacts or creates a GitHub release.
-5. Scans Go dependencies with `govulncheck` and the source tree, Dockerfiles, and manifests with Trivy (CRITICAL and HIGH findings with available fixes fail the job).
+   - a missing archive, or a binary archive whose version does not match the candidate version;
+   - an unsigned SBOM or provenance file, or a signed provenance file altered after signing.
+4. Runs `scripts/release-dry-run.sh`, which clones the exact commit into an isolated temporary git repository, applies the candidate tag to that disposable clone, and runs the real `goreleaser release --skip=publish,announce,homebrew,sign` pipeline (binary archives, `.deb`/`.rpm` packages, syft SPDX SBOMs, and `checksums.txt`). It then builds the actual Chainguard and Alpine candidate images with `ko build --push=false`, records their real digests and SPDX SBOMs, signs the checksums, SBOMs, and provenance with an ephemeral throwaway cosign key, and verifies that `migraine version` reports the expected version and short commit. No artifact, tag, or release is ever published.
+5. Scans Go dependencies with `govulncheck` and scans the source tree, Dockerfiles, manifests, and the built Chainguard and Alpine container image tarballs with Trivy (CRITICAL and HIGH findings fail the job even when no upstream fix exists yet).
 
 The same dry-run and negative fixtures run in `test.yml` on every pull request.
 
@@ -38,11 +40,10 @@ gh release download <tag> --repo thegorangers/migraine \
   --pattern 'migraine_*.tar.gz' \
   --pattern 'checksums.txt*'
 
-cosign verify-blob --new-bundle-format=false \
-  --certificate checksums.txt.pem \
+cosign verify-blob \
+  --bundle checksums.txt.sigstore.json \
   --certificate-identity-regexp '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --signature checksums.txt.sig \
   checksums.txt
 
 sha256sum --strict --check checksums.txt
@@ -106,6 +107,6 @@ The full snapshot dry-run builds all configured targets (Linux and macOS). On ma
 ## Scanning and triage process
 
 - `govulncheck` (pinned to `v1.7.0` in the workflows) runs in `lint.yml` (`security-scan`) and `release.yml` (`verify-candidate`). A reachable vulnerability fails the build.
-- Trivy (`aquasecurity/trivy-action@0.36.0`) scans Go modules, Dockerfiles, deployment manifests, and secrets on the same jobs. CRITICAL and HIGH findings with an available fix fail the job (`ignore-unfixed: true`).
-- Dependabot (`.github/dependabot.yml`) opens weekly update PRs for Go modules and GitHub Actions. The Alpine base image in `release.yml` is pinned by index digest; the Chainguard static base should be pinned by digest once the registry is reachable from the release runner.
+- Trivy (`aquasecurity/trivy-action@v0.36.0`) scans Go modules, Dockerfiles, deployment manifests, secrets, and the built container image tarballs on the same jobs. CRITICAL and HIGH findings fail the job even when no upstream fix has been published yet.
+- Dependabot (`.github/dependabot.yml`) opens weekly update PRs for Go modules and GitHub Actions. Both container base images in `release.yml` are pinned by multi-arch index digest (Chainguard static and Alpine 3.21). The Go toolchain is pinned to `go1.26.12`, which clears the earlier standard library advisories.
 - A finding that cannot be fixed immediately may be added to `.trivyignore` only with an owner, a linked issue explaining why the vulnerable path is unreachable or the risk is accepted, and an expiry date at most 30 days out. Expired or unexplained suppressions must be removed and the release blocked.

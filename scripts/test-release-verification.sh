@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Behavioral tests for scripts/verify-release-candidate.sh. Runs a valid
-# candidate plus intentionally invalid fixtures (altered checksum, RC tagged
-# latest/alpine, tag mismatch) and asserts each invalid fixture is rejected.
+# signed candidate plus intentionally invalid fixtures (altered checksum, RC
+# tagged latest/alpine, tag mismatch, missing trust root, unsigned SBOM,
+# tampered provenance, wrong archive version) and asserts each is rejected.
 set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -14,6 +15,17 @@ SHORT_COMMIT=${COMMIT:0:7}
 TAG="v1.4.0-rc.1"
 DIGEST="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 IMAGE_REF="ghcr.io/thegorangers/migraine@sha256:${DIGEST}"
+
+command -v cosign >/dev/null 2>&1 || { echo "FAIL: cosign is required for release-verification tests" >&2; exit 1; }
+COSIGN_PASSWORD=test-password cosign generate-key-pair --output-key-prefix "$TMP_ROOT/trust" >/dev/null 2>&1
+TRUST_KEY="$TMP_ROOT/trust.pub"
+
+sign_blob() {
+  local file=$1
+  COSIGN_PASSWORD=test-password cosign sign-blob --yes \
+    --tlog-upload=false --use-signing-config=false --new-bundle-format=false \
+    --key "$TMP_ROOT/trust.key" --output-signature "${file}.sig" "$file" >/dev/null 2>&1
+}
 
 make_fixture() {
   local dir=$1
@@ -28,6 +40,9 @@ EOF
 {"_type":"https://in-toto.io/Statement/v0.1","predicateType":"https://slsa.dev/provenance/v1","subject":[{"name":"ghcr.io/thegorangers/migraine","digest":{"sha256":"${DIGEST}"}}],"predicate":{"buildDefinition":{}}}
 EOF
   (cd "$dir" && sha256sum migraine_1.4.0-rc.1_linux_amd64.tar.gz > checksums.txt)
+  sign_blob "$dir/checksums.txt"
+  sign_blob "$dir/sbom.spdx.json"
+  sign_blob "$dir/provenance.json"
   cat > "$dir/candidate.json" <<EOF
 {
   "repository": "thegorangers/migraine",
@@ -70,31 +85,53 @@ expect_fail() {
 
 VALID="$TMP_ROOT/valid"
 make_fixture "$VALID"
-expect_pass "valid release candidate" --dir "$VALID" --commit "$COMMIT" --tag "$TAG"
+expect_pass "valid signed release candidate" --dir "$VALID" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
+
+expect_fail "missing cryptographic trust root" "cryptographic trust configuration is required" --dir "$VALID" --commit "$COMMIT" --tag "$TAG"
 
 BAD_SUM="$TMP_ROOT/altered-checksum"
 make_fixture "$BAD_SUM"
 printf 'tampered\n' >> "$BAD_SUM/migraine_1.4.0-rc.1_linux_amd64.tar.gz"
-expect_fail "altered checksum" "checksum verification failed" --dir "$BAD_SUM" --commit "$COMMIT" --tag "$TAG"
+expect_fail "altered checksum" "checksum verification failed" --dir "$BAD_SUM" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
 
 BAD_LATEST="$TMP_ROOT/rc-latest"
 make_fixture "$BAD_LATEST"
 jq '.images[0].tags = ["1.4.0-rc.1", "latest", "alpine"]' "$BAD_LATEST/candidate.json" > "$BAD_LATEST/candidate.json.new"
 mv "$BAD_LATEST/candidate.json.new" "$BAD_LATEST/candidate.json"
-expect_fail "RC tagged as latest/alpine" "must not publish floating stable tags" --dir "$BAD_LATEST" --commit "$COMMIT" --tag "$TAG"
+expect_fail "RC tagged as latest/alpine" "must not publish floating stable tags" --dir "$BAD_LATEST" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
 
-expect_fail "tag mismatch" "tag mismatch" --dir "$VALID" --commit "$COMMIT" --tag "v1.4.0-rc.2"
+expect_fail "tag mismatch" "tag mismatch" --dir "$VALID" --commit "$COMMIT" --tag "v1.4.0-rc.2" --cosign-key "$TRUST_KEY"
 
 BAD_COMMIT="$TMP_ROOT/commit-mismatch"
 make_fixture "$BAD_COMMIT"
 jq '.commit = "0000000000000000000000000000000000000000"' "$BAD_COMMIT/candidate.json" > "$BAD_COMMIT/candidate.json.new"
 mv "$BAD_COMMIT/candidate.json.new" "$BAD_COMMIT/candidate.json"
-expect_fail "commit mismatch" "tag/commit mismatch" --dir "$BAD_COMMIT" --commit "$COMMIT" --tag "$TAG"
+expect_fail "commit mismatch" "tag/commit mismatch" --dir "$BAD_COMMIT" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
 
 BAD_BIN="$TMP_ROOT/binary-mismatch"
 make_fixture "$BAD_BIN"
 jq '.artifacts = ["missing.tar.gz"]' "$BAD_BIN/candidate.json" > "$BAD_BIN/candidate.json.new"
 mv "$BAD_BIN/candidate.json.new" "$BAD_BIN/candidate.json"
-expect_fail "missing declared archive" "declared archive is missing" --dir "$BAD_BIN" --commit "$COMMIT" --tag "$TAG"
+expect_fail "missing declared archive" "declared artifact is missing" --dir "$BAD_BIN" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
+
+BAD_SBOM="$TMP_ROOT/unsigned-sbom"
+make_fixture "$BAD_SBOM"
+rm -f "$BAD_SBOM/sbom.spdx.json.sig"
+expect_fail "unsigned SBOM" "missing SBOM signature" --dir "$BAD_SBOM" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
+
+BAD_PROV="$TMP_ROOT/tampered-provenance"
+make_fixture "$BAD_PROV"
+jq '.predicate.buildDefinition.extra = "tampered"' "$BAD_PROV/provenance.json" > "$BAD_PROV/provenance.json.new"
+mv "$BAD_PROV/provenance.json.new" "$BAD_PROV/provenance.json"
+expect_fail "tampered signed provenance" "cosign signature verification failed for provenance" --dir "$BAD_PROV" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
+
+BAD_VER="$TMP_ROOT/wrong-archive-version"
+make_fixture "$BAD_VER"
+mv "$BAD_VER/migraine_1.4.0-rc.1_linux_amd64.tar.gz" "$BAD_VER/migraine_1.4.0-rc.2_linux_amd64.tar.gz"
+(cd "$BAD_VER" && sha256sum migraine_1.4.0-rc.2_linux_amd64.tar.gz > checksums.txt)
+sign_blob "$BAD_VER/checksums.txt"
+jq '.artifacts = ["migraine_1.4.0-rc.2_linux_amd64.tar.gz"]' "$BAD_VER/candidate.json" > "$BAD_VER/candidate.json.new"
+mv "$BAD_VER/candidate.json.new" "$BAD_VER/candidate.json"
+expect_fail "mismatched second archive version" "archive version mismatch" --dir "$BAD_VER" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
 
 printf 'All CLI release-verification self-tests passed.\n'
