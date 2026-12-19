@@ -10,10 +10,12 @@ useDefault = true
 # rotate the credential and remove it from source instead.
 [[allowlists]]
 description = "Untracked local build outputs and agent scratch directories"
+# Match at any path depth because --source may be passed as an absolute path
+# or a relative one (e.g. during local IDE or scanner-container runs).
 paths = [
-  '''^\.superpowers/''',
-  '''^tmp/''',
-  '''^bin/''',
-  '''^dist/''',
-  '''^vendor/''',
+  '''(^|/)\.superpowers/''',
+  '''(^|/)tmp/''',
+  '''(^|/)bin/''',
+  '''(^|/)dist/''',
+  '''(^|/)vendor/''',
 ]
