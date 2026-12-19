@@ -296,7 +296,7 @@ jobs:
         id: alpine
         env:
           KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
-          KO_DEFAULTBASEIMAGE: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+          KO_DEFAULTBASEIMAGE: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
           GIT_SHA: ${{ github.sha }}
         run: |
           VERSION=${GITHUB_REF_NAME#v}

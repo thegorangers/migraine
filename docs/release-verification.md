@@ -6,7 +6,7 @@ This page describes how `migraine` CLI release candidates are verified before pu
 
 - CLI archives `migraine_<version>_<os>_<arch>.tar.gz` for Linux amd64, macOS amd64, and macOS arm64 (`linux/arm64` is excluded in `.goreleaser.yaml`), plus `.deb` and `.rpm` packages built by nFPM.
 - `checksums.txt` (SHA-256) covering every archive, package, and source tarball, signed by GoReleaser's `signs` pipe with keyless cosign (`checksums.txt.sigstore.json`). GitHub artifact attestations are also recorded with `actions/attest` against `./dist/checksums.txt`.
-- Container images `ghcr.io/thegorangers/migraine:<version>` (Chainguard static base) and `ghcr.io/thegorangers/migraine:<version>-alpine` (digest-pinned Alpine 3.21 base). Both multi-arch index digests are keyless-signed with cosign, carry SPDX SBOM attestations, and have GitHub SLSA build-provenance attestations (`actions/attest-build-provenance`).
+- Container images `ghcr.io/thegorangers/migraine:<version>` (Chainguard static base) and `ghcr.io/thegorangers/migraine:<version>-alpine` (digest-pinned Alpine 3.23 base). Both multi-arch index digests are keyless-signed with cosign, carry SPDX SBOM attestations, and have GitHub SLSA build-provenance attestations (`actions/attest-build-provenance`).
 - SPDX SBOMs (`sbom.spdx.json` and `sbom-alpine.spdx.json`) attached to the GitHub release.
 
 A release candidate (`vX.Y.Z-rcN`) is marked as a GitHub prerelease (`prerelease: auto` in `.goreleaser.yaml`) and never moves the floating `:latest` or `:alpine` image tags.
@@ -131,5 +131,5 @@ The full snapshot dry-run builds all configured targets (Linux and macOS). On ma
 
 - `govulncheck` (pinned to `v1.7.0` in the workflows) runs in `lint.yml` (`security-scan`) and `release.yml` (`verify-candidate`). A reachable vulnerability fails the build.
 - Trivy (`aquasecurity/trivy-action@v0.36.0`) scans Go modules, Dockerfiles, deployment manifests, secrets, and the built container image tarballs on the same jobs. CRITICAL and HIGH findings fail the job even when no upstream fix has been published yet.
-- Dependabot (`.github/dependabot.yml`) opens weekly update PRs for Go modules and GitHub Actions. Both container base images in `release.yml` are pinned by multi-arch index digest (Chainguard static and Alpine 3.21). The Go toolchain is pinned to `go1.26.12`, which clears the earlier standard library advisories.
+- Dependabot (`.github/dependabot.yml`) opens weekly update PRs for Go modules and GitHub Actions. Both container base images in `release.yml` are pinned by multi-arch index digest (Chainguard static and Alpine 3.23). The Go toolchain is pinned to `go1.26.12`, which clears the earlier standard library advisories.
 - A finding that cannot be fixed immediately may be added to `.trivyignore` only with an owner, a linked issue explaining why the vulnerable path is unreachable or the risk is accepted, and an expiry date at most 30 days out. Expired or unexplained suppressions must be removed and the release blocked.

@@ -22,7 +22,7 @@ SQLC_BIN=${SQLC:-sqlc}
 KO_BIN=${KO:-ko}
 IMAGE_REPO=${KO_DOCKER_REPO:-ghcr.io/thegorangers/migraine}
 CHAINGUARD_BASE=${KO_CHAINGUARD_BASE:-cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80}
-ALPINE_BASE=${KO_ALPINE_BASE:-alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab}
+ALPINE_BASE=${KO_ALPINE_BASE:-alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2}
 
 case "$OUT_DIR" in
   ""|"/"|"$HOME"|"$REPO_ROOT") echo "FAIL: unsafe output directory '$OUT_DIR'" >&2; exit 1 ;;

@@ -98,6 +98,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CVE-2026-116591 (denial of service via crafted zstd compressed input),
   pulled in indirectly through testcontainers' `moby/go-archive` compression
   support. Verified clean with Trivy 0.70.0 and `govulncheck` v1.7.0.
+- **Alpine container base `alpine:3.21` → `alpine:3.23`** (digest-pinned
+  multi-arch index `sha256:469c9ea4...`, 3.23.8) in `release.yml` and
+  `scripts/release-dry-run.sh`, moving off the 3.21.10 rootfs flagged for
+  busybox CVE-2026-140044. Note that the 3.23.8 base image snapshot
+  (2026-11-08) still ships busybox 1.37.0-r30 and OpenSSL 3.5.9-r0, which
+  current Trivy DBs flag until Alpine publishes a rebuilt 3.23 image.
 
 ### Documentation
 
