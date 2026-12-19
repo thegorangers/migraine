@@ -161,4 +161,24 @@ for wf in "$WF_RELEASE" "$WF_TEST"; do
 done
 printf 'PASS: workflow tag passthrough and pinned setup-ko ordering wired\n'
 
+# Disposable clone tag reset: when the source repo already has a candidate tag
+# on an older commit, the dry-run clone must replace it with the exact HEAD.
+grep -qF 'git -C "$OUT_DIR/src" tag -d "$TAG"' "$REPO_ROOT/scripts/release-dry-run.sh" \
+  || { echo "FAIL: release-dry-run.sh must remove any inherited candidate tag before re-tagging HEAD" >&2; exit 1; }
+TAG_SRC="$TMP_ROOT/tag-src"
+git init -q "$TAG_SRC"
+git -C "$TAG_SRC" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m old
+OLD_HEAD=$(git -C "$TAG_SRC" rev-parse HEAD)
+git -C "$TAG_SRC" tag -a "$TAG" -m old "$OLD_HEAD"
+git -C "$TAG_SRC" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m new
+NEW_HEAD=$(git -C "$TAG_SRC" rev-parse HEAD)
+TAG_DST="$TMP_ROOT/tag-dst"
+git clone -q --shared --no-checkout "$TAG_SRC" "$TAG_DST"
+git -C "$TAG_DST" checkout -q --detach "$NEW_HEAD"
+git -C "$TAG_DST" tag -d "$TAG" >/dev/null 2>&1 || true
+git -C "$TAG_DST" tag -a "$TAG" -m "dry-run $TAG" "$NEW_HEAD"
+[[ "$(git -C "$TAG_DST" rev-parse "$TAG^{}")" == "$NEW_HEAD" ]] \
+  || { echo "FAIL: disposable clone still resolves $TAG to the old commit" >&2; exit 1; }
+printf 'PASS: disposable clone replaces pre-existing candidate tag with HEAD\n'
+
 printf 'All CLI release-verification self-tests passed.\n'

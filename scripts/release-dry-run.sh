@@ -48,7 +48,15 @@ fi
 # incremented snapshot version. The temporary tag never leaves OUT_DIR.
 git clone --quiet --shared --no-checkout "$REPO_ROOT" "$OUT_DIR/src"
 git -C "$OUT_DIR/src" checkout --quiet --detach "$COMMIT"
+# The source repo may already carry an older tag with the same candidate name
+# (for example after an rc1 tag was cut on an earlier commit). Drop the
+# inherited ref in the disposable clone before tagging the exact HEAD.
+git -C "$OUT_DIR/src" tag -d "$TAG" >/dev/null 2>&1 || true
 git -C "$OUT_DIR/src" tag -a "$TAG" -m "dry-run ${TAG}" "$COMMIT"
+[[ "$(git -C "$OUT_DIR/src" rev-parse "$TAG^{}")" == "$COMMIT" ]] || {
+  echo "FAIL: disposable dry-run tag $TAG does not resolve to $COMMIT" >&2
+  exit 1
+}
 
 # --skip=publish,announce,homebrew,sign disables every external write while
 # keeping the real archive, syft SBOM, nFPM, and checksums pipeline. -p 1 caps
