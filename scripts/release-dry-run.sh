@@ -67,9 +67,13 @@ git -C "$OUT_DIR/src" tag -a "$TAG" -m "dry-run ${TAG}" "$COMMIT"
 CAND="$OUT_DIR/candidate"
 # Copy every configured release artifact (binary archives, .deb/.rpm packages,
 # and any source archive), not just the first tar.gz.
-jq -r '.[] | select(.type == "Archive" or .type == "LinuxPackage" or .type == "Source") | .path | sub("^.*/dist/"; "")' \
+# GoReleaser v2 names nFPM entries "Linux Package" (with a space). Use an
+# explicit if so non-matching metadata/SBOM rows never trip `set -e`.
+jq -r '.[] | select(.type == "Archive" or .type == "Linux Package" or .type == "Source") | .path | ltrimstr("dist/")' \
   "$OUT_DIR/src/dist/artifacts.json" | while IFS= read -r rel; do
-    [[ -n "$rel" && -f "$OUT_DIR/src/dist/$rel" ]] && cp "$OUT_DIR/src/dist/$rel" "$CAND/"
+    if [[ -n "$rel" && -f "$OUT_DIR/src/dist/$rel" ]]; then
+      cp "$OUT_DIR/src/dist/$rel" "$CAND/"
+    fi
   done
 cp "$OUT_DIR/src/dist/checksums.txt" "$CAND/checksums.txt"
 

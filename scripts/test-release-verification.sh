@@ -181,4 +181,35 @@ git -C "$TAG_DST" tag -a "$TAG" -m "dry-run $TAG" "$NEW_HEAD"
   || { echo "FAIL: disposable clone still resolves $TAG to the old commit" >&2; exit 1; }
 printf 'PASS: disposable clone replaces pre-existing candidate tag with HEAD\n'
 
+# GoReleaser artifact filter: must copy Archives and "Linux Package" (.deb/.rpm)
+# entries under `set -e` even when trailing Metadata/SBOM rows do not match.
+grep -qF '.type == "Linux Package"' "$REPO_ROOT/scripts/release-dry-run.sh" \
+  || { echo "FAIL: release-dry-run.sh must match GoReleaser's 'Linux Package' artifact type" >&2; exit 1; }
+ART_SRC="$TMP_ROOT/artifacts-src"
+mkdir -p "$ART_SRC/dist"
+printf deb > "$ART_SRC/dist/migraine_1.4.0-rc.1_linux_amd64.deb"
+printf tgz > "$ART_SRC/dist/migraine_1.4.0-rc.1_linux_amd64.tar.gz"
+cat > "$ART_SRC/dist/artifacts.json" <<'EOF'
+[
+  {"type":"Archive","path":"dist/migraine_1.4.0-rc.1_linux_amd64.tar.gz"},
+  {"type":"Linux Package","path":"dist/migraine_1.4.0-rc.1_linux_amd64.deb"},
+  {"type":"SBOM","path":"dist/migraine_1.4.0-rc.1_linux_amd64.tar.gz.sbom.spdx.json"},
+  {"type":"Metadata","path":"dist/metadata.json"}
+]
+EOF
+ART_OUT="$TMP_ROOT/artifacts-out"
+mkdir -p "$ART_OUT"
+(
+  set -euo pipefail
+  jq -r '.[] | select(.type == "Archive" or .type == "Linux Package" or .type == "Source") | .path | ltrimstr("dist/")' \
+    "$ART_SRC/dist/artifacts.json" | while IFS= read -r rel; do
+      if [[ -n "$rel" && -f "$ART_SRC/dist/$rel" ]]; then
+        cp "$ART_SRC/dist/$rel" "$ART_OUT/"
+      fi
+    done
+)
+[[ -f "$ART_OUT/migraine_1.4.0-rc.1_linux_amd64.deb" && -f "$ART_OUT/migraine_1.4.0-rc.1_linux_amd64.tar.gz" ]] \
+  || { echo "FAIL: artifact filter did not copy both archive and .deb package" >&2; exit 1; }
+printf 'PASS: artifact filter copies archives and Linux Package entries under set -e\n'
+
 printf 'All CLI release-verification self-tests passed.\n'
