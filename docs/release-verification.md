@@ -38,8 +38,10 @@ Replace `<tag>` (for example `v2.0.0-rc.1`) and `<version>` (`2.0.0-rc.1`) with 
 ### 1. Verify the checksum signature and archive checksums
 
 ```bash
+set -euo pipefail
+TARGET="migraine_<version>_linux_amd64.tar.gz"
 gh release download <tag> --repo thegorangers/migraine \
-  --pattern 'migraine_*.tar.gz' \
+  --pattern "$TARGET" \
   --pattern 'checksums.txt*'
 
 cosign verify-blob \
@@ -48,7 +50,11 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 
-sha256sum --strict --check checksums.txt
+# checksums.txt also lists .deb/.rpm/SBOMs; --ignore-missing skips entries not
+# downloaded, and the explicit grep|sha256sum check proves the target archive
+# itself was downloaded and matched its signed checksum line.
+sha256sum --strict --ignore-missing --check checksums.txt
+grep -E "  ${TARGET}$" checksums.txt | sha256sum --strict --check -
 ```
 
 You can also verify the GitHub artifact attestation directly:
