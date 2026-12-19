@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -243,6 +244,120 @@ func TestDocsConfigExamples(t *testing.T) {
 	}
 
 	assert.Contains(t, config, "history-dir", "apply config example must document the bound history-dir key")
+}
+
+// TestDocsRelativeLinks verifies that every relative Markdown link in the
+// user/operator docs resolves to an existing file, and that #section anchors
+// match a heading in the target Markdown file (GitHub slug rules).
+func TestDocsRelativeLinks(t *testing.T) {
+	t.Parallel()
+
+	docs := append(docFiles(t),
+		"SECURITY.md", "RELEASE.md", "CONTRIBUTING.md", "CHANGELOG.md", "CODE_OF_CONDUCT.md")
+	linkPattern := regexp.MustCompile(`!?\[[^\]]*\]\(([^)]+)\)`)
+	anchors := map[string]map[string]bool{}
+
+	for _, doc := range docs {
+		// G304: doc is a repository-owned Markdown file from docFiles.
+		content, err := os.ReadFile(doc)
+		require.NoError(t, err)
+
+		for _, match := range linkPattern.FindAllStringSubmatch(string(content), -1) {
+			assertDocLinkTarget(t, doc, match[0], match[1], anchors)
+		}
+	}
+}
+
+func assertDocLinkTarget(t *testing.T, doc, rawLink, rawTarget string, anchors map[string]map[string]bool) {
+	t.Helper()
+
+	target := strings.TrimSpace(rawTarget)
+	if pathPart, _, ok := strings.Cut(target, `"`); ok {
+		target = strings.TrimSpace(pathPart)
+	}
+
+	for _, scheme := range []string{"http://", "https://", "mailto:"} {
+		if strings.HasPrefix(target, scheme) {
+			return
+		}
+	}
+
+	if target == "" {
+		return
+	}
+
+	relPath, anchor, _ := strings.Cut(target, "#")
+	destination := doc
+
+	if relPath != "" {
+		destination = filepath.Clean(filepath.Join(filepath.Dir(doc), relPath))
+	}
+
+	_, statErr := os.Stat(destination)
+	if statErr != nil {
+		t.Errorf("%s: broken relative link %q -> %s: %v", doc, rawLink, destination, statErr)
+
+		return
+	}
+
+	if anchor != "" {
+		assert.True(t, markdownAnchors(t, destination, anchors)[anchor],
+			"%s: link %q targets missing heading #%s in %s", doc, rawLink, anchor, destination)
+	}
+}
+
+func markdownAnchors(t *testing.T, path string, cache map[string]map[string]bool) map[string]bool {
+	t.Helper()
+
+	if cached, ok := cache[path]; ok {
+		return cached
+	}
+
+	set := map[string]bool{}
+	cache[path] = set
+
+	if !strings.HasSuffix(path, ".md") {
+		return set
+	}
+
+	// G304: path is resolved from a repository-owned Markdown link.
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	counts := map[string]int{}
+
+	for line := range strings.SplitSeq(string(content), "\n") {
+		trimmed := strings.TrimSpace(line)
+		level := len(trimmed) - len(strings.TrimLeft(trimmed, "#"))
+
+		if level > 0 && level <= 6 && trimmed[level] == ' ' {
+			set[githubHeadingSlug(strings.TrimSpace(trimmed[level:]), counts)] = true
+		}
+	}
+
+	return set
+}
+
+func githubHeadingSlug(heading string, counts map[string]int) string {
+	var b strings.Builder
+
+	for _, r := range strings.ToLower(strings.TrimSpace(heading)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		case r == ' ' || r == '\t':
+			b.WriteByte('-')
+		}
+	}
+
+	base := b.String()
+	counts[base]++
+
+	if n := counts[base]; n > 1 {
+		return fmt.Sprintf("%s-%d", base, n-1)
+	}
+
+	return base
 }
 
 func newDocCheckRoot(t *testing.T) *cobra.Command {

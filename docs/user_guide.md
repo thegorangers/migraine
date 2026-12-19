@@ -282,6 +282,7 @@ Currently supports importing from **goose**. Reads `goose_db_version` table, par
 
 **Flags:**
 - `-d, --dir` — directory containing migrations (default: `migrations`)
+- `--dsn` — database connection string (reads `goose_db_version`; also `MIGRAINE_DSN`)
 
 ## Migration Files
 
@@ -294,15 +295,19 @@ release; the counter continues across them.
 ```
 migrations/
 ├── changelog.yml
-├── 20240115100000_create_users.up.sql
-├── 20240115100000_create_users.down.sql
+├── 0001_create_users.up.sql
+├── 0001_create_users.down.sql
 ├── auth/
-│   ├── 20240120090000_add_roles.up.sql
-│   └── 20240120090000_add_roles.down.sql
+│   ├── 0002_add_roles.up.sql
+│   └── 0002_add_roles.down.sql
 └── billing/
-    ├── 20240201140000_create_invoices.up.sql
-    └── 20240201140000_create_invoices.down.sql
+    ├── 0003_create_invoices.up.sql
+    └── 0003_create_invoices.down.sql
 ```
+
+(Older timestamped prefixes such as `20240115100000_create_users` are still
+scanned and ordered lexically; new migrations created by `migraine create`
+use sequential `NNNN_` counters.)
 
 ### Transaction Control
 
@@ -490,7 +495,7 @@ migrations:
 For atomic migrations tied to app releases, use [migraine-operator](https://github.com/thegorangers/migraine-operator). The operator watches a `MigraineRelease` CRD and creates Jobs to run migrations automatically when `spec.tag` changes.
 
 ```yaml
-apiVersion: migraine.gorangers.dev/v1alpha1
+apiVersion: migraine.gorangers.dev/v1
 kind: MigraineRelease
 metadata:
   name: my-service-migrations
@@ -499,11 +504,16 @@ spec:
   source:
     image: registry.example.com/my-service  # app image (without tag)
     path: /migrations
-  migraineImage: ghcr.io/thegorangers/migraine:alpine
+  migraineImage: ghcr.io/thegorangers/migraine:2.0.0-rc.1  # pin a released version or @sha256: digest
   dsn:
     secretRef:
       name: my-service-db
       key: dsn
 ```
+
+The operator's `v1` CRD is the storage version and conversion hub
+(`v1alpha1`/`v1beta1` remain served). Rolling the operator back to `v1.6.0`
+after migrating CRDs to `v1` storage is unsupported — see
+[Compatibility](compatibility.md).
 
 Status integrates with Flux kstatus and ArgoCD health checks — failed migrations block app deployment.

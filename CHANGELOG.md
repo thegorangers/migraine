@@ -49,8 +49,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepts only `file`.
 - **`migrate goose` writes the current changelog format**, with `h2` hashes,
   explicit transactionality and saved DOWN snapshots for applied revisions.
+- **Full-history and worktree secret scanning with Gitleaks v8.30.1.**
+  `scripts/install-gitleaks.sh` installs the pinned official CLI after
+  verifying the SHA-256 of the upstream checksums manifest and the release
+  archive. `scripts/scan-secrets.sh` scans every Git ref (`--log-opts=--all`)
+  and the current tree with `--redact=100`, emitting redacted JSON/SARIF
+  reports. `.github/workflows/secret-scan.yml` gates every push and pull
+  request with `fetch-depth: 0` and a read-only token (no Gitleaks Action
+  license dependency), `release.yml` repeats the scan in `verify-candidate`,
+  and `scripts/test-secret-scan.sh` proves synthetic leaks and tampered
+  archives are rejected without leaking raw values. Run locally with
+  `task secrets-scan` and `task secrets-test`.
 
 ### Fixed
+
+- **Documentation and license accuracy.** Corrected the stated license in
+  `README.md`, `CONTRIBUTING.md`, and `docs/comparison.md` from Apache 2.0 to
+  MIT, matching `LICENSE`, `.goreleaser.yaml`, and image labels. Removed the
+  stale claim in `docs/concurrency.md` that `apply` syncs local files into
+  `changelog.yml` (it has been read-only since v1.4.0), updated the Operator
+  CRD example to `migraine.gorangers.dev/v1` with a pinned CLI image, added
+  relative-link/anchor validation (`TestDocsRelativeLinks`), and marked the
+  removed `docs/plans/` roadmap references in v1.0.0 notes as historical.
 
 - **Post-release workflow verifies attestations cryptographically.**
   `release-verify.yml` now verifies the cosign keyless image signatures, SLSA
@@ -342,7 +362,8 @@ this heading satisfies the candidate changelog gate (`[v2.0.0]` for tag
 
 First stable release. No code changes since v0.5.0; this rebrands the OSS
 contract from "early access" to "stable" after passing the pre-v1.0 launch
-gates documented in `docs/plans/2026-05-17-oss-v1.0-roadmap-design.md`.
+gates documented in `docs/plans/2026-05-17-oss-v1.0-roadmap-design.md`
+(historical plan, removed from the public repository in v1.2.1).
 
 ### Added
 
@@ -359,7 +380,8 @@ gates documented in `docs/plans/2026-05-17-oss-v1.0-roadmap-design.md`.
   cancelling; `migraine create --name X` no longer prompts when name is
   supplied; README rollback example walks a scenario that actually rolls
   back.
-- **12-month post-v1.0 roadmap** under `docs/plans/2026-05-25-*` —
+- **12-month post-v1.0 roadmap** (historical plans under
+  `docs/plans/2026-05-25-*`, removed from the public repository in v1.2.1) —
   tracked via GitHub Milestones across migraine + migraine-operator +
   migraine-postgresql-grammar.
 

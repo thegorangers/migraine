@@ -70,9 +70,10 @@ For GitOps-native migrations with Flux/ArgoCD, see [migraine-operator](https://g
 - [Compatibility and versioning policy](docs/compatibility.md)
 - Command reference: [`apply`](docs/commands/apply.md), [`fmt`](docs/commands/fmt.md), [`lint`](docs/commands/lint.md)
 - [Installation](docs/installation.md)
+- [Release verification](docs/release-verification.md)
 - [Instructions for coding agents](AGENTS.md) — and the [reasoning behind them](docs/agents.md)
 - [Security](SECURITY.md)
 
 ## License
 
-Apache 2.0.
+MIT — see [LICENSE](LICENSE).

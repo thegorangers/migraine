@@ -161,6 +161,26 @@ for wf in "$WF_RELEASE" "$WF_TEST"; do
 done
 printf 'PASS: workflow tag passthrough and pinned setup-ko ordering wired\n'
 
+# Secret-scan wiring: full-history scanning requires fetch-depth: 0 and the
+# checksum-verified installer before the scan, in both the PR/push workflow
+# and the pre-publication release gate. The Gitleaks Action (and its license
+# requirement) must not be introduced in place of the official CLI.
+WF_SECRET="$REPO_ROOT/.github/workflows/secret-scan.yml"
+for wf in "$WF_SECRET" "$WF_RELEASE"; do
+  grep -qF 'fetch-depth: 0' "$wf" \
+    || { echo "FAIL: $(basename "$wf") must checkout fetch-depth: 0 for full-history secret scanning" >&2; exit 1; }
+  install_line=$(grep -n 'scripts/install-gitleaks.sh' "$wf" | head -n1 | cut -d: -f1 || true)
+  scan_line=$(grep -n 'scripts/scan-secrets.sh' "$wf" | head -n1 | cut -d: -f1 || true)
+  [[ -n "$install_line" && -n "$scan_line" && "$install_line" -lt "$scan_line" ]] \
+    || { echo "FAIL: $(basename "$wf") must install checksum-verified Gitleaks before scanning" >&2; exit 1; }
+  if grep -qF 'gitleaks/gitleaks-action' "$wf"; then
+    echo "FAIL: $(basename "$wf") must use the official Gitleaks CLI, not the licensed Action" >&2; exit 1
+  fi
+done
+grep -qF 'contents: read' "$WF_SECRET" \
+  || { echo "FAIL: secret-scan.yml must use read-only contents permission" >&2; exit 1; }
+printf 'PASS: full-history secret-scan gates wired with fetch-depth 0 and read-only token\n'
+
 # Disposable clone tag reset: when the source repo already has a candidate tag
 # on an older commit, the dry-run clone must replace it with the exact HEAD.
 grep -qF 'git -C "$OUT_DIR/src" tag -d "$TAG"' "$REPO_ROOT/scripts/release-dry-run.sh" \

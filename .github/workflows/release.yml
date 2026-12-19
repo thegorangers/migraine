@@ -40,6 +40,12 @@ jobs:
             exit 1
           fi
 
+      - name: Install Gitleaks (pinned, checksum-verified)
+        run: ./scripts/install-gitleaks.sh
+
+      - name: Scan full Git history and worktree for secrets
+        run: ./scripts/scan-secrets.sh --sarif --report-dir "${{ runner.temp }}/gitleaks"
+
       - name: Setup Go
         uses: actions/setup-go@v6
         with:

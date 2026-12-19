@@ -11,7 +11,7 @@ successor candidate ships.
 
 | Version | Supported |
 |---|---|
-| Latest minor (`1.4.x`, including active release candidates) | ✅ |
+| Latest minor (`2.0.x`, plus `1.4.x` until `v2.0.0` ships; includes active `-rc.N` candidates) | ✅ |
 | Immediately preceding minor (30-day overlap after the next minor ships) | ✅ (critical/high) |
 | Older releases (`< 1.3.x`, early access `0.x`) | ❌ |
 
@@ -35,3 +35,18 @@ Out of scope: database-engine bugs (forward those upstream to PostgreSQL),
 the security of your own CI integration, and the safety of the migration SQL
 you author. For Operator RBAC, webhook, and Job-construction issues, see the
 [migraine-operator security policy](https://github.com/thegorangers/migraine-operator/blob/main/SECURITY.md).
+
+## Supply-chain and secret scanning
+
+- Every push, pull request, and release candidate (`release.yml`
+  `verify-candidate`) runs a full Git history (`--log-opts=--all`) and
+  current-worktree secret scan with the official **Gitleaks CLI v8.30.1**,
+  installed by `scripts/install-gitleaks.sh` after verifying both the pinned
+  SHA-256 of the upstream checksums manifest and the release archive.
+  Reports are written as redacted JSON/SARIF (`--redact=100`); raw secret
+  values never appear in CI logs or artifacts.
+- Release archives, `.deb`/`.rpm` packages, checksums, and SPDX SBOMs are
+  built reproducibly where possible, signed keyless with cosign (Sigstore
+  OIDC), and attested with SLSA build provenance. See
+  [docs/release-verification.md](docs/release-verification.md) for consumer
+  verification commands.

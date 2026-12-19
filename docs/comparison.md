@@ -20,8 +20,8 @@ This document exists so you can decide which camp you're in before you adopt.
 | **7. Kubernetes operator** | ✅ Yes (CRD `v1` storage + conversion hub; `v1alpha1`/`v1beta1` served) | ✅ Yes (Atlas Operator) | ❌ No (community) | ❌ No (community) | ❌ No | ❌ No | ❌ No |
 | **8. Auto schema diff / DDL generation** | ❌ No | ✅ Yes | ❌ No | ⚠️ `diff` cmd (limited) | ❌ No | ❌ No | ❌ No |
 | **9. SaaS / Web UI** | ❌ No | ✅ Atlas Cloud (paid) | ⚠️ Redgate platform (paid) | ⚠️ Liquibase Secure (paid) | ❌ No | ❌ No | ❌ No |
-| **10. License** | Apache 2.0 | Apache 2.0 + paid Cloud | Apache 2.0 + paid Enterprise | Apache 2.0 + paid Secure | MIT | MIT | MIT |
-| **11. Maturity / age** | 1.x (PostgreSQL production line since 2026) | ~4y (since 2022) | ~16y (since 2010) | ~20y (since 2006) | ~13y (since ~2013) | ~14y (since 2012) | ~9y (since 2017) |
+| **10. License** | MIT | Apache 2.0 + paid Cloud | Apache 2.0 + paid Enterprise | Apache 2.0 + paid Secure | MIT | MIT | MIT |
+| **11. Maturity / age** | v1.4 stable / v2.0 candidate (PostgreSQL production line since 2026) | ~4y (since 2022) | ~16y (since 2010) | ~20y (since 2006) | ~13y (since ~2013) | ~14y (since 2012) | ~9y (since 2017) |
 | **12. Implementation language** | Go | Go | Java (JVM) | Java (JVM) | Go | Perl | Go |
 
 Legend: ✅ supported · ⚠️ supported with caveat · ❌ not supported.
@@ -162,7 +162,7 @@ the current shape of the tool.
 
 - **PostgreSQL only today.** The driver layer is designed multi-driver
   (sqlc-style abstraction over the dialect), but only PostgreSQL is wired
-  up. MySQL, SQLite, and MSSQL are **not on the v1.0 roadmap**. If you
+  up. MySQL, SQLite, and MSSQL are **not on the v2.0 roadmap**. If you
   need anything other than PG, pick Atlas, Flyway, Liquibase, goose, or
   golang-migrate.
 - **No automatic schema-diff.** You write the SQL yourself; migraine does

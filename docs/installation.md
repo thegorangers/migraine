@@ -9,18 +9,27 @@ curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/script
 # Install to /usr/local/bin
 curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s -- -b /usr/local/bin
 
-# Install specific version
-curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s -- -b /usr/local/bin v0.1.0
+# Install specific version (replace with v2.0.0-rc.1 once the candidate is published)
+curl -sSfL https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s -- -b /usr/local/bin v1.4.0
 
 # Alpine Linux (wget)
 wget -O- -nv https://raw.githubusercontent.com/thegorangers/migraine/master/scripts/install.sh | sh -s
 ```
+
+> **Note:** `install.sh` downloads and extracts the release archive as a
+> convenience; it does not verify cosign signatures itself. For production
+> deployments, verify the signed `checksums.txt` and archive digest first
+> using [Release verification](release-verification.md).
 
 ## macOS (Homebrew)
 
 ```shell
 brew install thegorangers/tap/migraine
 ```
+
+Automated cask upload from CI is disabled by default (`skip_upload: true` in
+`.goreleaser.yaml`); Homebrew releases are published after a stable tag has
+been verified.
 
 ## Linux (Debian/Ubuntu)
 
@@ -59,8 +68,12 @@ docker run --rm \
 ```
 
 **Available tags:**
-- `latest`, `v0.1.0` — Chainguard static (minimal, CVE-less)
-- `alpine`, `v0.1.0-alpine` — Alpine Linux (has shell, useful for Helm hooks and debugging)
+- `latest`, `<version>` (e.g. `1.4.0`; the proposed `2.0.0-rc.1` candidate adds `2.0.0-rc.1` once published) — Chainguard static (minimal, CVE-less)
+- `alpine`, `<version>-alpine` (e.g. `1.4.0-alpine`, or `2.0.0-rc.1-alpine` once published) — Alpine Linux (has shell, useful for Helm hooks and debugging)
+
+Release candidates never move the floating `:latest` or `:alpine` tags. For
+production, pin an explicit version tag or `@sha256:` image digest (see
+[Compatibility](compatibility.md)).
 
 ## CI/CD
 

@@ -1,0 +1,19 @@
+title = "Migraine CLI secret scanning"
+
+[extend]
+useDefault = true
+
+# Only untracked local build/scratch directories are excluded from the
+# current-tree (--no-git) scan so downloaded tools and agent work logs do not
+# trip detection. None of these paths have ever been tracked in Git history.
+# Never add a path, regex, or .gitleaksignore entry to hide a real secret:
+# rotate the credential and remove it from source instead.
+[[allowlists]]
+description = "Untracked local build outputs and agent scratch directories"
+paths = [
+  '''^\.superpowers/''',
+  '''^tmp/''',
+  '''^bin/''',
+  '''^dist/''',
+  '''^vendor/''',
+]

@@ -17,7 +17,7 @@ A release candidate (`vX.Y.Z-rcN`) is marked as a GitHub prerelease (`prerelease
 
 `release.yml` runs `verify-candidate` before the `release` and `docker` jobs:
 
-1. Checks out the exact commit and, on a tag push, verifies `git rev-list -n 1 <tag>` equals `github.sha`.
+1. Checks out the exact commit (`fetch-depth: 0`) and, on a tag push, verifies `git rev-list -n 1 <tag>` equals `github.sha`. Installs the pinned Gitleaks release via `scripts/install-gitleaks.sh` (verifying the pinned SHA-256 of the upstream checksums manifest and of the archive) and scans full Git history (`--log-opts=--all`) plus the current worktree with `scripts/scan-secrets.sh`; any finding fails closed before a publish job can start.
 2. Regenerates `internal/datasource` with `sqlc generate` (pinned via `.sqlc-version`) and fails on any diff. Runs `go mod tidy` and fails if `go.mod` or `go.sum` changes.
 3. Runs `scripts/test-release-verification.sh`. The intentionally invalid fixtures must all fail with a clear diagnostic before any publish step:
    - a candidate verified without a cryptographic trust root (`--cosign-key` or `--cosign-identity` is mandatory);
@@ -30,6 +30,11 @@ A release candidate (`vX.Y.Z-rcN`) is marked as a GitHub prerelease (`prerelease
 5. Scans Go dependencies with `govulncheck` and scans the source tree, Dockerfiles, manifests, and the built Chainguard and Alpine container image tarballs with Trivy (CRITICAL and HIGH findings fail the job even when no upstream fix exists yet).
 
 The same dry-run and negative fixtures run in `test.yml` on every pull request.
+Secret scanning also runs on every push and pull request in
+`.github/workflows/secret-scan.yml` (checkout of the exact PR head with
+`fetch-depth: 0`, read-only `contents: read` token, no Gitleaks Action license
+required), uploading redacted JSON and SARIF reports as workflow artifacts
+(`gitleaks-reports-<run_id>`, retained 14 days).
 
 ## Verifying a published release as a consumer
 
@@ -105,10 +110,20 @@ docker buildx imagetools inspect ghcr.io/thegorangers/migraine:<version>
 ## Running the checks locally
 
 ```bash
-scripts/test-release-verification.sh   # positive + negative fixtures
+task secrets-install                   # install pinned, checksum-verified Gitleaks into ./bin
+task secrets-scan                      # full Git history (all refs) + worktree scan
+task secrets-test                      # negative/redaction fixtures (must all be blocked)
+scripts/test-release-verification.sh   # positive + negative release fixtures
 scripts/release-dry-run.sh             # non-publishing snapshot build and verification
 go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 ```
+
+Local secret-scan reports are written to `tmp/gitleaks/` (override with
+`--report-dir` or `GITLEAKS_REPORT_DIR`). All scans and artifacts use
+`--redact=100`; never attach an unredacted finding to a public issue. If a
+scan finds a real credential, do not rewrite history yourself — stop the
+release and follow [SECURITY.md](../SECURITY.md) for private reporting and
+credential rotation.
 
 The full snapshot dry-run builds all configured targets (Linux and macOS). On machines with less than ~1 GB of free disk space, run the self-test script and a single-target build instead, since cross-compiling the standard library for all targets needs several hundred MB of linker scratch space.
 

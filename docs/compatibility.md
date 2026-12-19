@@ -14,6 +14,7 @@ platforms, and support windows for the Migraine v2 line (`v2.0.0`, candidate
 | Tracking schema (PostgreSQL) | `migraine_revisions` + `migraine_repair_operations` | Auto-created by CLI `>= v1.4.0`. Existing `v1.3.x` / `v1.4.0-rc.1` revision rows are preserved. Do not edit tracking tables manually. |
 | PostgreSQL | `14+` (verified on `16-alpine`) | PostgreSQL only; other databases are not supported. Uses advisory locks for single-writer serialization. |
 | Go toolchain (building from source) | Go `1.26+` (`toolchain go1.26.12` in `go.mod`); `sqlc` version in `.sqlc-version` (`v1.30.0`) | Older Go toolchains are not supported for building this release. |
+| Secret-scanning toolchain (contributors/CI) | Gitleaks `v8.30.1` (`.gitleaks-version`) | Installed via `scripts/install-gitleaks.sh` with pinned checksums-manifest + archive SHA-256 verification; no Gitleaks Action license required. |
 
 ## Release artifacts and image variants
 

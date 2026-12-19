@@ -1,6 +1,6 @@
 # Migration policy linters
 
-migraine v0.4.0 ships three optional **policy linters** that enforce
+Since v0.4.0, migraine ships three optional **policy linters** that enforce
 semantic invariants about migration content — distinct from the
 SQLFluff-style style/whitespace rules (`layout.*`).
 
@@ -125,7 +125,7 @@ projects following "DDL-only migrations".
 
 Rule keys (`policy.no_dml`, `policy.no_triggers`, `policy.no_stored_routines`)
 and their numeric codes (PG01/PG02/PG03) are **stable** across migraine
-v0.x versions. Renaming or renumbering them would invalidate user
+v0.x, v1.x, and v2.x releases. Renaming or renumbering them would invalidate user
 configs, so any future change goes through a deprecation cycle:
 
 1. New name accepted as alias for the old name for one minor version.
