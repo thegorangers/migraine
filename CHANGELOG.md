@@ -73,6 +73,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their underlying `up`, `down` and `rollout undo` commands do not exist. Use
   `apply --tag` (and `repair` for non-transactional recovery) instead.
 
+### Release notes
+
+- The clean-room-accepted production release candidate is tagged
+  `v1.4.0-rc.2` (default in `scripts/check-candidate-tag.sh`); the earlier
+  `v1.4.0-rc.1` tag points to the pre-readiness baseline commit `af6f880`.
+  Go runtime code is unchanged since the accepted commit `2837fe87`.
+
 ## [v1.4.0] - 2026-09-06
 
 ### Changed
