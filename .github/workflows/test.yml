@@ -130,9 +130,16 @@ jobs:
           version: v2.18.0
           install-only: true
 
+      - name: Install ko (pinned)
+        uses: ko-build/setup-ko@v0.9
+        with:
+          version: v0.19.2
+
       - name: Run release-verification negative fixtures
         run: scripts/test-release-verification.sh
 
+      # PR checks use the script's local default candidate tag; release.yml
+      # passes the exact pushed tag via RELEASE_DRY_RUN_TAG.
       - name: Run non-publishing release dry-run
         run: scripts/release-dry-run.sh "${{ runner.temp }}/candidate"
 

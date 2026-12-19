@@ -134,4 +134,31 @@ jq '.artifacts = ["migraine_1.4.0-rc.2_linux_amd64.tar.gz"]' "$BAD_VER/candidate
 mv "$BAD_VER/candidate.json.new" "$BAD_VER/candidate.json"
 expect_fail "mismatched second archive version" "archive version mismatch" --dir "$BAD_VER" --commit "$COMMIT" --tag "$TAG" --cosign-key "$TRUST_KEY"
 
+# CI tag guard: release dry-runs must use the exact pushed tag.
+out=$(GITHUB_ACTIONS=true GITHUB_REF_TYPE=tag GITHUB_REF_NAME="$TAG" RELEASE_DRY_RUN_TAG="v1.4.0-rc.2" "$REPO_ROOT/scripts/check-candidate-tag.sh" 2>&1) && {
+  echo "FAIL: wrong CI tag was accepted: $out" >&2; exit 1;
+} || true
+grep -q "tag mismatch" <<<"$out" || { echo "FAIL: unexpected wrong-tag diagnostic: $out" >&2; exit 1; }
+printf 'PASS: wrong CI release tag rejected (%s)\n' "tag mismatch"
+
+out=$(GITHUB_ACTIONS=true GITHUB_REF_TYPE=tag GITHUB_REF_NAME="$TAG" RELEASE_DRY_RUN_TAG="" "$REPO_ROOT/scripts/check-candidate-tag.sh" 2>&1) && {
+  echo "FAIL: missing CI tag was accepted" >&2; exit 1;
+} || true
+grep -q "is required" <<<"$out" || { echo "FAIL: unexpected missing-tag diagnostic: $out" >&2; exit 1; }
+printf 'PASS: missing CI release tag rejected\n'
+
+# Static workflow wiring: release.yml must pass the pushed tag into the
+# dry-run, and both PR and release dry-runs must install pinned ko beforehand.
+WF_RELEASE="$REPO_ROOT/.github/workflows/release.yml"
+WF_TEST="$REPO_ROOT/.github/workflows/test.yml"
+grep -qF 'RELEASE_DRY_RUN_TAG: ${{ github.ref_name }}' "$WF_RELEASE" \
+  || { echo "FAIL: release.yml verify-candidate does not pass RELEASE_DRY_RUN_TAG from github.ref_name" >&2; exit 1; }
+for wf in "$WF_RELEASE" "$WF_TEST"; do
+  ko_line=$(grep -n 'ko-build/setup-ko@v0.9' "$wf" | head -n1 | cut -d: -f1 || true)
+  dry_line=$(grep -n 'scripts/release-dry-run.sh' "$wf" | head -n1 | cut -d: -f1 || true)
+  [[ -n "$ko_line" && -n "$dry_line" && "$ko_line" -lt "$dry_line" ]] \
+    || { echo "FAIL: $(basename "$wf") must install pinned setup-ko before the dry-run" >&2; exit 1; }
+done
+printf 'PASS: workflow tag passthrough and pinned setup-ko ordering wired\n'
+
 printf 'All CLI release-verification self-tests passed.\n'

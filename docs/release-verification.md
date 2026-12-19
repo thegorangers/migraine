@@ -4,12 +4,14 @@ This page describes how `migraine` CLI release candidates are verified before pu
 
 ## Published artifacts
 
-- CLI archives `migraine_<version>_<os>_<arch>.tar.gz` for Linux amd64, Linux arm64 (via `.goreleaser.yaml` ignore rules as applicable), macOS amd64, and macOS arm64, plus `.deb` and `.rpm` packages built by nFPM.
+- CLI archives `migraine_<version>_<os>_<arch>.tar.gz` for Linux amd64, macOS amd64, and macOS arm64 (`linux/arm64` is excluded in `.goreleaser.yaml`), plus `.deb` and `.rpm` packages built by nFPM.
 - `checksums.txt` (SHA-256) covering every archive, package, and source tarball, signed by GoReleaser's `signs` pipe with keyless cosign (`checksums.txt.sigstore.json`). GitHub artifact attestations are also recorded with `actions/attest` against `./dist/checksums.txt`.
 - Container images `ghcr.io/thegorangers/migraine:<version>` (Chainguard static base) and `ghcr.io/thegorangers/migraine:<version>-alpine` (digest-pinned Alpine 3.21 base). Both multi-arch index digests are keyless-signed with cosign, carry SPDX SBOM attestations, and have GitHub SLSA build-provenance attestations (`actions/attest-build-provenance`).
 - SPDX SBOMs (`sbom.spdx.json` and `sbom-alpine.spdx.json`) attached to the GitHub release.
 
 A release candidate (`vX.Y.Z-rcN`) is marked as a GitHub prerelease (`prerelease: auto` in `.goreleaser.yaml`) and never moves the floating `:latest` or `:alpine` image tags.
+
+**Verification scope:** the non-publishing dry-run builds and scans single-platform `linux/amd64` image tarballs (`ko build --push=false --platform=linux/amd64`). End-to-end consumer verification of the published multi-arch OCI image index (`linux/amd64` and `linux/arm64` manifest resolution and digest pinning) is PENDING for Task 7 clean-room acceptance.
 
 ## Pre-publication gate
 

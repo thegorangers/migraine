@@ -80,10 +80,17 @@ jobs:
           version: v2.18.0
           install-only: true
 
+      - name: Install ko (pinned)
+        uses: ko-build/setup-ko@v0.9
+        with:
+          version: v0.19.2
+
       - name: Run release-verification negative fixtures
         run: scripts/test-release-verification.sh
 
       - name: Run non-publishing release dry-run
+        env:
+          RELEASE_DRY_RUN_TAG: ${{ github.ref_name }}
         run: scripts/release-dry-run.sh "${{ runner.temp }}/candidate"
 
       - name: Upload dry-run candidate bundle
