@@ -181,6 +181,26 @@ grep -qF 'contents: read' "$WF_SECRET" \
   || { echo "FAIL: secret-scan.yml must use read-only contents permission" >&2; exit 1; }
 printf 'PASS: full-history secret-scan gates wired with fetch-depth 0 and read-only token\n'
 
+# Alpine Dockerfile build wiring: release.yml must build the multi-arch Alpine
+# image from Dockerfile.alpine via buildx (not bare ko), and the non-publishing
+# dry-run must export the same Dockerfile-built tarball for Trivy/Kind smoke.
+WF_RELEASE_DOCKER="$REPO_ROOT/.github/workflows/release.yml"
+DRY_RUN_SCRIPT="$REPO_ROOT/scripts/release-dry-run.sh"
+ALPINE_DOCKERFILE="$REPO_ROOT/Dockerfile.alpine"
+for needle in 'docker buildx build' '--file Dockerfile.alpine' '--platform=linux/amd64,linux/arm64' '--sbom=true' '--provenance=mode=max' '--push'; do
+  grep -qF -- "$needle" "$WF_RELEASE_DOCKER" \
+    || { echo "FAIL: release.yml Alpine build missing buildx wiring: $needle" >&2; exit 1; }
+done
+for needle in 'Dockerfile.alpine' 'type=docker,dest=' 'containerimage.digest'; do
+  grep -qF -- "$needle" "$DRY_RUN_SCRIPT" \
+    || { echo "FAIL: release-dry-run.sh Alpine build missing Dockerfile wiring: $needle" >&2; exit 1; }
+done
+for needle in 'apk upgrade --no-cache' 'USER 65532:65532' 'golang:1.26.12-alpine3.24@sha256:' 'alpine:3.23@sha256:'; do
+  grep -qF -- "$needle" "$ALPINE_DOCKERFILE" \
+    || { echo "FAIL: Dockerfile.alpine missing security/build requirement: $needle" >&2; exit 1; }
+done
+printf 'PASS: Alpine multi-stage Dockerfile build wired for release and dry-run\n'
+
 # Disposable clone tag reset: when the source repo already has a candidate tag
 # on an older commit, the dry-run clone must replace it with the exact HEAD.
 # Run with empty global/system git config to prove the script sets a local

@@ -3,7 +3,8 @@
 # Clones the exact checked-out commit into an isolated temporary repository,
 # tags that disposable clone with the candidate tag, runs the real GoReleaser
 # archive/SBOM/checksum pipeline with publishing disabled, builds the actual
-# Chainguard and Alpine candidate images with ko (--push=false), signs the
+# Chainguard image with ko and the Alpine image from Dockerfile.alpine with
+# docker buildx (neither pushes to a registry), signs the
 # checksums/SBOMs/provenance with an ephemeral throwaway key, and runs the
 # consumer-like verifier. Publishes nothing and uses no real identity.
 set -euo pipefail
@@ -20,6 +21,8 @@ COSIGN_BIN=${COSIGN:-cosign}
 COSIGN_PASSWORD=${COSIGN_PASSWORD:-test-password}
 SQLC_BIN=${SQLC:-sqlc}
 KO_BIN=${KO:-ko}
+SYFT_BIN=${SYFT:-syft}
+BUILDX_BUILDER=${BUILDX_BUILDER:-migraine-release}
 IMAGE_REPO=${KO_DOCKER_REPO:-ghcr.io/thegorangers/migraine}
 CHAINGUARD_BASE=${KO_CHAINGUARD_BASE:-cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80}
 ALPINE_BASE=${KO_ALPINE_BASE:-alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2}
@@ -79,9 +82,11 @@ jq -r '.[] | select(.type == "Archive" or .type == "Linux Package" or .type == "
   done
 cp "$OUT_DIR/src/dist/checksums.txt" "$CAND/checksums.txt"
 
-# Build the actual release container variants from the clean clone with ko and
-# record the real image digests, SPDX SBOMs, and SLSA provenance subjects.
+# Build the Chainguard variant with ko and the Alpine variant from
+# Dockerfile.alpine, recording real image digests, SPDX SBOMs, and SLSA
+# provenance subjects.
 EPOCH=$(git show -s --format=%ct "$COMMIT")
+COMMIT_DATE=$(git show -s --format=%cI "$COMMIT")
 build_cli_image() {
   local variant=$1 base=$2 tag_suffix=$3
   local sbom_dir="$OUT_DIR/sbom-${variant}"
@@ -120,8 +125,82 @@ build_cli_image() {
   printf '%s' "$digest_ref"
 }
 
+build_alpine_image() {
+  if ! docker buildx inspect "$BUILDX_BUILDER" >/dev/null 2>&1; then
+    docker buildx create --name "$BUILDX_BUILDER" --driver docker-container >/dev/null
+  fi
+
+  # Single-arch docker-save tarball: readable by both Trivy --input and
+  # `docker load` for local/Kind smoke runs. Never pushed to a registry.
+  docker buildx build \
+    --builder "$BUILDX_BUILDER" \
+    --file "$OUT_DIR/src/Dockerfile.alpine" \
+    --platform=linux/amd64 \
+    --build-arg "ALPINE_IMAGE=${ALPINE_BASE}" \
+    --build-arg "VERSION=${VERSION}" \
+    --build-arg "GIT_COMMIT=${COMMIT:0:7}" \
+    --build-arg "GIT_REVISION=${COMMIT}" \
+    --build-arg "BUILD_DATE=${COMMIT_DATE}" \
+    --metadata-file "$OUT_DIR/alpine-metadata.json" \
+    --output "type=docker,dest=${OUT_DIR}/cli-alpine.tar" \
+    "$OUT_DIR/src" >/dev/null
+
+  local manifest_digest
+  manifest_digest=$(jq -r '.["containerimage.digest"] // ""' "$OUT_DIR/alpine-metadata.json")
+  # The docker exporter records the real OCI image manifest digest; the
+  # loaded daemon image ID is the underlying image config digest.
+  [[ "$manifest_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+    echo "FAIL: buildx did not record a real Alpine manifest digest" >&2
+    exit 1
+  }
+
+  # Load locally (no push) and assert the runtime contract: exact candidate
+  # binary version/commit and a non-root user.
+  local load_out loaded_id version_out image_user
+  load_out=$(docker load -i "$OUT_DIR/cli-alpine.tar")
+  loaded_id=$(sed -n -e 's/^Loaded image ID: //p' -e 's/^Loaded image: //p' <<<"$load_out" | head -n1)
+  [[ -n "$loaded_id" ]] || {
+    echo "FAIL: could not load the Dockerfile-built Alpine tarball into Docker" >&2
+    exit 1
+  }
+  version_out=$(docker run --rm "$loaded_id" version 2>&1) || {
+    echo "FAIL: Dockerfile-built Alpine image failed to run 'version': ${version_out}" >&2
+    exit 1
+  }
+  [[ "$version_out" == *"Migraine ${VERSION} (git: ${COMMIT:0:7})"* ]] || {
+    echo "FAIL: Alpine image binary mismatch: ${version_out}" >&2
+    exit 1
+  }
+  image_user=$(docker image inspect "$loaded_id" --format '{{.Config.User}}')
+  [[ "$image_user" == "65532:65532" ]] || {
+    echo "FAIL: Alpine image must run as non-root 65532:65532, got '${image_user}'" >&2
+    exit 1
+  }
+  # Remove the temporary daemon copy so repeated dry-runs do not accumulate
+  # images; the tarball remains in the candidate bundle for Trivy/Kind.
+  docker image rm "$loaded_id" >/dev/null 2>&1 || true
+
+  "$SYFT_BIN" scan "docker-archive:${OUT_DIR}/cli-alpine.tar" \
+    --output "spdx-json=${CAND}/sbom-alpine.spdx.json"
+  jq -e '.spdxVersion | startswith("SPDX-")' "$CAND/sbom-alpine.spdx.json" >/dev/null || {
+    echo "FAIL: syft did not emit a valid SPDX SBOM for the Alpine image" >&2
+    exit 1
+  }
+
+  local dockerfile_sha
+  dockerfile_sha=$(sha256sum "$OUT_DIR/src/Dockerfile.alpine" | cut -d' ' -f1)
+  jq -n --arg d "${manifest_digest#sha256:}" --arg n "$IMAGE_REPO" --arg c "$COMMIT" \
+    --arg v "$VERSION" --arg df "$dockerfile_sha" '{
+    _type: "https://in-toto.io/Statement/v0.1",
+    predicateType: "https://slsa.dev/provenance/v1",
+    subject: [{name: $n, digest: {sha256: $d}}],
+    predicate: {buildDefinition: {externalParameters: {commit: $c, version: $v, dockerfile: "Dockerfile.alpine", dockerfileSha256: $df}}}
+  }' > "$CAND/provenance-alpine.json"
+  printf '%s@sha256:%s' "$IMAGE_REPO" "${manifest_digest#sha256:}"
+}
+
 CG_REF=$(build_cli_image chainguard "$CHAINGUARD_BASE" "")
-ALPINE_REF=$(build_cli_image alpine "$ALPINE_BASE" "-alpine")
+ALPINE_REF=$(build_alpine_image)
 
 # Move the image tarballs into the candidate set so their checksums are signed.
 mv "$OUT_DIR/cli-chainguard.tar" "$OUT_DIR/cli-alpine.tar" "$CAND/"

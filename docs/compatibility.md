@@ -28,6 +28,8 @@ platforms, and support windows for the Migraine v2 line (`v2.0.0`, candidate
   minimal distroless-style image; default for production.
 - **Alpine** (`:<version>-alpine`, and `:alpine` for stable releases): includes
   a shell, useful for debugging and Helm/Kubernetes init-container tooling.
+  Built from `Dockerfile.alpine` (pinned `alpine:3.23` base + `apk upgrade
+  --no-cache`, runs as non-root UID/GID `65532:65532`).
 
 Every release archive and image is accompanied by a SHA-256 `checksums.txt`,
 SPDX SBOM, and SLSA provenance. Release candidates (any version containing a

@@ -292,13 +292,18 @@ jobs:
           esac
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
+      - name: Create Buildx container builder (multi-arch)
+        run: |
+          docker buildx inspect migraine-release >/dev/null 2>&1 \
+            || docker buildx create --name migraine-release --driver docker-container
+
       - name: Build and push images (alpine)
         id: alpine
         env:
-          KO_DOCKER_REPO: ghcr.io/thegorangers/migraine
-          KO_DEFAULTBASEIMAGE: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+          ALPINE_BASE: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
           GIT_SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
           VERSION=${GITHUB_REF_NAME#v}
           # A release candidate must not move a floating tag. The rc flow exists
           # so an image can be smoke-tested in a cluster before the real tag,
@@ -306,22 +311,36 @@ jobs:
           # last real release. Any version containing a hyphen is a prerelease.
           TAGS="${VERSION}-alpine"
           case "${VERSION}" in *-*) ;; *) TAGS="${VERSION}-alpine,alpine" ;; esac
-          ko build ./cmd/cli \
-            --bare \
+          TAG_ARGS=()
+          IFS=',' read -ra TAG_LIST <<< "$TAGS"
+          for t in "${TAG_LIST[@]}"; do
+            TAG_ARGS+=(--tag "ghcr.io/thegorangers/migraine:${t}")
+          done
+          # Dockerfile.alpine runs `apk upgrade --no-cache` on the pinned
+          # Alpine base so the final rootfs carries current security fixes,
+          # then cross-compiles the static CLI for linux/amd64 and linux/arm64.
+          docker buildx build \
+            --builder migraine-release \
+            --file Dockerfile.alpine \
             --platform=linux/amd64,linux/arm64 \
-            --tags="${TAGS}" \
-            --sbom=spdx \
-            --image-label="org.opencontainers.image.source=https://github.com/thegorangers/migraine" \
-            --image-label="org.opencontainers.image.description=Database migration tool for PostgreSQL (Alpine)" \
-            --image-label="org.opencontainers.image.licenses=MIT" \
-            --image-label="org.opencontainers.image.version=${VERSION}" \
-            --image-label="org.opencontainers.image.revision=${GIT_SHA}" \
-            > image-ref-alpine.txt
-          DIGEST=$(cat image-ref-alpine.txt)
+            --build-arg "ALPINE_IMAGE=${ALPINE_BASE}" \
+            --build-arg "VERSION=${VERSION}" \
+            --build-arg "GIT_COMMIT=${GIT_SHA:0:7}" \
+            --build-arg "GIT_REVISION=${GIT_SHA}" \
+            --build-arg "BUILD_DATE=$(git show -s --format=%cI "$GIT_SHA")" \
+            "${TAG_ARGS[@]}" \
+            --sbom=true \
+            --provenance=mode=max \
+            --push \
+            .
+          DIGEST_HEX=$(docker buildx imagetools inspect \
+            "ghcr.io/thegorangers/migraine:${VERSION}-alpine" \
+            --format '{{json .Manifest}}' | jq -r '.digest')
+          DIGEST="ghcr.io/thegorangers/migraine@${DIGEST_HEX}"
           echo "Resolved alpine image digest: ${DIGEST}"
           case "${DIGEST}" in
             *@sha256:*) ;;
-            *) echo "::error::ko did not return a digest ref: ${DIGEST}"; exit 1 ;;
+            *) echo "::error::could not resolve published Alpine multi-arch digest: ${DIGEST}"; exit 1 ;;
           esac
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 

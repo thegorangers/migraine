@@ -1,0 +1,19 @@
+# Keep the Docker build context small and free of local state.
+.git
+.github
+.superpowers
+.worktrees
+bin
+dist
+tmp
+vendor
+*.test
+*.out
+.env
+migraine.yaml
+migraine.lock
+docs
+tests
+static
+*.md
+!README.md

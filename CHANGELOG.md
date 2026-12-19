@@ -98,12 +98,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CVE-2026-116591 (denial of service via crafted zstd compressed input),
   pulled in indirectly through testcontainers' `moby/go-archive` compression
   support. Verified clean with Trivy 0.70.0 and `govulncheck` v1.7.0.
-- **Alpine container base `alpine:3.21` → `alpine:3.23`** (digest-pinned
-  multi-arch index `sha256:469c9ea4...`, 3.23.8) in `release.yml` and
-  `scripts/release-dry-run.sh`, moving off the 3.21.10 rootfs flagged for
-  busybox CVE-2026-140044. Note that the 3.23.8 base image snapshot
-  (2026-11-08) still ships busybox 1.37.0-r30 and OpenSSL 3.5.9-r0, which
-  current Trivy DBs flag until Alpine publishes a rebuilt 3.23 image.
+- **Alpine image built from a multi-stage `Dockerfile.alpine` on pinned
+  `alpine:3.23`** (multi-arch index `sha256:469c9ea4...`, 3.23.8). Because the
+  2026-11-08 base snapshot still ships busybox 1.37.0-r30 and OpenSSL
+  3.5.9-r0, the runtime stage runs `apk upgrade --no-cache` to pull current
+  Alpine v3.23 security fixes (clearing the 3.21.10 busybox CVE-2026-140044
+  findings and subsequent base advisories with 0 HIGH/CRITICAL in Trivy).
+  Both `release.yml` (`linux/amd64,linux/arm64`, pushed with BuildKit SBOM and
+  SLSA provenance) and `scripts/release-dry-run.sh` (non-publishing
+  `linux/amd64` tarball checked for exact binary version and non-root
+  `65532:65532` user) build the same Dockerfile, and static release self-tests
+  assert the wiring.
 
 ### Documentation
 
