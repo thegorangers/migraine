@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Least-privilege GitHub App automated reviewer for Migraine.
+
+Invoked by ``.github/workflows/automated-review.yml`` on ``workflow_run``
+(completed) for Tests, Lint, and Secret scan. The workflow checks out the
+default branch only; pull request code is never executed here.
+
+Approves a pull request review only when every gate passes:
+  * the workflow_run succeeded on a same-repository pull_request;
+  * the PR is open, not a draft, and its head SHA and head repository match
+    the workflow_run exactly;
+  * all required commit check-runs on that exact head SHA are green;
+  * if the diff touches release/security-sensitive workflows or scripts, the
+    PR body contains the exact ``Independent review: passed`` marker;
+  * the App actor has not already approved the PR.
+
+Uses only the Python standard library and the system ``openssl`` CLI.
+Never prints the private key, App JWT, or installation token. Never merges.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+from typing import Any, TextIO
+
+API_VERSION = "2022-11-28"
+DEFAULT_API_URL = "https://api.github.com"
+REQUIRED_CHECKS = (
+    "test",
+    "Integration (testcontainers)",
+    "release-verification",
+    "lint",
+    "security-scan",
+    "gitleaks",
+)
+REVIEW_MARKER = "Independent review: passed"
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+MAX_PAGES = 20
+PAGE_SIZE = 100
+
+# Changes to CI/release/security definitions require a human independent
+# review marker before the bot will approve. This list is intentionally
+# conservative: any workflow definition or release/signing script gates.
+SENSITIVE_PREFIXES = (
+    ".github/workflows/",
+)
+SENSITIVE_FILES = frozenset({
+    ".goreleaser.yaml",
+    "Dockerfile",
+    "Dockerfile.alpine",
+    "scripts/automated_review.py",
+    "scripts/check-candidate-tag.sh",
+    "scripts/install-gitleaks.sh",
+    "scripts/release-dry-run.sh",
+    "scripts/scan-secrets.sh",
+    "scripts/test-release-verification.sh",
+    "scripts/test-secret-scan.sh",
+    "scripts/verify-release-candidate.sh",
+})
+
+
+class ReviewBotError(RuntimeError):
+    """Operational or API failure; abort without approving (exit 1)."""
+
+
+class ReviewBotRefusal(RuntimeError):
+    """Expected policy gate not met; abort without approving (exit 0)."""
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _compact_json(value: Any) -> bytes:
+    return json.dumps(value, separators=(",", ":"), sort_keys=True).encode("utf-8")
+
+
+def sign_rs256(signing_input: bytes, private_key_pem: str) -> bytes:
+    """Sign ``signing_input`` with RS256 via the installed openssl CLI."""
+    if not private_key_pem.strip():
+        raise ReviewBotError("REVIEW_APP_PRIVATE_KEY is empty")
+    try:
+        with tempfile.TemporaryDirectory(prefix="review-bot-key-") as tmp_dir:
+            os.chmod(tmp_dir, stat.S_IRWXU)
+            key_path = Path(tmp_dir) / "app-key.pem"
+            fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(private_key_pem)
+            proc = subprocess.run(
+                ["openssl", "dgst", "-sha256", "-sign", str(key_path)],
+                input=signing_input,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=15,
+                check=False,
+            )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ReviewBotError(f"Unable to run openssl for JWT signing: {type(exc).__name__}") from None
+    if proc.returncode != 0 or not proc.stdout:
+        raise ReviewBotError("openssl failed to sign the App JWT; check REVIEW_APP_PRIVATE_KEY format")
+    return proc.stdout
+
+
+def build_app_jwt(app_id: str, private_key_pem: str, now: int | None = None) -> str:
+    """Create a short-lived RS256 App JWT (iat=now-60, exp=now+600)."""
+    app_id = app_id.strip()
+    if not app_id or any(ch.isspace() for ch in app_id):
+        raise ReviewBotError("REVIEW_APP_ID must be a non-empty App ID without whitespace")
+    issued_at = int(time.time() if now is None else now)
+    header = _b64url(_compact_json({"alg": "RS256", "typ": "JWT"}))
+    payload = _b64url(_compact_json({"iat": issued_at - 60, "exp": issued_at + 600, "iss": app_id}))
+    signing_input = f"{header}.{payload}".encode("ascii")
+    signature = _b64url(sign_rs256(signing_input, private_key_pem))
+    return f"{signing_input.decode('ascii')}.{signature}"
+
+
+def validate_api_base_url(url: str) -> str:
+    """Allow https anywhere, and plain http only for loopback mock servers."""
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+        raise ReviewBotError("Invalid GitHub API base URL")
+    if parsed.scheme == "http" and parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        raise ReviewBotError("Refusing non-loopback plain HTTP GitHub API URL")
+    if parsed.query or parsed.fragment:
+        raise ReviewBotError("GitHub API base URL must not contain a query or fragment")
+    return url.rstrip("/")
+
+
+def _extract_api_message(raw: bytes) -> str:
+    """Return GitHub's short JSON error message without echoing arbitrary bodies."""
+    try:
+        data = json.loads(raw[:4096].decode("utf-8", errors="replace"))
+    except ValueError:
+        return ""
+    if isinstance(data, dict) and isinstance(data.get("message"), str):
+        return data["message"][:160].replace("\n", " ")
+    return ""
+
+
+class GitHubClient:
+    """Minimal GitHub REST client that never logs credentials or tokens."""
+
+    def __init__(self, api_base_url: str = DEFAULT_API_URL, timeout: float = 20.0) -> None:
+        self.api_base_url = validate_api_base_url(api_base_url)
+        self.timeout = timeout
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        token: str | None = None,
+        payload: Mapping[str, Any] | None = None,
+    ) -> tuple[Any, Mapping[str, str]]:
+        if not path.startswith("/"):
+            raise ReviewBotError("GitHub API path must start with '/'")
+        url = f"{self.api_base_url}{path}"
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": API_VERSION,
+            "User-Agent": "migraine-automated-review",
+        }
+        data: bytes | None = None
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            data = _compact_json(payload)
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                raw = resp.read()
+                resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+        except urllib.error.HTTPError as exc:
+            detail = _extract_api_message(exc.read(8192))
+            suffix = f": {detail}" if detail else ""
+            raise ReviewBotError(f"GitHub API {method} {path} failed with HTTP {exc.code}{suffix}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ReviewBotError(f"GitHub API {method} {path} transport error: {type(exc).__name__}") from None
+        if not raw:
+            return None, resp_headers
+        try:
+            return json.loads(raw.decode("utf-8")), resp_headers
+        except ValueError:
+            raise ReviewBotError(f"GitHub API {method} {path} returned invalid JSON") from None
+
+    def get_json(self, path: str, *, token: str) -> Any:
+        data, _ = self.request("GET", path, token=token)
+        return data
+
+    def get_paginated(self, path: str, *, token: str, key: str | None = None) -> list[Any]:
+        """Fetch all pages; fail closed if the page cap or count check trips."""
+        items: list[Any] = []
+        parsed = urllib.parse.urlsplit(path)
+        params = urllib.parse.parse_qs(parsed.query)
+        for page in range(1, MAX_PAGES + 1):
+            params["per_page"] = [str(PAGE_SIZE)]
+            params["page"] = [str(page)]
+            query = urllib.parse.urlencode(params, doseq=True)
+            sep = "&" if parsed.query else "?"
+            data, headers = self.request("GET", f"{parsed.path}{sep}{query}", token=token)
+            if key is not None:
+                if not isinstance(data, dict) or not isinstance(data.get(key), list):
+                    raise ReviewBotError(f"Unexpected GitHub API response for {parsed.path}")
+                if page == 1:
+                    total = data.get("total_count")
+                    if isinstance(total, int) and total > MAX_PAGES * PAGE_SIZE:
+                        raise ReviewBotError(f"Too many results for {parsed.path}; refusing partial scan")
+                batch = data[key]
+            else:
+                if not isinstance(data, list):
+                    raise ReviewBotError(f"Unexpected GitHub API response for {parsed.path}")
+                batch = data
+            items.extend(batch)
+            has_next = 'rel="next"' in headers.get("link", "")
+            if not has_next and len(batch) < PAGE_SIZE:
+                return items
+        raise ReviewBotError(f"Pagination limit exceeded for {parsed.path}; refusing partial scan")
+
+
+def obtain_installation_token(
+    client: GitHubClient, repo_full_name: str, jwt: str
+) -> tuple[str, str]:
+    """Exchange the App JWT for a repository installation token and App slug."""
+    installation = client.get_json(f"/repos/{repo_full_name}/installation", token=jwt)
+    if not isinstance(installation, dict) or not isinstance(installation.get("id"), int):
+        raise ReviewBotError("GitHub App is not installed on this repository")
+    installation_id = installation["id"]
+    token_data = client.request(
+        "POST",
+        f"/app/installations/{installation_id}/access_tokens",
+        token=jwt,
+        payload={},
+    )[0]
+    if not isinstance(token_data, dict) or not isinstance(token_data.get("token"), str):
+        raise ReviewBotError("Failed to obtain a GitHub App installation token")
+    app_data = client.get_json("/app", token=jwt)
+    slug = app_data.get("slug") if isinstance(app_data, dict) else None
+    if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+        raise ReviewBotError("Failed to resolve the GitHub App identity")
+    return token_data["token"], f"{slug}[bot]"
+
+
+def is_sensitive_path(filename: str) -> bool:
+    return filename in SENSITIVE_FILES or any(
+        filename.startswith(prefix) for prefix in SENSITIVE_PREFIXES
+    )
+
+
+def resolve_pr_number(client: GitHubClient, repo_full_name: str, run: Mapping[str, Any], token: str) -> int:
+    """Resolve the open PR number for the workflow_run's same-repo head branch."""
+    owner = repo_full_name.split("/", 1)[0]
+    repo_name = repo_full_name.split("/", 1)[1]
+    for entry in run.get("pull_requests") or []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("number"), int):
+            continue
+        # Webhook pull_requests entries may only carry repo id/url/name; the
+        # full PR object is fetched and authoritatively checked right after.
+        entry_repo = (entry.get("base") or {}).get("repo") or {}
+        if entry_repo.get("full_name", repo_full_name) == repo_full_name or entry_repo.get("name") == repo_name:
+            return entry["number"]
+    head_branch = run.get("head_branch")
+    if not isinstance(head_branch, str) or not head_branch:
+        raise ReviewBotRefusal("workflow_run has no pull request or head branch")
+    query = urllib.parse.urlencode({"head": f"{owner}:{head_branch}", "state": "open"})
+    candidates = client.get_json(f"/repos/{repo_full_name}/pulls?{query}", token=token)
+    if not isinstance(candidates, list) or not candidates:
+        raise ReviewBotRefusal("No open pull request found for workflow_run head branch")
+    same_repo = [
+        pr for pr in candidates
+        if isinstance(pr, dict)
+        and ((pr.get("head") or {}).get("repo") or {}).get("full_name") == repo_full_name
+    ]
+    if len(same_repo) != 1 or not isinstance(same_repo[0].get("number"), int):
+        raise ReviewBotRefusal("Could not unambiguously resolve the same-repository pull request")
+    return same_repo[0]["number"]
+
+
+def validate_pr(pr: Mapping[str, Any], repo_full_name: str, head_sha: str) -> None:
+    if pr.get("state") != "open":
+        raise ReviewBotRefusal("Pull request is not open")
+    if pr.get("draft"):
+        raise ReviewBotRefusal("Pull request is a draft")
+    head = pr.get("head") or {}
+    if head.get("sha") != head_sha:
+        raise ReviewBotRefusal("Pull request head SHA is stale relative to workflow_run")
+    if (head.get("repo") or {}).get("full_name") != repo_full_name:
+        raise ReviewBotRefusal("Pull request head repository is not the current repository (fork refused)")
+    if (pr.get("base") or {}).get("repo", {}).get("full_name") != repo_full_name:
+        raise ReviewBotRefusal("Pull request base repository mismatch")
+
+
+def check_required_checks(client: GitHubClient, repo_full_name: str, head_sha: str, token: str) -> list[str]:
+    """Verify every required check-run on the exact head SHA is completed/success."""
+    check_runs = client.get_paginated(
+        f"/repos/{repo_full_name}/commits/{head_sha}/check-runs",
+        token=token,
+        key="check_runs",
+    )
+    verified: list[str] = []
+    for required in REQUIRED_CHECKS:
+        matching = [
+            run for run in check_runs
+            if isinstance(run, dict)
+            and run.get("name") == required
+            and run.get("head_sha", head_sha) == head_sha
+        ]
+        if not matching:
+            raise ReviewBotRefusal(f"Missing required check: {required}")
+        # A re-run may leave an older completed run alongside the newest one;
+        # evaluate the most recent run for this name (by started_at, then id).
+        latest = max(
+            matching,
+            key=lambda r: (str(r.get("started_at") or ""), int(r.get("id") or 0)),
+        )
+        if latest.get("status") != "completed" or latest.get("conclusion") != "success":
+            state = latest.get("conclusion") or latest.get("status") or "unknown"
+            raise ReviewBotRefusal(f"Required check not green: {required} ({state})")
+        verified.append(required)
+    return verified
+
+
+def check_sensitive_diff(client: GitHubClient, repo_full_name: str, pr_number: int, pr_body: str, token: str) -> None:
+    files = client.get_paginated(f"/repos/{repo_full_name}/pulls/{pr_number}/files", token=token)
+    touched = set()
+    for entry in files:
+        if not isinstance(entry, dict):
+            continue
+        for field in ("filename", "previous_filename"):
+            name = entry.get(field)
+            if isinstance(name, str) and is_sensitive_path(name):
+                touched.add(name)
+    if touched and REVIEW_MARKER not in pr_body:
+        names = ", ".join(sorted(touched))
+        raise ReviewBotRefusal(
+            f"Sensitive release/security paths changed ({names}); "
+            f"PR body must contain the exact marker '{REVIEW_MARKER}'"
+        )
+
+
+def already_approved(client: GitHubClient, repo_full_name: str, pr_number: int, bot_login: str, token: str) -> bool:
+    reviews = client.get_paginated(f"/repos/{repo_full_name}/pulls/{pr_number}/reviews", token=token)
+    for review in reviews:
+        if (
+            isinstance(review, dict)
+            and review.get("state") == "APPROVED"
+            and isinstance(review.get("user"), dict)
+            and review["user"].get("login") == bot_login
+        ):
+            return True
+    return False
+
+
+def build_approval_body(head_sha: str, verified_checks: Iterable[str]) -> str:
+    lines = [
+        "Automated least-privilege review passed.",
+        "",
+        f"Head SHA: `{head_sha}`",
+        "",
+        "Verified required checks:",
+    ]
+    lines.extend(f"- `{name}` (completed / success)" for name in verified_checks)
+    return "\n".join(lines)
+
+
+def evaluate_and_review(
+    event: Mapping[str, Any],
+    *,
+    app_id: str,
+    private_key_pem: str,
+    api_base_url: str = DEFAULT_API_URL,
+    now: int | None = None,
+    out: TextIO = sys.stdout,
+) -> bool:
+    """Run the review gates and POST one APPROVE review when eligible.
+
+    Returns True when a new APPROVE review was posted, False when skipped or
+    refused. Raises ReviewBotRefusal or ReviewBotError without approving.
+    """
+    run = event.get("workflow_run")
+    if not isinstance(run, dict):
+        raise ReviewBotRefusal("Event payload has no workflow_run")
+    if run.get("conclusion") != "success":
+        raise ReviewBotRefusal("workflow_run conclusion is not success")
+    if run.get("event") != "pull_request":
+        raise ReviewBotRefusal("workflow_run event is not pull_request")
+
+    repo = event.get("repository") or {}
+    repo_full_name = repo.get("full_name")
+    if not isinstance(repo_full_name, str) or repo_full_name.count("/") != 1:
+        raise ReviewBotError("Invalid repository full_name in event payload")
+    if (run.get("repository") or {}).get("full_name") != repo_full_name:
+        raise ReviewBotRefusal("workflow_run repository does not match current repository")
+    if (run.get("head_repository") or {}).get("full_name") != repo_full_name:
+        raise ReviewBotRefusal("workflow_run head repository is a fork; refusing")
+
+    head_sha = run.get("head_sha")
+    if not isinstance(head_sha, str) or not SHA_RE.match(head_sha):
+        raise ReviewBotError("workflow_run head_sha is not a full 40-character commit SHA")
+
+    client = GitHubClient(api_base_url)
+    jwt = build_app_jwt(app_id, private_key_pem, now=now)
+    token, bot_login = obtain_installation_token(client, repo_full_name, jwt)
+
+    pr_number = resolve_pr_number(client, repo_full_name, run, token)
+    pr = client.get_json(f"/repos/{repo_full_name}/pulls/{pr_number}", token=token)
+    if not isinstance(pr, dict):
+        raise ReviewBotError("Unexpected pull request response")
+    validate_pr(pr, repo_full_name, head_sha)
+    verified_checks = check_required_checks(client, repo_full_name, head_sha, token)
+    check_sensitive_diff(client, repo_full_name, pr_number, str(pr.get("body") or ""), token)
+
+    if already_approved(client, repo_full_name, pr_number, bot_login, token):
+        print(f"PR #{pr_number}: already approved by {bot_login}; skipping duplicate review.", file=out)
+        return False
+
+    body = build_approval_body(head_sha, verified_checks)
+    client.request(
+        "POST",
+        f"/repos/{repo_full_name}/pulls/{pr_number}/reviews",
+        token=token,
+        payload={"commit_id": head_sha, "event": "APPROVE", "body": body},
+    )
+    print(
+        f"PR #{pr_number}: approved head {head_sha} after verifying "
+        f"{len(verified_checks)} required checks.",
+        file=out,
+    )
+    return True
+
+
+def _redact(text: str, *secrets: str) -> str:
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "[REDACTED]")
+    return text
+
+
+def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
+    environ = os.environ if env is None else env
+    app_id = environ.get("REVIEW_APP_ID", "")
+    private_key = environ.get("REVIEW_APP_PRIVATE_KEY", "")
+    api_base_url = environ.get("GITHUB_API_URL", DEFAULT_API_URL)
+    event_path = environ.get("GITHUB_EVENT_PATH", "")
+    try:
+        if not event_path:
+            raise ReviewBotError("GITHUB_EVENT_PATH is not set")
+        event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+        if not isinstance(event, dict):
+            raise ReviewBotError("Event payload must be a JSON object")
+        evaluate_and_review(
+            event,
+            app_id=app_id,
+            private_key_pem=private_key,
+            api_base_url=api_base_url,
+        )
+        return 0
+    except ReviewBotRefusal as exc:
+        print(_redact(f"Not approving pull request: {exc}", app_id, private_key), file=sys.stderr)
+        return 0
+    except (ReviewBotError, OSError, ValueError) as exc:
+        print(_redact(f"Automated review failed closed: {exc}", app_id, private_key), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
