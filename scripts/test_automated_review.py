@@ -22,9 +22,10 @@ from pathlib import Path
 from unittest import mock
 
 from automated_review import (
+    BASELINE_CHECKS,
     DEFAULT_API_URL,
-    REQUIRED_CHECKS,
-    REVIEW_MARKER,
+    GITHUB_ACTIONS_APP_ID,
+    TOKEN_PERMISSIONS,
     GitHubClient,
     ReviewBotError,
     ReviewBotRefusal,
@@ -44,6 +45,9 @@ FAKE_TOKEN = "ghs_TEST_INSTALLATION_TOKEN_0123456789abcdef"
 HEAD_SHA = "a" * 40
 OLD_SHA = "b" * 40
 NOW = 1_700_000_000
+AUTHOR = "contributor"
+APPROVERS_VAR = "alice, bob"
+SPOOFED_MARKER = "Independent review: passed"
 
 
 def generate_ephemeral_key() -> tuple[str, str]:
@@ -95,25 +99,51 @@ def make_pr(**overrides: object) -> dict:
         "state": "open",
         "draft": False,
         "body": "Adds a rollback flag.",
+        "user": {"login": AUTHOR},
         "head": {"sha": HEAD_SHA, "repo": {"full_name": REPO}},
-        "base": {"repo": {"full_name": REPO}},
+        "base": {"ref": "master", "repo": {"full_name": REPO}},
     }
     pr.update(overrides)
     return pr
 
 
+def make_branch_protection(contexts: list[str] | None = None) -> dict:
+    names = list(BASELINE_CHECKS if contexts is None else contexts)
+    return {
+        "enforcement_level": "everyone",
+        "contexts": names,
+        "checks": [{"context": name, "app_id": GITHUB_ACTIONS_APP_ID} for name in names],
+    }
+
+
+def make_check_run(name: str, suite_id: int, **overrides: object) -> dict:
+    run = {
+        "id": suite_id + 1000,
+        "name": name,
+        "head_sha": HEAD_SHA,
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": f"2026-01-01T00:00:{suite_id % 60:02d}Z",
+        "app": {"id": GITHUB_ACTIONS_APP_ID, "slug": "github-actions"},
+        "check_suite": {"id": suite_id},
+    }
+    run.update(overrides)
+    return run
+
+
 def make_check_runs() -> list[dict]:
-    return [
-        {
-            "id": idx + 1,
-            "name": name,
-            "head_sha": HEAD_SHA,
-            "status": "completed",
-            "conclusion": "success",
-            "started_at": f"2026-01-01T00:00:{idx:02d}Z",
-        }
-        for idx, name in enumerate(REQUIRED_CHECKS)
-    ]
+    return [make_check_run(name, 100 + idx) for idx, name in enumerate(BASELINE_CHECKS)]
+
+
+def make_review(
+    login: str, commit_id: str = HEAD_SHA, state: str = "APPROVED", user_type: str = "User"
+) -> dict:
+    return {
+        "id": abs(hash((login, commit_id, state))) % 100000 + 1,
+        "state": state,
+        "commit_id": commit_id,
+        "user": {"login": login, "type": user_type},
+    }
 
 
 class MockGitHubHandler(BaseHTTPRequestHandler):
@@ -137,10 +167,6 @@ class MockGitHubHandler(BaseHTTPRequestHandler):
 
         route = (self.command, path)
         if route == ("GET", f"/repos/{REPO}/installation"):
-            auth = self.headers.get("Authorization", "")
-            if auth != f"Bearer {self.server.jwt}" and not auth.startswith("Bearer ey"):
-                self._send(401, {"message": "Bad credentials"})
-                return
             self._send(200, {"id": INSTALLATION_ID})
         elif route == ("POST", f"/app/installations/{INSTALLATION_ID}/access_tokens"):
             self._send(201, {"token": FAKE_TOKEN, "expires_at": "2026-01-01T01:00:00Z"})
@@ -148,8 +174,23 @@ class MockGitHubHandler(BaseHTTPRequestHandler):
             self._send(200, {"slug": APP_SLUG})
         elif route == ("GET", f"/repos/{REPO}/pulls/42"):
             self._send(200, copy.deepcopy(self.server.pr))  # type: ignore[attr-defined]
+        elif route == ("GET", f"/repos/{REPO}/branches/master/protection/required_status_checks"):
+            if self.server.branch_protection_status != 200:  # type: ignore[attr-defined]
+                self._send(self.server.branch_protection_status, {"message": "Not Found"})  # type: ignore[attr-defined]
+            else:
+                self._send(200, copy.deepcopy(self.server.branch_protection))  # type: ignore[attr-defined]
         elif route == ("GET", f"/repos/{REPO}/commits/{HEAD_SHA}/check-runs"):
             self._send(200, {"total_count": len(self.server.check_runs), "check_runs": copy.deepcopy(self.server.check_runs)})  # type: ignore[attr-defined]
+        elif path.startswith(f"/repos/{REPO}/check-suites/"):
+            suite_id = int(path.rsplit("/", 1)[1])
+            if suite_id in self.server.check_suite_overrides:  # type: ignore[attr-defined]
+                self._send(200, copy.deepcopy(self.server.check_suite_overrides[suite_id]))  # type: ignore[attr-defined]
+            else:
+                self._send(200, {
+                    "id": suite_id,
+                    "head_sha": HEAD_SHA,
+                    "app": {"id": GITHUB_ACTIONS_APP_ID, "slug": "github-actions"},
+                })
         elif route == ("GET", f"/repos/{REPO}/pulls/42/files"):
             self._send(200, copy.deepcopy(self.server.files))  # type: ignore[attr-defined]
         elif route == ("GET", f"/repos/{REPO}/pulls/42/reviews"):
@@ -161,7 +202,7 @@ class MockGitHubHandler(BaseHTTPRequestHandler):
                 "state": "APPROVED",
                 "commit_id": body.get("commit_id"),
                 "body": body.get("body"),
-                "user": {"login": BOT_LOGIN},
+                "user": {"login": BOT_LOGIN, "type": "Bot"},
             })
             self._send(201, {"id": 9999, "state": "APPROVED"})
         else:
@@ -187,9 +228,11 @@ class AutomatedReviewTest(unittest.TestCase):
     def setUp(self) -> None:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), MockGitHubHandler)
         self.server.requests = []  # type: ignore[attr-defined]
-        self.server.jwt = None  # type: ignore[attr-defined]
         self.server.pr = make_pr()  # type: ignore[attr-defined]
+        self.server.branch_protection_status = 200  # type: ignore[attr-defined]
+        self.server.branch_protection = make_branch_protection()  # type: ignore[attr-defined]
         self.server.check_runs = make_check_runs()  # type: ignore[attr-defined]
+        self.server.check_suite_overrides = {}  # type: ignore[attr-defined]
         self.server.files = [{"filename": "cmd/root.go", "status": "modified"}]  # type: ignore[attr-defined]
         self.server.reviews = []  # type: ignore[attr-defined]
         self.server.posted_reviews = []  # type: ignore[attr-defined]
@@ -204,11 +247,18 @@ class AutomatedReviewTest(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=2)
 
-    def run_review(self, event: dict | None = None, out: io.StringIO | None = None) -> bool:
+    def run_review(
+        self,
+        event: dict | None = None,
+        *,
+        approvers: str = APPROVERS_VAR,
+        out: io.StringIO | None = None,
+    ) -> bool:
         return evaluate_and_review(
             event or make_event(),
             app_id=APP_ID,
             private_key_pem=self.private_pem,
+            review_approvers=approvers,
             api_base_url=self.api_url,
             now=NOW,
             out=out or io.StringIO(),
@@ -249,7 +299,7 @@ class AutomatedReviewTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("Verified OK", proc.stdout)
 
-    def test_token_api_flow_and_valid_approval_exactly_once(self) -> None:
+    def test_token_api_flow_scoped_payload_and_valid_approval_exactly_once(self) -> None:
         out = io.StringIO()
         self.assertTrue(self.run_review(out=out))
         self.assertFalse(self.run_review(out=out))
@@ -260,15 +310,23 @@ class AutomatedReviewTest(unittest.TestCase):
         self.assertEqual(payload["event"], "APPROVE")
         self.assertEqual(payload["commit_id"], HEAD_SHA)
         self.assertIn(HEAD_SHA, payload["body"])
-        for check in REQUIRED_CHECKS:
+        for check in BASELINE_CHECKS:
             self.assertIn(check, payload["body"])
-        self.assertIn("already approved", out.getvalue())
+        self.assertIn("already approved on", out.getvalue())
 
-        # Token exchange went through installation lookup -> access token.
-        paths = [(r["method"], r["path"]) for r in self.server.requests]  # type: ignore[attr-defined]
-        self.assertIn(("GET", f"/repos/{REPO}/installation"), paths)
-        self.assertIn(("POST", f"/app/installations/{INSTALLATION_ID}/access_tokens"), paths)
-        # Never merges and never touches non-loopback GitHub endpoints.
+        token_posts = [
+            r for r in self.server.requests  # type: ignore[attr-defined]
+            if r["method"] == "POST" and r["path"] == f"/app/installations/{INSTALLATION_ID}/access_tokens"
+        ]
+        self.assertEqual(len(token_posts), 2)
+        self.assertEqual(
+            token_posts[0]["body"],
+            {"repositories": ["migraine"], "permissions": TOKEN_PERMISSIONS},
+        )
+        self.assertEqual(
+            token_posts[0]["body"]["permissions"],
+            {"contents": "read", "pull_requests": "write", "checks": "read"},
+        )
         self.assertFalse(any("merge" in r["path"] for r in self.server.requests))  # type: ignore[attr-defined]
 
     def test_fork_workflow_run_refused_before_token_exchange(self) -> None:
@@ -304,22 +362,16 @@ class AutomatedReviewTest(unittest.TestCase):
             self.run_review()
         self.assertEqual(self.posted_reviews(), [])
 
-        # An older green run must not mask a newer failed re-run of the same name.
-        self.server.check_runs = make_check_runs() + [{  # type: ignore[attr-defined]
-            "id": 99,
-            "name": "test",
-            "head_sha": HEAD_SHA,
-            "status": "completed",
-            "conclusion": "failure",
-            "started_at": "2026-01-01T01:00:00Z",
-        }]  # type: ignore[attr-defined]
+        self.server.check_runs = make_check_runs() + [make_check_run(  # type: ignore[attr-defined]
+            "test", 999, id=9999, conclusion="failure", started_at="2026-01-01T01:00:00Z"
+        )]  # type: ignore[attr-defined]
         with self.assertRaisesRegex(ReviewBotRefusal, "test"):
             self.run_review()
         self.assertEqual(self.posted_reviews(), [])
 
     def test_missing_and_incomplete_checks_refused(self) -> None:
         self.server.check_runs = [r for r in make_check_runs() if r["name"] != "gitleaks"]  # type: ignore[attr-defined]
-        with self.assertRaisesRegex(ReviewBotRefusal, "Missing required check: gitleaks"):
+        with self.assertRaisesRegex(ReviewBotRefusal, "Missing required check.*gitleaks"):
             self.run_review()
         self.assertEqual(self.posted_reviews(), [])
 
@@ -330,22 +382,129 @@ class AutomatedReviewTest(unittest.TestCase):
             self.run_review()
         self.assertEqual(self.posted_reviews(), [])
 
-    def test_sensitive_diff_without_marker_refused_and_with_marker_approved(self) -> None:
-        self.server.files = [{"filename": ".github/workflows/release.yml", "status": "modified"}]  # type: ignore[attr-defined]
-        with self.assertRaisesRegex(ReviewBotRefusal, REVIEW_MARKER):
+    def test_missing_check_run_head_sha_never_defaults_to_accepted(self) -> None:
+        runs = make_check_runs()
+        del runs[0]["head_sha"]
+        self.server.check_runs = runs  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotRefusal, "Missing required check.*test"):
             self.run_review()
         self.assertEqual(self.posted_reviews(), [])
 
-        # Marker matching is case-sensitive and exact.
-        self.server.pr = make_pr(body="independent review: passed")  # type: ignore[attr-defined]
+    def test_spoofed_or_missing_check_run_app_refused(self) -> None:
+        for bad_app in ({"id": 999999, "slug": "evil-app"}, None):
+            runs = make_check_runs()
+            if bad_app is None:
+                del runs[1]["app"]
+            else:
+                runs[1]["app"] = bad_app
+            self.server.check_runs = runs  # type: ignore[attr-defined]
+            with self.assertRaisesRegex(ReviewBotError, "15368"):
+                self.run_review()
+            self.assertEqual(self.posted_reviews(), [])
+
+    def test_spoofed_or_mismatched_check_suite_refused(self) -> None:
+        runs = make_check_runs()
+        del runs[2]["check_suite"]
+        self.server.check_runs = runs  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotError, "check_suite"):
+            self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
+
+        # Valid check-run linkage, but the API suite record disagrees on SHA or app.
+        self.server.check_runs = make_check_runs()  # type: ignore[attr-defined]
+        self.server.check_suite_overrides[100] = {  # type: ignore[attr-defined]
+            "id": 100, "head_sha": OLD_SHA, "app": {"id": GITHUB_ACTIONS_APP_ID}
+        }  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotError, "Check suite 100"):
+            self.run_review()
+        self.server.check_suite_overrides[100] = {  # type: ignore[attr-defined]
+            "id": 100, "head_sha": HEAD_SHA, "app": {"id": 424242}
+        }  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotError, "Check suite 100"):
+            self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
+
+    def test_dynamic_branch_protection_new_required_check_enforced(self) -> None:
+        contexts = list(BASELINE_CHECKS) + ["sbom-attestation"]
+        self.server.branch_protection = make_branch_protection(contexts)  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotRefusal, "sbom-attestation"):
+            self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
+
+        self.server.check_runs = make_check_runs() + [make_check_run("sbom-attestation", 200)]  # type: ignore[attr-defined]
+        self.assertTrue(self.run_review())
+        self.assertIn("sbom-attestation", self.posted_reviews()[0]["body"]["body"])
+
+    def test_branch_protection_unavailable_or_empty_fails_closed(self) -> None:
+        self.server.branch_protection_status = 404  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotError, "404"):
+            self.run_review()
+        self.server.branch_protection_status = 200  # type: ignore[attr-defined]
+        self.server.branch_protection = {"contexts": [], "checks": []}  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotError, "no required status check"):
+            self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
+
+    def test_sensitive_diff_author_or_negated_marker_never_satisfies_approval(self) -> None:
+        self.server.files = [{"filename": ".github/workflows/release.yml", "status": "modified"}]  # type: ignore[attr-defined]
+        for body in (SPOOFED_MARKER, "Independent review: not passed"):
+            self.server.pr = make_pr(body=body)  # type: ignore[attr-defined]
+            with self.assertRaisesRegex(ReviewBotRefusal, "REVIEW_APPROVERS"):
+                self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
+
+    def test_sensitive_diff_requires_configured_non_author_approval_on_exact_sha(self) -> None:
+        self.server.files = [{"filename": "scripts/release-dry-run.sh", "status": "modified"}]  # type: ignore[attr-defined]
+        self.server.reviews = [make_review("alice", HEAD_SHA)]  # type: ignore[attr-defined]
+
+        # Missing vars.REVIEW_APPROVERS fails closed.
+        with self.assertRaisesRegex(ReviewBotRefusal, "REVIEW_APPROVERS"):
+            self.run_review(approvers="")
+        # Approver list containing a bot/App identity fails closed.
+        with self.assertRaisesRegex(ReviewBotError, "REVIEW_APPROVERS"):
+            self.run_review(approvers=BOT_LOGIN)
+        # Non-listed, stale-SHA, and author approvals do not count.
+        self.server.reviews = [make_review("mallory", HEAD_SHA)]  # type: ignore[attr-defined]
+        with self.assertRaises(ReviewBotRefusal):
+            self.run_review()
+        self.server.reviews = [make_review("alice", OLD_SHA)]  # type: ignore[attr-defined]
+        with self.assertRaises(ReviewBotRefusal):
+            self.run_review()
+        self.server.reviews = [make_review(AUTHOR, HEAD_SHA)]  # type: ignore[attr-defined]
+        with self.assertRaises(ReviewBotRefusal):
+            self.run_review(approvers=f"{AUTHOR},alice")
+        # Dismissed reviews do not count.
+        self.server.reviews = [make_review("alice", HEAD_SHA, state="DISMISSED")]  # type: ignore[attr-defined]
         with self.assertRaises(ReviewBotRefusal):
             self.run_review()
         self.assertEqual(self.posted_reviews(), [])
 
-        self.server.pr = make_pr(body=f"Reviewed by a second maintainer.\n{REVIEW_MARKER}\n")  # type: ignore[attr-defined]
-        self.assertTrue(self.run_review())
+        # Case-insensitive listed non-author approval on the exact head SHA passes.
+        self.server.reviews = [make_review("Alice", HEAD_SHA)]  # type: ignore[attr-defined]
+        original_body = self.server.pr["body"]  # type: ignore[attr-defined]
+        self.assertTrue(self.run_review(approvers=" bob , ALICE "))
         self.assertEqual(len(self.posted_reviews()), 1)
-        self.assertEqual(self.server.pr["body"].count(REVIEW_MARKER), 1)  # type: ignore[attr-defined]
+        self.assertEqual(self.server.pr["body"], original_body)  # type: ignore[attr-defined]
+
+    def test_old_app_approval_on_previous_sha_does_not_block_new_head(self) -> None:
+        self.server.reviews = [make_review(BOT_LOGIN, OLD_SHA, user_type="Bot")]  # type: ignore[attr-defined]
+        self.assertTrue(self.run_review())
+        posts = self.posted_reviews()
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0]["body"]["commit_id"], HEAD_SHA)
+
+    def test_malformed_api_responses_fail_closed(self) -> None:
+        self.server.branch_protection = {"contexts": "test"}  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotError, "Malformed"):
+            self.run_review()
+
+        self.server.branch_protection = make_branch_protection()  # type: ignore[attr-defined]
+        runs = make_check_runs()
+        runs[0]["app"] = "github-actions"
+        self.server.check_runs = runs  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotError, "15368"):
+            self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
 
     def test_non_success_and_push_workflow_runs_refused(self) -> None:
         with self.assertRaises(ReviewBotRefusal):
@@ -368,11 +527,7 @@ class AutomatedReviewTest(unittest.TestCase):
             validate_api_base_url("https://api.github.com?x=1")
 
     def test_main_fails_closed_on_api_error_and_logs_no_secrets(self) -> None:
-        # Build a JWT via evaluate_and_review first so we know its exact value.
         jwt = build_app_jwt(APP_ID, self.private_pem, now=NOW)
-        self.server.jwt = jwt  # type: ignore[attr-defined]
-        # Force an API failure on the check-runs endpoint by pointing at a
-        # server whose commit SHA route is not registered.
         bad_event = make_event(head_sha=OLD_SHA)
         self.server.pr = make_pr(head={"sha": OLD_SHA, "repo": {"full_name": REPO}})  # type: ignore[attr-defined]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
@@ -382,6 +537,7 @@ class AutomatedReviewTest(unittest.TestCase):
         env = {
             "REVIEW_APP_ID": APP_ID,
             "REVIEW_APP_PRIVATE_KEY": self.private_pem,
+            "REVIEW_APPROVERS": APPROVERS_VAR,
             "GITHUB_API_URL": self.api_url,
             "GITHUB_EVENT_PATH": event_file,
         }
@@ -398,7 +554,6 @@ class AutomatedReviewTest(unittest.TestCase):
         self.assertNotIn(jwt, combined)
         self.assertNotIn(FAKE_TOKEN, combined)
 
-        # Success path logs also stay free of secrets.
         ok_event_file = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
         try:
             json.dump(make_event(), ok_event_file)

@@ -9,10 +9,13 @@ Approves a pull request review only when every gate passes:
   * the workflow_run succeeded on a same-repository pull_request;
   * the PR is open, not a draft, and its head SHA and head repository match
     the workflow_run exactly;
-  * all required commit check-runs on that exact head SHA are green;
-  * if the diff touches release/security-sensitive workflows or scripts, the
-    PR body contains the exact ``Independent review: passed`` marker;
-  * the App actor has not already approved the PR.
+  * every check required by live base-branch protection (plus the known
+    baseline) is green on the exact head SHA and was reported by the trusted
+    GitHub Actions app (id 15368) with a verified check-suite linkage;
+  * if the diff touches release/security-sensitive workflows or scripts, a
+    non-author login listed in ``vars.REVIEW_APPROVERS`` has an APPROVED
+    review on that exact head SHA;
+  * the App actor has not already approved this exact head SHA.
 
 Uses only the Python standard library and the system ``openssl`` CLI.
 Never prints the private key, App JWT, or installation token. Never merges.
@@ -38,7 +41,8 @@ from typing import Any, TextIO
 
 API_VERSION = "2022-11-28"
 DEFAULT_API_URL = "https://api.github.com"
-REQUIRED_CHECKS = (
+GITHUB_ACTIONS_APP_ID = 15368
+BASELINE_CHECKS = (
     "test",
     "Integration (testcontainers)",
     "release-verification",
@@ -46,14 +50,19 @@ REQUIRED_CHECKS = (
     "security-scan",
     "gitleaks",
 )
-REVIEW_MARKER = "Independent review: passed"
+TOKEN_PERMISSIONS = {
+    "contents": "read",
+    "pull_requests": "write",
+    "checks": "read",
+}
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 MAX_PAGES = 20
 PAGE_SIZE = 100
 
-# Changes to CI/release/security definitions require a human independent
-# review marker before the bot will approve. This list is intentionally
-# conservative: any workflow definition or release/signing script gates.
+# Changes to CI/release/security definitions require an APPROVED review on
+# the exact head SHA from a non-author login in vars.REVIEW_APPROVERS. This
+# list is intentionally conservative: workflow or release/signing changes gate.
 SENSITIVE_PREFIXES = (
     ".github/workflows/",
 )
@@ -239,11 +248,15 @@ def obtain_installation_token(
     if not isinstance(installation, dict) or not isinstance(installation.get("id"), int):
         raise ReviewBotError("GitHub App is not installed on this repository")
     installation_id = installation["id"]
+    repo_name = repo_full_name.split("/", 1)[1]
     token_data = client.request(
         "POST",
         f"/app/installations/{installation_id}/access_tokens",
         token=jwt,
-        payload={},
+        payload={
+            "repositories": [repo_name],
+            "permissions": dict(TOKEN_PERMISSIONS),
+        },
     )[0]
     if not isinstance(token_data, dict) or not isinstance(token_data.get("token"), str):
         raise ReviewBotError("Failed to obtain a GitHub App installation token")
@@ -289,7 +302,8 @@ def resolve_pr_number(client: GitHubClient, repo_full_name: str, run: Mapping[st
     return same_repo[0]["number"]
 
 
-def validate_pr(pr: Mapping[str, Any], repo_full_name: str, head_sha: str) -> None:
+def validate_pr(pr: Mapping[str, Any], repo_full_name: str, head_sha: str) -> tuple[str, str]:
+    """Validate PR state/head/base and return (base_branch, author_login)."""
     if pr.get("state") != "open":
         raise ReviewBotRefusal("Pull request is not open")
     if pr.get("draft"):
@@ -299,41 +313,108 @@ def validate_pr(pr: Mapping[str, Any], repo_full_name: str, head_sha: str) -> No
         raise ReviewBotRefusal("Pull request head SHA is stale relative to workflow_run")
     if (head.get("repo") or {}).get("full_name") != repo_full_name:
         raise ReviewBotRefusal("Pull request head repository is not the current repository (fork refused)")
-    if (pr.get("base") or {}).get("repo", {}).get("full_name") != repo_full_name:
+    base = pr.get("base") or {}
+    if (base.get("repo") or {}).get("full_name") != repo_full_name:
         raise ReviewBotRefusal("Pull request base repository mismatch")
+    base_branch = base.get("ref")
+    if not isinstance(base_branch, str) or not base_branch:
+        raise ReviewBotError("Pull request base branch is missing")
+    author = (pr.get("user") or {}).get("login")
+    if not isinstance(author, str) or not LOGIN_RE.match(author):
+        raise ReviewBotError("Pull request author login is missing or malformed")
+    return base_branch, author
 
 
-def check_required_checks(client: GitHubClient, repo_full_name: str, head_sha: str, token: str) -> list[str]:
-    """Verify every required check-run on the exact head SHA is completed/success."""
+def fetch_required_checks(
+    client: GitHubClient, repo_full_name: str, base_branch: str, token: str
+) -> list[str]:
+    """Load live required status checks from base-branch protection plus baseline."""
+    branch = urllib.parse.quote(base_branch, safe="")
+    data = client.get_json(
+        f"/repos/{repo_full_name}/branches/{branch}/protection/required_status_checks",
+        token=token,
+    )
+    if not isinstance(data, dict):
+        raise ReviewBotError("Unexpected branch protection response")
+    contexts: set[str] = set()
+    raw_contexts = data.get("contexts")
+    if raw_contexts is not None:
+        if not isinstance(raw_contexts, list) or any(
+            not isinstance(ctx, str) or not ctx for ctx in raw_contexts
+        ):
+            raise ReviewBotError("Malformed branch protection contexts")
+        contexts.update(raw_contexts)
+    raw_checks = data.get("checks")
+    if raw_checks is not None:
+        if not isinstance(raw_checks, list):
+            raise ReviewBotError("Malformed branch protection checks")
+        for entry in raw_checks:
+            if not isinstance(entry, dict) or not isinstance(entry.get("context"), str) or not entry["context"]:
+                raise ReviewBotError("Malformed branch protection check entry")
+            app_id = entry.get("app_id")
+            if app_id is not None and app_id != GITHUB_ACTIONS_APP_ID:
+                raise ReviewBotError(
+                    f"Branch protection context {entry['context']} is bound to untrusted app {app_id}"
+                )
+            contexts.add(entry["context"])
+    if not contexts:
+        raise ReviewBotError("Branch protection has no required status check contexts")
+    return sorted(contexts.union(BASELINE_CHECKS))
+
+
+def check_required_checks(
+    client: GitHubClient, repo_full_name: str, head_sha: str, required: Iterable[str], token: str
+) -> list[str]:
+    """Verify required check-runs on the exact head SHA from GitHub Actions (15368)."""
     check_runs = client.get_paginated(
         f"/repos/{repo_full_name}/commits/{head_sha}/check-runs",
         token=token,
         key="check_runs",
     )
     verified: list[str] = []
-    for required in REQUIRED_CHECKS:
+    suite_ids: set[int] = set()
+    for name in required:
         matching = [
             run for run in check_runs
             if isinstance(run, dict)
-            and run.get("name") == required
-            and run.get("head_sha", head_sha) == head_sha
+            and run.get("name") == name
+            and isinstance(run.get("head_sha"), str)
+            and run["head_sha"] == head_sha
         ]
         if not matching:
-            raise ReviewBotRefusal(f"Missing required check: {required}")
+            raise ReviewBotRefusal(f"Missing required check on {head_sha}: {name}")
         # A re-run may leave an older completed run alongside the newest one;
         # evaluate the most recent run for this name (by started_at, then id).
         latest = max(
             matching,
             key=lambda r: (str(r.get("started_at") or ""), int(r.get("id") or 0)),
         )
+        app = latest.get("app")
+        if not isinstance(app, dict) or app.get("id") != GITHUB_ACTIONS_APP_ID:
+            raise ReviewBotError(f"Check {name} is missing trusted GitHub Actions app id 15368")
+        suite = latest.get("check_suite")
+        if not isinstance(suite, dict) or not isinstance(suite.get("id"), int) or suite["id"] <= 0:
+            raise ReviewBotError(f"Check {name} is missing a valid check_suite linkage")
         if latest.get("status") != "completed" or latest.get("conclusion") != "success":
             state = latest.get("conclusion") or latest.get("status") or "unknown"
-            raise ReviewBotRefusal(f"Required check not green: {required} ({state})")
-        verified.append(required)
+            raise ReviewBotRefusal(f"Required check not green: {name} ({state})")
+        suite_ids.add(suite["id"])
+        verified.append(name)
+
+    for suite_id in sorted(suite_ids):
+        suite_data = client.get_json(f"/repos/{repo_full_name}/check-suites/{suite_id}", token=token)
+        suite_app = suite_data.get("app") if isinstance(suite_data, dict) else None
+        if (
+            not isinstance(suite_data, dict)
+            or suite_data.get("head_sha") != head_sha
+            or not isinstance(suite_app, dict)
+            or suite_app.get("id") != GITHUB_ACTIONS_APP_ID
+        ):
+            raise ReviewBotError(f"Check suite {suite_id} failed head SHA or GitHub Actions app verification")
     return verified
 
 
-def check_sensitive_diff(client: GitHubClient, repo_full_name: str, pr_number: int, pr_body: str, token: str) -> None:
+def sensitive_touched_paths(client: GitHubClient, repo_full_name: str, pr_number: int, token: str) -> set[str]:
     files = client.get_paginated(f"/repos/{repo_full_name}/pulls/{pr_number}/files", token=token)
     touched = set()
     for entry in files:
@@ -343,20 +424,59 @@ def check_sensitive_diff(client: GitHubClient, repo_full_name: str, pr_number: i
             name = entry.get(field)
             if isinstance(name, str) and is_sensitive_path(name):
                 touched.add(name)
-    if touched and REVIEW_MARKER not in pr_body:
-        names = ", ".join(sorted(touched))
-        raise ReviewBotRefusal(
-            f"Sensitive release/security paths changed ({names}); "
-            f"PR body must contain the exact marker '{REVIEW_MARKER}'"
-        )
+    return touched
 
 
-def already_approved(client: GitHubClient, repo_full_name: str, pr_number: int, bot_login: str, token: str) -> bool:
-    reviews = client.get_paginated(f"/repos/{repo_full_name}/pulls/{pr_number}/reviews", token=token)
+def parse_approvers(raw: str, bot_login: str) -> set[str]:
+    """Parse comma-separated logins from vars.REVIEW_APPROVERS, excluding the App."""
+    approvers = set()
+    for part in raw.split(","):
+        login = part.strip()
+        if not login:
+            continue
+        if login.lower().endswith("[bot]") or login.lower() == bot_login.lower():
+            raise ReviewBotError("REVIEW_APPROVERS must list human GitHub logins, not bot accounts")
+        if not LOGIN_RE.match(login):
+            raise ReviewBotError(f"Malformed login in REVIEW_APPROVERS: {login!r}")
+        approvers.add(login.lower())
+    return approvers
+
+
+def has_independent_approval(
+    reviews: Iterable[Any], head_sha: str, author_login: str, approvers: set[str]
+) -> bool:
+    """Require an APPROVED review on this exact head SHA from a non-author approver."""
+    if not approvers:
+        raise ReviewBotRefusal("Sensitive paths changed but vars.REVIEW_APPROVERS has no valid reviewers")
+    author_lower = author_login.lower()
+    for review in reviews:
+        if not isinstance(review, dict) or review.get("state") != "APPROVED":
+            continue
+        if review.get("commit_id") != head_sha:
+            continue
+        user = review.get("user")
+        if not isinstance(user, dict):
+            continue
+        login = user.get("login")
+        if (
+            isinstance(login, str)
+            and login.lower() in approvers
+            and login.lower() != author_lower
+            and user.get("type") != "Bot"
+        ):
+            return True
+    raise ReviewBotRefusal(
+        "Sensitive release/security paths changed; requires an APPROVED review "
+        f"on {head_sha} from a non-author login in vars.REVIEW_APPROVERS"
+    )
+
+
+def already_approved(reviews: Iterable[Any], bot_login: str, head_sha: str) -> bool:
     for review in reviews:
         if (
             isinstance(review, dict)
             and review.get("state") == "APPROVED"
+            and review.get("commit_id") == head_sha
             and isinstance(review.get("user"), dict)
             and review["user"].get("login") == bot_login
         ):
@@ -381,6 +501,7 @@ def evaluate_and_review(
     *,
     app_id: str,
     private_key_pem: str,
+    review_approvers: str = "",
     api_base_url: str = DEFAULT_API_URL,
     now: int | None = None,
     out: TextIO = sys.stdout,
@@ -414,17 +535,23 @@ def evaluate_and_review(
     client = GitHubClient(api_base_url)
     jwt = build_app_jwt(app_id, private_key_pem, now=now)
     token, bot_login = obtain_installation_token(client, repo_full_name, jwt)
+    approvers = parse_approvers(review_approvers, bot_login)
 
     pr_number = resolve_pr_number(client, repo_full_name, run, token)
     pr = client.get_json(f"/repos/{repo_full_name}/pulls/{pr_number}", token=token)
     if not isinstance(pr, dict):
         raise ReviewBotError("Unexpected pull request response")
-    validate_pr(pr, repo_full_name, head_sha)
-    verified_checks = check_required_checks(client, repo_full_name, head_sha, token)
-    check_sensitive_diff(client, repo_full_name, pr_number, str(pr.get("body") or ""), token)
+    base_branch, author_login = validate_pr(pr, repo_full_name, head_sha)
+    required_names = fetch_required_checks(client, repo_full_name, base_branch, token)
+    verified_checks = check_required_checks(client, repo_full_name, head_sha, required_names, token)
+    touched = sensitive_touched_paths(client, repo_full_name, pr_number, token)
+    reviews = client.get_paginated(f"/repos/{repo_full_name}/pulls/{pr_number}/reviews", token=token)
 
-    if already_approved(client, repo_full_name, pr_number, bot_login, token):
-        print(f"PR #{pr_number}: already approved by {bot_login}; skipping duplicate review.", file=out)
+    if touched:
+        has_independent_approval(reviews, head_sha, author_login, approvers)
+
+    if already_approved(reviews, bot_login, head_sha):
+        print(f"PR #{pr_number}: already approved on {head_sha} by {bot_login}; skipping.", file=out)
         return False
 
     body = build_approval_body(head_sha, verified_checks)
@@ -465,6 +592,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             event,
             app_id=app_id,
             private_key_pem=private_key,
+            review_approvers=environ.get("REVIEW_APPROVERS", ""),
             api_base_url=api_base_url,
         )
         return 0

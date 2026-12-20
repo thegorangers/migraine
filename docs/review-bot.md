@@ -16,15 +16,24 @@ The script approves only when all of these hold:
    both the run and its head repository belong to the current repository.
 2. The pull request is open, is not a draft, targets the current repository,
    and has a head repository and exact head SHA matching the workflow run.
-3. Every required check-run on that exact head SHA is `completed` with
-   conclusion `success`: `test`, `Integration (testcontainers)`,
-   `release-verification`, `lint`, `security-scan`, and `gitleaks`. If a
-   check was re-run, the most recent run decides; a missing or pending check
-   fails closed.
-4. If the diff touches a sensitive release or security path, the PR body
-   contains the exact marker `Independent review: passed`.
-5. The App's bot account (`<app-slug>[bot]`) has not already approved the PR,
-   so repeated workflow runs do not post duplicate approvals.
+3. The required status checks loaded live from
+   `GET /repos/{owner}/{repo}/branches/{base}/protection/required_status_checks`,
+   combined with the known baseline (`test`, `Integration (testcontainers)`,
+   `release-verification`, `lint`, `security-scan`, `gitleaks`), are all
+   `completed` with conclusion `success` on that exact head SHA. If a check
+   was re-run, the most recent run decides. Unavailable or empty branch
+   protection fails closed rather than falling back to a static list.
+4. Each accepted check-run carries the exact non-empty `head_sha`, was
+   reported by the GitHub Actions app (`app.id` `15368`), and links to a
+   check suite whose API record confirms the same head SHA and app ID.
+   Same-name check-runs from any other app or with missing linkage are
+   rejected.
+5. If the diff touches a sensitive release or security path, the PR has an
+   `APPROVED` review with `commit_id` equal to that exact head SHA from a
+   non-author human login listed in `vars.REVIEW_APPROVERS`.
+6. The App's bot account (`<app-slug>[bot]`) has not already approved this
+   exact head SHA. An approval left on an older commit never suppresses a
+   new approval after a push.
 
 The `POST` review call passes `commit_id` set to the verified head SHA, so
 the approval is recorded against that exact commit. If a new commit is
@@ -32,8 +41,8 @@ pushed, the next workflow run evaluates the new head.
 
 API errors, malformed responses, or incomplete check/file pagination abort
 without approving (non-zero exit). Ordinary policy refusals (fork, draft,
-stale SHA, failed or missing checks, missing marker) log the reason and exit
-0 without approving.
+stale SHA, failed or missing checks, missing independent approval) log the
+reason and exit 0 without approving.
 
 ## Permissions
 
@@ -42,13 +51,15 @@ GitHub App repository permissions:
 | Permission | Access | Why |
 |---|---|---|
 | Metadata | Read (mandatory) | Required by GitHub for all apps |
-| Contents | Read | Read installation/repository metadata |
+| Contents | Read | Read installation metadata and base-branch protection |
 | Pull requests | Read and write | Read PR state/files/reviews; submit `APPROVE` reviews |
-| Checks | Read | Read commit check-runs for the exact head SHA |
+| Checks | Read | Read commit check-runs and verify check suites for the exact head SHA |
 
-The workflow's `GITHUB_TOKEN` stays minimal as well: `contents: read`,
-`pull-requests: write`, `checks: read`. The workflow does not use the
-`GITHUB_TOKEN` to push or merge (`persist-credentials: false` on checkout).
+The installation token is minted per run with
+`repositories: ["<repo>"]` and downscoped to `contents: read`,
+`pull_requests: write`, and `checks: read`. The workflow's own `GITHUB_TOKEN`
+has only `contents: read` (and `persist-credentials: false` on checkout);
+the App token performs the review write, and nothing can push or merge.
 
 ## Register and install the GitHub App
 
@@ -71,10 +82,17 @@ The workflow's `GITHUB_TOKEN` stays minimal as well: `contents: read`,
 2. Add an Actions secret named `REVIEW_APP_PRIVATE_KEY` containing the
    full PEM contents (`-----BEGIN RSA PRIVATE KEY-----` or
    `-----BEGIN PRIVATE KEY-----` through the matching `END` line).
-3. Merge `.github/workflows/automated-review.yml` and
+3. Add an Actions variable named `REVIEW_APPROVERS` with a comma-separated
+   list of human GitHub logins allowed to approve sensitive changes (for
+   example `alice,bob`). Do not include the App's `[bot]` login or a PR
+   author whose changes need independent review.
+4. Confirm classic branch protection on the default branch defines required
+   status checks. The bot reads that live configuration on every run and
+   refuses to approve if the endpoint is unavailable or lists no contexts.
+5. Merge `.github/workflows/automated-review.yml` and
    `scripts/automated_review.py` into the default branch. `workflow_run`
    workflows only trigger once they exist on the default branch.
-4. Open Settings > GitHub Apps > Install App (or Installed GitHub Apps >
+6. Open Settings > GitHub Apps > Install App (or Installed GitHub Apps >
    Configure) and install the App on the Migraine repository.
 
 ## Fork and untrusted-code security
@@ -94,19 +112,20 @@ The workflow's `GITHUB_TOKEN` stays minimal as well: `contents: read`,
   `http://` API URLs are rejected except for loopback addresses used by the
   local test mock.
 
-## Independent review marker semantics
+## Sensitive changes and independent approval
 
-For sensitive release and security paths, the bot will not approve unless a
-human has reviewed the change independently and recorded that review by
-adding this exact, case-sensitive line to the PR body:
+For sensitive release and security paths, the bot requires a GitHub
+`APPROVED` review whose `commit_id` matches the current PR head SHA and
+whose author is a non-author human login listed in `vars.REVIEW_APPROVERS`.
+The App's own `[bot]` account never satisfies this requirement, even if it
+is mistakenly added to the variable. Dismissed reviews and approvals on
+older commits do not count.
 
-```text
-Independent review: passed
-```
-
-The marker is a human attestation that an independent reviewer inspected the
-diff. The bot never writes or edits the marker itself, and it does not
-replace a second maintainer's review when branch protection requires one.
+PR body text is never trusted as review evidence: anyone who can edit the
+PR description could write a marker claiming review passed, so the earlier
+`Independent review: passed` marker is not accepted. The bot does not edit
+the PR body and does not replace a second maintainer's review when branch
+protection requires one.
 
 Sensitive paths currently cover every `.github/workflows/` file,
 `.goreleaser.yaml`, `Dockerfile` and `Dockerfile.alpine`, plus the
@@ -121,8 +140,10 @@ itself. Renames check both the old and new filename.
   never written to logs.
 - The installation token is obtained per run from
   `GET /repos/{owner}/{repo}/installation` followed by
-  `POST /app/installations/{id}/access_tokens`. GitHub installation tokens
-  expire after one hour; the script uses the token immediately in memory and
+  `POST /app/installations/{id}/access_tokens` with
+  `repositories: ["<repo>"]` and permissions `contents: read`,
+  `pull_requests: write`, `checks: read`. GitHub installation tokens expire
+  after one hour; the script uses the token immediately in memory and
   discards it when the process exits. Expired or revoked tokens cause the API
   call to fail closed, and re-running the workflow mints a fresh token.
 
@@ -136,9 +157,10 @@ itself. Renames check both the old and new filename.
   App from the repository settings. Existing tokens cannot outlive the
   hour-long expiry even if unused.
 - To disable the bot, remove or disable the `Automated review` workflow,
-  uninstall the App from the repository, and delete `REVIEW_APP_ID` and
-  `REVIEW_APP_PRIVATE_KEY`. Removing the App's `Pull requests: write`
-  permission stops future approvals without affecting CI checks.
+  uninstall the App from the repository, and delete `REVIEW_APP_ID`,
+  `REVIEW_APP_PRIVATE_KEY`, and `REVIEW_APPROVERS`. Removing the App's
+  `Pull requests: write` permission stops future approvals without
+  affecting CI checks.
 
 ## Running tests locally
 
@@ -147,6 +169,8 @@ python3 scripts/test_automated_review.py -v
 ```
 
 The suite generates a throwaway RSA key with `openssl` and exercises the JWT,
-token exchange, check gates, fork/draft/stale refusals, sensitive-diff
-marker, single-approval idempotency, and log redaction against a local mock
+scoped token exchange, live branch-protection rules, GitHub Actions app and
+check-suite verification, fork/draft/stale refusals, spoofed-check and
+author-marker refusals, independent-approver checks on sensitive diffs,
+same-head approval deduplication, and log redaction against a local mock
 HTTP server. It performs no network writes to GitHub.

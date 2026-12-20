@@ -9,8 +9,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  checks: read
 
 concurrency:
   group: automated-review-${{ github.event.workflow_run.head_sha }}
@@ -36,5 +34,6 @@ jobs:
         env:
           REVIEW_APP_ID: ${{ vars.REVIEW_APP_ID }}
           REVIEW_APP_PRIVATE_KEY: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
+          REVIEW_APPROVERS: ${{ vars.REVIEW_APPROVERS }}
           GITHUB_API_URL: ${{ github.api_url }}
         run: python3 scripts/automated_review.py
