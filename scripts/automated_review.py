@@ -54,6 +54,7 @@ TOKEN_PERMISSIONS = {
     "contents": "read",
     "pull_requests": "write",
     "checks": "read",
+    "administration": "read",
 }
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
@@ -67,9 +68,12 @@ SENSITIVE_PREFIXES = (
     ".github/workflows/",
 )
 SENSITIVE_FILES = frozenset({
+    ".golangci.yml",
     ".goreleaser.yaml",
+    ".trivyignore",
     "Dockerfile",
     "Dockerfile.alpine",
+    "codecov.yml",
     "scripts/automated_review.py",
     "scripts/check-candidate-tag.sh",
     "scripts/install-gitleaks.sh",
@@ -78,6 +82,12 @@ SENSITIVE_FILES = frozenset({
     "scripts/test-release-verification.sh",
     "scripts/test-secret-scan.sh",
     "scripts/verify-release-candidate.sh",
+})
+SCANNER_CONFIG_NAMES = frozenset({
+    ".gitleaks-version",
+    ".gitleaks.toml",
+    ".gitleaksignore",
+    ".trivyignore",
 })
 
 
@@ -268,8 +278,11 @@ def obtain_installation_token(
 
 
 def is_sensitive_path(filename: str) -> bool:
-    return filename in SENSITIVE_FILES or any(
-        filename.startswith(prefix) for prefix in SENSITIVE_PREFIXES
+    basename = filename.rsplit("/", 1)[-1]
+    return (
+        filename in SENSITIVE_FILES
+        or basename in SCANNER_CONFIG_NAMES
+        or any(filename.startswith(prefix) for prefix in SENSITIVE_PREFIXES)
     )
 
 
@@ -383,17 +396,27 @@ def check_required_checks(
         ]
         if not matching:
             raise ReviewBotRefusal(f"Missing required check on {head_sha}: {name}")
-        # A re-run may leave an older completed run alongside the newest one;
-        # evaluate the most recent run for this name (by started_at, then id).
-        latest = max(
-            matching,
-            key=lambda r: (str(r.get("started_at") or ""), int(r.get("id") or 0)),
-        )
+        # GitHub check-run IDs increase monotonically across re-runs; nullable
+        # started_at/created_at must never decide which run is newest.
+        run_ids = []
+        for run in matching:
+            run_id = run.get("id")
+            if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id <= 0:
+                raise ReviewBotError(f"Check {name} has a missing or invalid id")
+            run_ids.append(run_id)
+        if len(set(run_ids)) != len(run_ids):
+            raise ReviewBotError(f"Check {name} has ambiguous duplicate check-run ids")
+        latest = max(matching, key=lambda r: r["id"])
         app = latest.get("app")
         if not isinstance(app, dict) or app.get("id") != GITHUB_ACTIONS_APP_ID:
             raise ReviewBotError(f"Check {name} is missing trusted GitHub Actions app id 15368")
         suite = latest.get("check_suite")
-        if not isinstance(suite, dict) or not isinstance(suite.get("id"), int) or suite["id"] <= 0:
+        if (
+            not isinstance(suite, dict)
+            or not isinstance(suite.get("id"), int)
+            or isinstance(suite.get("id"), bool)
+            or suite["id"] <= 0
+        ):
             raise ReviewBotError(f"Check {name} is missing a valid check_suite linkage")
         if latest.get("status") != "completed" or latest.get("conclusion") != "success":
             state = latest.get("conclusion") or latest.get("status") or "unknown"
@@ -419,11 +442,18 @@ def sensitive_touched_paths(client: GitHubClient, repo_full_name: str, pr_number
     touched = set()
     for entry in files:
         if not isinstance(entry, dict):
-            continue
-        for field in ("filename", "previous_filename"):
-            name = entry.get(field)
-            if isinstance(name, str) and is_sensitive_path(name):
-                touched.add(name)
+            raise ReviewBotError("Malformed pull request file entry")
+        filename = entry.get("filename")
+        if not isinstance(filename, str) or not filename or "\x00" in filename:
+            raise ReviewBotError("Pull request file entry is missing a valid filename")
+        if is_sensitive_path(filename):
+            touched.add(filename)
+        previous = entry.get("previous_filename")
+        if previous is not None:
+            if not isinstance(previous, str) or not previous:
+                raise ReviewBotError("Pull request file entry has an invalid previous_filename")
+            if is_sensitive_path(previous):
+                touched.add(previous)
     return touched
 
 
@@ -442,29 +472,67 @@ def parse_approvers(raw: str, bot_login: str) -> set[str]:
     return approvers
 
 
-def has_independent_approval(
-    reviews: Iterable[Any], head_sha: str, author_login: str, approvers: set[str]
-) -> bool:
-    """Require an APPROVED review on this exact head SHA from a non-author approver."""
-    if not approvers:
-        raise ReviewBotRefusal("Sensitive paths changed but vars.REVIEW_APPROVERS has no valid reviewers")
-    author_lower = author_login.lower()
+def latest_reviews_on_head(reviews: Iterable[Any], head_sha: str) -> dict[str, dict[str, Any]]:
+    """Return each reviewer's latest review on head_sha, keyed by lowercase login.
+
+    GitHub review IDs increase monotonically with submission order. Missing or
+    duplicate IDs on the current head are rejected as ambiguous.
+    """
+    latest: dict[str, dict[str, Any]] = {}
     for review in reviews:
-        if not isinstance(review, dict) or review.get("state") != "APPROVED":
-            continue
+        if not isinstance(review, dict):
+            raise ReviewBotError("Malformed pull request review entry")
         if review.get("commit_id") != head_sha:
             continue
         user = review.get("user")
-        if not isinstance(user, dict):
+        login = user.get("login") if isinstance(user, dict) else None
+        if not isinstance(login, str) or not login:
+            raise ReviewBotError("Review on current head is missing author login")
+        review_id = review.get("id")
+        if not isinstance(review_id, int) or isinstance(review_id, bool) or review_id <= 0:
+            raise ReviewBotError(f"Review by {login} has a missing or invalid id")
+        if not isinstance(review.get("state"), str) or not review["state"]:
+            raise ReviewBotError(f"Review by {login} has no state")
+        key = login.lower()
+        previous = latest.get(key)
+        if previous is not None:
+            if review_id == previous["id"]:
+                raise ReviewBotError(f"Ambiguous duplicate review id {review_id} for {login}")
+            if review_id > previous["id"]:
+                latest[key] = review
+        else:
+            latest[key] = review
+    return latest
+
+
+def has_independent_approval(
+    reviews: Iterable[Any], head_sha: str, author_login: str, approvers: set[str], bot_login: str
+) -> bool:
+    """Evaluate each authorized approver's latest review on the exact head SHA.
+
+    A later CHANGES_REQUESTED (from any authorized reviewer) blocks; otherwise
+    at least one non-author authorized reviewer's latest review must be APPROVED.
+    """
+    if not approvers:
+        raise ReviewBotRefusal("Sensitive paths changed but vars.REVIEW_APPROVERS has no valid reviewers")
+    author_lower = author_login.lower()
+    latest = latest_reviews_on_head(reviews, head_sha)
+    has_approval = False
+    for login_lower in sorted(approvers):
+        if login_lower == author_lower or login_lower == bot_login.lower():
             continue
-        login = user.get("login")
-        if (
-            isinstance(login, str)
-            and login.lower() in approvers
-            and login.lower() != author_lower
-            and user.get("type") != "Bot"
-        ):
-            return True
+        review = latest.get(login_lower)
+        if review is None:
+            continue
+        if review["state"] == "CHANGES_REQUESTED":
+            raise ReviewBotRefusal(
+                f"Sensitive release/security paths changed; {login_lower} "
+                f"requested changes on {head_sha}"
+            )
+        if review["state"] == "APPROVED" and review["user"].get("type") != "Bot":
+            has_approval = True
+    if has_approval:
+        return True
     raise ReviewBotRefusal(
         "Sensitive release/security paths changed; requires an APPROVED review "
         f"on {head_sha} from a non-author login in vars.REVIEW_APPROVERS"
@@ -548,7 +616,7 @@ def evaluate_and_review(
     reviews = client.get_paginated(f"/repos/{repo_full_name}/pulls/{pr_number}/reviews", token=token)
 
     if touched:
-        has_independent_approval(reviews, head_sha, author_login, approvers)
+        has_independent_approval(reviews, head_sha, author_login, approvers, bot_login)
 
     if already_approved(reviews, bot_login, head_sha):
         print(f"PR #{pr_number}: already approved on {head_sha} by {bot_login}; skipping.", file=out)

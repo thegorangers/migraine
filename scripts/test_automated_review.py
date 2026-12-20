@@ -136,12 +136,18 @@ def make_check_runs() -> list[dict]:
 
 
 def make_review(
-    login: str, commit_id: str = HEAD_SHA, state: str = "APPROVED", user_type: str = "User"
+    login: str,
+    commit_id: str = HEAD_SHA,
+    state: str = "APPROVED",
+    user_type: str = "User",
+    review_id: int = 1,
+    submitted_at: str = "2026-01-01T00:00:00Z",
 ) -> dict:
     return {
-        "id": abs(hash((login, commit_id, state))) % 100000 + 1,
+        "id": review_id,
         "state": state,
         "commit_id": commit_id,
+        "submitted_at": submitted_at,
         "user": {"login": login, "type": user_type},
     }
 
@@ -325,7 +331,12 @@ class AutomatedReviewTest(unittest.TestCase):
         )
         self.assertEqual(
             token_posts[0]["body"]["permissions"],
-            {"contents": "read", "pull_requests": "write", "checks": "read"},
+            {
+                "contents": "read",
+                "pull_requests": "write",
+                "checks": "read",
+                "administration": "read",
+            },
         )
         self.assertFalse(any("merge" in r["path"] for r in self.server.requests))  # type: ignore[attr-defined]
 
@@ -480,11 +491,107 @@ class AutomatedReviewTest(unittest.TestCase):
         self.assertEqual(self.posted_reviews(), [])
 
         # Case-insensitive listed non-author approval on the exact head SHA passes.
-        self.server.reviews = [make_review("Alice", HEAD_SHA)]  # type: ignore[attr-defined]
+        self.server.reviews = [make_review("Alice", HEAD_SHA, review_id=5)]  # type: ignore[attr-defined]
         original_body = self.server.pr["body"]  # type: ignore[attr-defined]
         self.assertTrue(self.run_review(approvers=" bob , ALICE "))
         self.assertEqual(len(self.posted_reviews()), 1)
         self.assertEqual(self.server.pr["body"], original_body)  # type: ignore[attr-defined]
+
+    def test_scanner_suppression_configs_require_independent_approval(self) -> None:
+        approved_count = 0
+        for path in (
+            ".trivyignore",
+            ".gitleaks.toml",
+            ".gitleaksignore",
+            ".gitleaks-version",
+            ".golangci.yml",
+            "codecov.yml",
+            "config/.trivyignore",
+        ):
+            self.server.files = [{"filename": path, "status": "modified"}]  # type: ignore[attr-defined]
+            self.server.reviews = []  # type: ignore[attr-defined]
+            with self.assertRaisesRegex(ReviewBotRefusal, "REVIEW_APPROVERS"):
+                self.run_review()
+            self.assertEqual(len(self.posted_reviews()), approved_count)
+            self.server.reviews = [make_review("bob", HEAD_SHA, review_id=9)]  # type: ignore[attr-defined]
+            self.assertTrue(self.run_review())
+            approved_count += 1
+            self.assertEqual(len(self.posted_reviews()), approved_count)
+
+    def test_later_changes_requested_overrides_prior_approved(self) -> None:
+        self.server.files = [{"filename": ".gitleaks.toml", "status": "modified"}]  # type: ignore[attr-defined]
+        # Returned out of chronological order: highest monotonic ID wins.
+        self.server.reviews = [  # type: ignore[attr-defined]
+            make_review("alice", HEAD_SHA, "CHANGES_REQUESTED", review_id=12, submitted_at="2026-01-01T00:05:00Z"),
+            make_review("alice", HEAD_SHA, "APPROVED", review_id=10, submitted_at="2026-01-01T00:01:00Z"),
+        ]  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotRefusal, "alice.*requested changes"):
+            self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
+
+        # A second authorized reviewer's active CHANGES_REQUESTED also blocks.
+        self.server.reviews = [  # type: ignore[attr-defined]
+            make_review("alice", HEAD_SHA, "APPROVED", review_id=10),
+            make_review("bob", HEAD_SHA, "CHANGES_REQUESTED", review_id=11),
+        ]  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotRefusal, "bob.*requested changes"):
+            self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
+
+        # A subsequent re-review APPROVED by the same reviewer clears the block.
+        self.server.reviews = [  # type: ignore[attr-defined]
+            make_review("alice", HEAD_SHA, "CHANGES_REQUESTED", review_id=12),
+            make_review("alice", HEAD_SHA, "APPROVED", review_id=13, submitted_at="2026-01-01T00:09:00Z"),
+        ]  # type: ignore[attr-defined]
+        self.assertTrue(self.run_review())
+
+    def test_malformed_pr_files_fail_closed(self) -> None:
+        bad_payloads = [
+            "not-a-dict",
+            {"status": "modified"},
+            {"filename": ""},
+            {"filename": 123},
+            {"filename": "README.md", "previous_filename": 42},
+        ]
+        for entry in bad_payloads:
+            self.server.files = [entry]  # type: ignore[attr-defined]
+            with self.assertRaises(ReviewBotError):
+                self.run_review()
+            self.assertEqual(self.posted_reviews(), [])
+
+    def test_nullable_timestamps_and_monotonic_check_run_rerun(self) -> None:
+        old_green = make_check_run("test", 100, id=500, started_at="2026-01-01T00:00:00Z")
+        new_failed = make_check_run(
+            "test", 101, id=501, conclusion="failure", started_at=None
+        )
+        self.server.check_runs = [old_green] + [  # type: ignore[attr-defined]
+            new_failed if r["name"] == "test" else r for r in make_check_runs()
+        ]  # type: ignore[attr-defined]
+        with self.assertRaisesRegex(ReviewBotRefusal, "test"):
+            self.run_review()
+        self.assertEqual(self.posted_reviews(), [])
+
+        # When the newer re-run (null started_at, higher ID) is green, it wins.
+        old_failed = {**old_green, "conclusion": "failure"}
+        new_green = make_check_run("test", 101, id=502, started_at=None)
+        self.server.check_runs = [old_failed, new_green] + [  # type: ignore[attr-defined]
+            r for r in make_check_runs() if r["name"] != "test"
+        ]  # type: ignore[attr-defined]
+        self.assertTrue(self.run_review())
+
+        # Missing or duplicate check-run IDs fail closed.
+        for broken in (
+            make_check_run("test", 101, id=None),
+            make_check_run("test", 101),
+        ):
+            self.server.check_runs = [  # type: ignore[attr-defined]
+                broken if r["name"] == "test" else r for r in make_check_runs()
+            ]  # type: ignore[attr-defined]
+            if broken["id"] is not None:
+                broken["id"] = self.server.check_runs[0]["id"]  # type: ignore[attr-defined]
+                self.server.check_runs.append(broken)  # type: ignore[attr-defined]
+            with self.assertRaises(ReviewBotError):
+                self.run_review()
 
     def test_old_app_approval_on_previous_sha_does_not_block_new_head(self) -> None:
         self.server.reviews = [make_review(BOT_LOGIN, OLD_SHA, user_type="Bot")]  # type: ignore[attr-defined]

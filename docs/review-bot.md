@@ -21,16 +21,20 @@ The script approves only when all of these hold:
    combined with the known baseline (`test`, `Integration (testcontainers)`,
    `release-verification`, `lint`, `security-scan`, `gitleaks`), are all
    `completed` with conclusion `success` on that exact head SHA. If a check
-   was re-run, the most recent run decides. Unavailable or empty branch
-   protection fails closed rather than falling back to a static list.
-4. Each accepted check-run carries the exact non-empty `head_sha`, was
-   reported by the GitHub Actions app (`app.id` `15368`), and links to a
-   check suite whose API record confirms the same head SHA and app ID.
-   Same-name check-runs from any other app or with missing linkage are
-   rejected.
-5. If the diff touches a sensitive release or security path, the PR has an
-   `APPROVED` review with `commit_id` equal to that exact head SHA from a
-   non-author human login listed in `vars.REVIEW_APPROVERS`.
+   was re-run, the run with the highest monotonic check-run `id` decides;
+   nullable `started_at` timestamps are never used to pick the winner.
+   Unavailable or empty branch protection fails closed rather than falling
+   back to a static list.
+4. Each accepted check-run carries the exact non-empty `head_sha` and a
+   valid unique `id`, was reported by the GitHub Actions app (`app.id`
+   `15368`), and links to a check suite whose API record confirms the same
+   head SHA and app ID. Same-name check-runs from any other app or with
+   missing linkage are rejected.
+5. If the diff touches a sensitive release or security path, each authorized
+   reviewer's latest review on that exact head SHA is evaluated by monotonic
+   review `id`. A later `CHANGES_REQUESTED` blocks, and at least one
+   non-author human login listed in `vars.REVIEW_APPROVERS` must have an
+   `APPROVED` latest review on that head SHA.
 6. The App's bot account (`<app-slug>[bot]`) has not already approved this
    exact head SHA. An approval left on an older commit never suppresses a
    new approval after a push.
@@ -51,15 +55,22 @@ GitHub App repository permissions:
 | Permission | Access | Why |
 |---|---|---|
 | Metadata | Read (mandatory) | Required by GitHub for all apps |
-| Contents | Read | Read installation metadata and base-branch protection |
+| Contents | Read | Read installation metadata and repository contents |
 | Pull requests | Read and write | Read PR state/files/reviews; submit `APPROVE` reviews |
 | Checks | Read | Read commit check-runs and verify check suites for the exact head SHA |
+| Administration | Read | Read base-branch protection and required status check rules |
+
+GitHub requires `administration: read` on App installation tokens to read
+`/branches/{branch}/protection/required_status_checks`. This access is
+read-only: the token can inspect protection settings and cannot change
+branch protection, add admins, or modify repository settings.
 
 The installation token is minted per run with
 `repositories: ["<repo>"]` and downscoped to `contents: read`,
-`pull_requests: write`, and `checks: read`. The workflow's own `GITHUB_TOKEN`
-has only `contents: read` (and `persist-credentials: false` on checkout);
-the App token performs the review write, and nothing can push or merge.
+`pull_requests: write`, `checks: read`, and `administration: read`. The
+workflow's own `GITHUB_TOKEN` has only `contents: read` (and
+`persist-credentials: false` on checkout); the App token performs the
+review write, and nothing can push or merge.
 
 ## Register and install the GitHub App
 
@@ -68,7 +79,9 @@ the App token performs the review write, and nothing can push or merge.
 2. Set a name (for example `migraine-review-bot`) and homepage URL. Leave
    "Webhook active" unchecked: the bot is driven by Actions, not webhooks.
 3. Under Repository permissions, set Contents to Read-only, Pull requests to
-   Read and write, and Checks to Read-only.
+   Read and write, Checks to Read-only, and Administration to Read-only.
+   After changing App permissions, approve the updated permissions on the
+   repository's GitHub App installation page.
 4. Leave account and organization permissions unset. Choose "Only on this
    account" for installation scope and create the App.
 5. On the App's settings page, record the numeric App ID.
@@ -114,12 +127,14 @@ the App token performs the review write, and nothing can push or merge.
 
 ## Sensitive changes and independent approval
 
-For sensitive release and security paths, the bot requires a GitHub
-`APPROVED` review whose `commit_id` matches the current PR head SHA and
-whose author is a non-author human login listed in `vars.REVIEW_APPROVERS`.
-The App's own `[bot]` account never satisfies this requirement, even if it
-is mistakenly added to the variable. Dismissed reviews and approvals on
-older commits do not count.
+For sensitive release and security paths, the bot looks at each authorized
+reviewer's latest review on the current PR head SHA (by monotonic review
+`id`). A later `CHANGES_REQUESTED` from an authorized reviewer overrides an
+earlier approval and blocks; otherwise at least one non-author human login
+listed in `vars.REVIEW_APPROVERS` must have `APPROVED` as their latest state
+on that head SHA. The App's own `[bot]` account never satisfies this
+requirement, and dismissed reviews or approvals on older commits do not
+count. Malformed review or file-list responses fail closed.
 
 PR body text is never trusted as review evidence: anyone who can edit the
 PR description could write a marker claiming review passed, so the earlier
@@ -128,9 +143,12 @@ the PR body and does not replace a second maintainer's review when branch
 protection requires one.
 
 Sensitive paths currently cover every `.github/workflows/` file,
-`.goreleaser.yaml`, `Dockerfile` and `Dockerfile.alpine`, plus the
-release/signing/secret-scan scripts and `scripts/automated_review.py`
-itself. Renames check both the old and new filename.
+`.goreleaser.yaml`, `Dockerfile` and `Dockerfile.alpine`,
+`.golangci.yml`, `codecov.yml`, the scanner and suppression configs
+`.trivyignore`, `.gitleaks.toml`, `.gitleaksignore`, and `.gitleaks-version`
+(including copies in subdirectories), plus the release/signing/secret-scan
+scripts and `scripts/automated_review.py` itself. Renames check both the
+old and new filename, and every file entry must carry a valid filename.
 
 ## Token lifetime and expiry
 
@@ -142,10 +160,11 @@ itself. Renames check both the old and new filename.
   `GET /repos/{owner}/{repo}/installation` followed by
   `POST /app/installations/{id}/access_tokens` with
   `repositories: ["<repo>"]` and permissions `contents: read`,
-  `pull_requests: write`, `checks: read`. GitHub installation tokens expire
-  after one hour; the script uses the token immediately in memory and
-  discards it when the process exits. Expired or revoked tokens cause the API
-  call to fail closed, and re-running the workflow mints a fresh token.
+  `pull_requests: write`, `checks: read`, `administration: read`. GitHub
+  installation tokens expire after one hour; the script uses the token
+  immediately in memory and discards it when the process exits. Expired or
+  revoked tokens cause the API call to fail closed, and re-running the
+  workflow mints a fresh token.
 
 ## Revoke or rotate access
 
