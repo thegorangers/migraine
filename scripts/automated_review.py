@@ -57,7 +57,7 @@ TOKEN_PERMISSIONS = {
     "administration": "read",
 }
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+LOGIN_RE = re.compile(r"^(?:app/)?[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 MAX_PAGES = 20
 PAGE_SIZE = 100
 
