@@ -45,7 +45,7 @@ name.
 Edit the generated files:
 
 ```sql
--- migrations/20260301120000_create_users.up.sql
+-- migrations/0001_create_users.up.sql
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
     email VARCHAR(255) UNIQUE NOT NULL,
@@ -54,8 +54,14 @@ CREATE TABLE users (
 ```
 
 ```sql
--- migrations/20260301120000_create_users.down.sql
+-- migrations/0001_create_users.down.sql
 DROP TABLE users;
+```
+
+Record the `h2` hashes in `changelog.yml` (`apply` requires finalized hashes):
+
+```bash
+migraine fmt
 ```
 
 ## 4. Lint

@@ -46,11 +46,11 @@ file an issue — we'll consider relocating it.
 
 ## What is NOT serialized
 
-- The `syncLocalToChangelog` step (filesystem → `changelog.yml`) runs
-  **before** the lock is taken. Two concurrent invocations writing to the
-  same `changelog.yml` on the same filesystem is not protected by the DB
-  lock. In practice this is rarely a problem — CI runs typically have a
-  single writer producing the changelog before deploy.
+- **`migraine fmt` is a repository step, not part of `apply`.** Since v1.4.0,
+  `apply` is strictly read-only for `changelog.yml` (the old local-to-changelog
+  reconciliation was removed). Only `migraine fmt` writes `changelog.yml`, and
+  concurrent `fmt` runs against the same working tree are not protected by
+  the database lock.
 - Locks are per-database. Two `migraine apply` invocations against
   different databases never block each other.
 

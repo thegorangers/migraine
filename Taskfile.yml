@@ -39,6 +39,18 @@ tasks:
     silent: true
     cmds:
       - go test -race ./... {{.CLI_ARGS}}
+  secrets-install:
+    silent: true
+    cmds:
+      - ./scripts/install-gitleaks.sh
+  secrets-scan:
+    silent: true
+    cmds:
+      - ./scripts/scan-secrets.sh --sarif
+  secrets-test:
+    silent: true
+    cmds:
+      - ./scripts/test-secret-scan.sh
   build:
     silent: true
     vars:
@@ -84,16 +96,9 @@ tasks:
     cmds:
       - go run ./... init --dsn "postgres://postgres:postgres@localhost:5432/service_db?sslmode=disable" {{.CLI_ARGS}}
   run-lint:
+    silent: true
     cmds:
       - go run ./... lint {{.CLI_ARGS}}
-  run-up:
-    silent: true
-    cmds:
-      - go run ./... up {{.CLI_ARGS}}
-  run-down:
-    silent: true
-    cmds:
-      - go run ./... down {{.CLI_ARGS}}
   run-create:
     silent: true
     cmds:
@@ -110,7 +115,7 @@ tasks:
     silent: true
     cmds:
       - go run ./... apply {{.CLI_ARGS}}
-  run-rollout-undo:
+  run-repair:
     silent: true
     cmds:
-      - go run ./... rollout undo {{.CLI_ARGS}}
+      - go run ./... repair {{.CLI_ARGS}}

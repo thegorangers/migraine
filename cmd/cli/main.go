@@ -19,6 +19,7 @@ import (
 	"github.com/thegorangers/migraine/cmd/cli/initcmd"
 	"github.com/thegorangers/migraine/cmd/cli/lint"
 	"github.com/thegorangers/migraine/cmd/cli/migrate"
+	"github.com/thegorangers/migraine/cmd/cli/repair"
 	"github.com/thegorangers/migraine/cmd/cli/root"
 	"github.com/thegorangers/migraine/cmd/cli/version"
 	"github.com/thegorangers/migraine/internal/consts"
@@ -91,6 +92,7 @@ func execute(ctx context.Context, v *viper.Viper) error {
 		apply.NewCommand,
 		diff.NewCommand,
 		fmtcmd.NewCommand,
+		repair.NewCommand,
 	}
 
 	rootCmd, err := root.NewCommand(v)

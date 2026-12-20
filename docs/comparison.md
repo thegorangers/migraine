@@ -17,11 +17,11 @@ This document exists so you can decide which camp you're in before you adopt.
 | **4. Deploy-time tagging + rollback by tag** | ✅ Yes | ❌ No | ❌ No (version-by-version) | ⚠️ Per-changeset `<rollback>` | ❌ No | ⚠️ Revert by change name | ❌ No |
 | **5. SQL linting built-in** | ✅ 18 rules | ✅ Yes (Atlas lint) | ⚠️ Paid (Enterprise) | ⚠️ Paid (Secure) | ❌ No | ❌ No | ❌ No |
 | **6. DDL-only enforcement** | ✅ Yes (PG01/PG02/PG03) | ❌ No | ❌ No | ❌ No | ❌ No | ❌ No | ❌ No |
-| **7. Kubernetes operator** | ✅ Yes (CRD `v1beta1`) | ✅ Yes (Atlas Operator) | ❌ No (community) | ❌ No (community) | ❌ No | ❌ No | ❌ No |
+| **7. Kubernetes operator** | ✅ Yes (CRD `v1` storage + conversion hub; `v1alpha1`/`v1beta1` served) | ✅ Yes (Atlas Operator) | ❌ No (community) | ❌ No (community) | ❌ No | ❌ No | ❌ No |
 | **8. Auto schema diff / DDL generation** | ❌ No | ✅ Yes | ❌ No | ⚠️ `diff` cmd (limited) | ❌ No | ❌ No | ❌ No |
 | **9. SaaS / Web UI** | ❌ No | ✅ Atlas Cloud (paid) | ⚠️ Redgate platform (paid) | ⚠️ Liquibase Secure (paid) | ❌ No | ❌ No | ❌ No |
-| **10. License** | Apache 2.0 | Apache 2.0 + paid Cloud | Apache 2.0 + paid Enterprise | Apache 2.0 + paid Secure | MIT | MIT | MIT |
-| **11. Maturity / age** | beta (pre-1.0) | ~4y (since 2022) | ~16y (since 2010) | ~20y (since 2006) | ~13y (since ~2013) | ~14y (since 2012) | ~9y (since 2017) |
+| **10. License** | MIT | Apache 2.0 + paid Cloud | Apache 2.0 + paid Enterprise | Apache 2.0 + paid Secure | MIT | MIT | MIT |
+| **11. Maturity / age** | v1.4 stable / v2.0 candidate (PostgreSQL production line since 2026) | ~4y (since 2022) | ~16y (since 2010) | ~20y (since 2006) | ~13y (since ~2013) | ~14y (since 2012) | ~9y (since 2017) |
 | **12. Implementation language** | Go | Go | Java (JVM) | Java (JVM) | Go | Perl | Go |
 
 Legend: ✅ supported · ⚠️ supported with caveat · ❌ not supported.
@@ -162,7 +162,7 @@ the current shape of the tool.
 
 - **PostgreSQL only today.** The driver layer is designed multi-driver
   (sqlc-style abstraction over the dialect), but only PostgreSQL is wired
-  up. MySQL, SQLite, and MSSQL are **not on the v1.0 roadmap**. If you
+  up. MySQL, SQLite, and MSSQL are **not on the v2.0 roadmap**. If you
   need anything other than PG, pick Atlas, Flyway, Liquibase, goose, or
   golang-migrate.
 - **No automatic schema-diff.** You write the SQL yourself; migraine does
@@ -171,15 +171,18 @@ the current shape of the tool.
 - **No SaaS or Web UI.** CLI and operator only. If you need a hosted
   history/drift/approval UI, use Atlas Cloud, Flyway (Redgate platform),
   or Liquibase Secure.
-- **The Kubernetes operator CRD is `v1beta1`.** Breaking API changes are
-  permitted under the Kubernetes beta convention until `v1`. Production
-  use is fine; pin the CRD version and plan to re-apply on upgrade.
+- **The Kubernetes operator CRD is `v1`.** `v1` is the storage version and
+  conversion hub; `v1alpha1` and `v1beta1` remain served for backward
+  compatibility. Once upgraded to `v1` storage, rolling the operator back to
+  `v1.6.0` is unsupported — see the operator's upgrade guide.
 - **ANTLR PG grammar coverage is not 100%.** The linter parses PostgreSQL
   via an ANTLR grammar that does not cover every PG syntax extension; this
   is a Medium-probability / High-impact risk per our own audit. False
   positives and uncovered constructs exist and can be silenced per-rule.
-- **Single operator deployment.** The operator watches cluster-wide from
-  one Deployment; there is no per-namespace HA or sharded mode.
+- **Single active reconciler per operator install.** The operator supports
+  2-replica HA (failover + leader election) and least-privilege namespaced
+  installs, but only one replica reconciles at a time and HPA sharding is not
+  supported.
 - **No multi-tenant SaaS auth.** Access control is whatever your K8s RBAC
   and Vault setup give you; migraine has no built-in user/team model.
 
@@ -187,4 +190,4 @@ the current shape of the tool.
 
 ← back to [README](../README.md) · [Quick Start](quick_start.md) · [User Guide](user_guide.md)
 
-Feature matrix accurate as of 2026-05; PRs welcome to correct stale entries.
+Feature matrix accurate as of 2026-12; PRs welcome to correct stale entries.

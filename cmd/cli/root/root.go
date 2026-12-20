@@ -2,9 +2,11 @@ package root
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -32,14 +34,29 @@ func NewCommand(v *viper.Viper) (*cobra.Command, error) {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			err := v.ReadInConfig()
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			err := v.BindPFlags(cmd.Flags())
+			if err != nil {
 				return err
 			}
 
-			err = v.BindPFlags(cmd.Flags())
-			if err != nil {
+			// Pin the config file when --config or MIGRAINE_CONFIG is explicitly
+			// present (even if set to the default value); otherwise keep Viper's
+			// implicit discovery so files such as migraine.yml load by default.
+			_, configEnvSet := os.LookupEnv(EnvPrefix + "_CONFIG")
+			if cmd.Flags().Changed(ConfigFlag) || configEnvSet {
+				v.SetConfigFile(v.GetString(ConfigFlag))
+			}
+
+			var notFoundErr viper.ConfigFileNotFoundError
+
+			err = v.ReadInConfig()
+			if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.As(err, &notFoundErr) {
 				return err
+			}
+
+			// Validate source after CLI, environment and YAML have been merged.
+			if source := v.GetString(SourceFlag); source != "" && source != "file" {
+				return fmt.Errorf("unsupported source %q: only %q is supported", source, "file")
 			}
 
 			slog.SetDefault(slog.New(getLoggerHandler(v)))
@@ -71,13 +88,16 @@ func getLoggerHandler(v *viper.Viper) slog.Handler {
 }
 
 func setConfig(cmd *cobra.Command, v *viper.Viper) error {
-	var cfgFile string
-
-	cmd.PersistentFlags().StringVarP(&cfgFile, ConfigFlag, "c", consts.MigraineConfigFileName, "config file")
+	cmd.PersistentFlags().StringP(ConfigFlag, "c", consts.MigraineConfigFileName, "config file")
 	cmd.PersistentFlags().String(DSNFlag, "", "DSN string for your db")
-	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type. file|s3|etc")
+	cmd.PersistentFlags().StringP(SourceFlag, "s", "", "Your migutils source type (only \"file\" is supported)")
 
-	err := v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag))
+	err := v.BindPFlag(ConfigFlag, cmd.PersistentFlags().Lookup(ConfigFlag))
+	if err != nil {
+		return err
+	}
+
+	err = v.BindPFlag(DSNFlag, cmd.PersistentFlags().Lookup(DSNFlag))
 	if err != nil {
 		return err
 	}
@@ -93,9 +113,9 @@ func setConfig(cmd *cobra.Command, v *viper.Viper) error {
 	v.AddConfigPath(".")
 	v.SetConfigName("migraine")
 	v.SetConfigType("yaml")
-	v.SetConfigFile(cfgFile)
 
 	v.SetEnvPrefix(EnvPrefix)
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 
 	return nil

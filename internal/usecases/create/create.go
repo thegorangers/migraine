@@ -123,7 +123,7 @@ func (uc *UseCase) updateChangelog(ctx context.Context, name string) error {
 
 	switch {
 	case os.IsNotExist(err):
-		changelog = &domains.Changelog{Revisions: nil}
+		changelog = &domains.Changelog{Version: "", Revisions: nil}
 	case err != nil:
 		return err
 	}

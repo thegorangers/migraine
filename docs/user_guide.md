@@ -7,12 +7,15 @@
 - [Command Reference](#command-reference)
   - [init](#init)
   - [create](#create)
+  - [fmt](#fmt)
   - [diff](#diff)
   - [apply](#apply)
+  - [repair](#repair)
   - [lint](#lint)
   - [migrate](#migrate)
 - [Migration Files](#migration-files)
 - [Workflow Examples](#workflow-examples)
+- [Production Guarantees](guarantees.md)
 
 ## Overview
 
@@ -53,7 +56,16 @@ linters:
 
 ### Precedence
 
-CLI flags > environment variables (`MIGRAINE_` prefix) > `migraine.yaml`
+CLI flags > environment variables (`MIGRAINE_` prefix) > YAML config (`migraine.yaml` or `migraine.yml`).
+
+- Without `--config` or `MIGRAINE_CONFIG`, migraine looks for `migraine.yaml`
+  or `migraine.yml` in the current directory. Passing either explicitly pins
+  that path and disables implicit discovery.
+- Nested YAML keys map to environment variables with underscores:
+  `logger.handler` → `MIGRAINE_LOGGER_HANDLER`, `integrity.missing_hash` →
+  `MIGRAINE_INTEGRITY_MISSING_HASH`.
+- `--source` accepts only `file` (the default); any other value fails with an
+  explicit error.
 
 ```bash
 # Override DSN via environment variable
@@ -106,15 +118,31 @@ migraine create --name create_users
 migraine create --name add_billing_table --folder billing
 ```
 
-Generated structure:
+Generated structure (counters continue across the whole catalogue):
 ```
 migrations/
-├── 20260301120000_create_users.up.sql
-├── 20260301120000_create_users.down.sql
+├── 0001_create_users.up.sql
+├── 0001_create_users.down.sql
 └── billing/
-    ├── 20260301120100_add_billing_table.up.sql
-    └── 20260301120100_add_billing_table.down.sql
+    ├── 0002_add_billing_table.up.sql
+    └── 0002_add_billing_table.down.sql
 ```
+
+`create` leaves the new revision without a hash and the `.down.sql` empty.
+Write the SQL, then run `migraine fmt` to record `h2` hashes before applying.
+
+### fmt
+
+Reconcile `changelog.yml` with the migration files on disk: fill missing `h2`
+hashes, adopt unrecorded `.up.sql` files, and recompute stale hashes. Idempotent.
+
+```bash
+migraine fmt
+migraine fmt --check   # CI mode: exit 10 (needs fmt), 11 (recomputed finalised hash), or 12 (missing file)
+migraine fmt --rehash  # convert surviving legacy h1 hashes to h2
+```
+
+See [`docs/commands/fmt.md`](commands/fmt.md) for the full behavior and exit codes.
 
 ### diff
 
@@ -135,26 +163,30 @@ migraine diff
 
 ### apply
 
-Synchronize migrations between local files, changelog, and database.
+Synchronize the database with `changelog.yml` and its migration files.
 
 ```bash
 migraine apply [flags]
 ```
 
-The apply command performs two-phase reconciliation:
-1. **Local → Changelog**: auto-updates `changelog.yml` with new/modified files
-2. **Changelog → Database**: shows plan, asks for confirmation, applies migrations
+`apply` is **strict and read-only** with respect to `changelog.yml`:
+1. Acquires a per-database PostgreSQL advisory lock and refuses to run while an unresolved [repair marker](#repair) exists.
+2. On forward runs, verifies the catalogue against the files on disk: missing or stale `h2` hashes, unrecorded files, missing files, and duplicate names all stop the run with exit `1` before any SQL executes. Rollbacks skip this forward check because they carry the older release's catalogue.
+3. Prints the plan and asks for confirmation. **No schema initialization or baseline writes happen until after confirmation.**
+4. Executes migrations sequentially. Transactional SQL and its revision bookkeeping commit atomically; if a later revision fails, the already-applied prefix stays applied (there is no automatic global rollback).
 
 **Flags:**
 - `-d, --dir` — directory containing migrations (default: `migrations`)
 - `--changelog` — changelog filename (default: `changelog.yml`)
 - `--tag` — deploy tag (e.g., `v1.2.0`) for rollback support. Falls back to `version:` field in `changelog.yml` if not provided
 - `--dsn` — database connection string
-- `-y, --yes` — skip confirmation prompts (for CI/CD)
+- `-y, --yes` — skip confirmation prompts (required on non-interactive stdin)
+- `--history-dir` — unpacked archive of the applied catalogue, preferred source for DOWN SQL (default: `/work/history`)
+- `--allow-mixed-rollback-sources` — allow a rollback to combine archive DOWN files with database snapshots (refused by default)
 
-**Tag resolution:** If `--tag` is not provided, migraine reads the `version:` field from `changelog.yml`. This means in most cases you don't need to pass `--tag` explicitly — just set `version:` in your changelog.
+**Tag resolution:** If `--tag` is not provided, migraine reads the `version:` field from `changelog.yml`.
 
-**Baseline:** If the database has revisions with empty tags (from manual runs or pre-operator era), `apply --tag` automatically tags them before running. This is a one-time operation that enables rollback.
+**Baseline:** On forward runs, previously untagged revisions are tagged with `--tag` after confirmation so future rollbacks can anchor to them. Rollbacks never baseline.
 
 ```bash
 # Apply all pending migrations with deploy tag
@@ -166,9 +198,38 @@ migraine apply
 # Non-interactive (CI/CD)
 migraine apply --yes --tag v1.2.0
 
-# Rollback to previous version (runs DOWN migrations from DB)
+# Rollback to previous version (preflights the whole DOWN set before changing anything)
 migraine apply --yes --tag v1.1.0
 ```
+
+See [`docs/commands/apply.md`](commands/apply.md) for the full flow and [Production Guarantees](guarantees.md) for failure semantics.
+
+### repair
+
+Inspect and resolve non-transactional migrations or rollbacks that failed or
+were interrupted, leaving a marker in `migraine_repair_operations`.
+
+```bash
+# List unresolved markers (read-only)
+migraine repair list
+
+# Reconcile one marker by UUID after checking the database
+migraine repair resolve --id <uuid> --outcome completed --yes
+migraine repair resolve --id <uuid> --outcome not-completed --yes
+```
+
+- `completed` records the revision bookkeeping (for UP) or soft-deletes the
+  revision (for DOWN), then removes the marker — atomically, and idempotently
+  if the crashed run had already written the bookkeeping.
+- `not-completed` aligns the revision table with the manually restored state
+  before removing the marker, atomically: for UP it soft-deletes any active
+  revision left by committed bookkeeping; for DOWN it reactivates the
+  soft-deleted revision if the rollback bookkeeping had committed. If the
+  revision table already matches, only the marker is removed.
+- Without `--yes`, `resolve` prints the exact planned change and asks for
+  confirmation; declining changes nothing.
+
+See [Repair](repair.md) for the step-by-step recovery runbook.
 
 ### lint
 
@@ -221,6 +282,7 @@ Currently supports importing from **goose**. Reads `goose_db_version` table, par
 
 **Flags:**
 - `-d, --dir` — directory containing migrations (default: `migrations`)
+- `--dsn` — database connection string (reads `goose_db_version`; also `MIGRAINE_DSN`)
 
 ## Migration Files
 
@@ -233,62 +295,86 @@ release; the counter continues across them.
 ```
 migrations/
 ├── changelog.yml
-├── 20240115100000_create_users.up.sql
-├── 20240115100000_create_users.down.sql
+├── 0001_create_users.up.sql
+├── 0001_create_users.down.sql
 ├── auth/
-│   ├── 20240120090000_add_roles.up.sql
-│   └── 20240120090000_add_roles.down.sql
+│   ├── 0002_add_roles.up.sql
+│   └── 0002_add_roles.down.sql
 └── billing/
-    ├── 20240201140000_create_invoices.up.sql
-    └── 20240201140000_create_invoices.down.sql
+    ├── 0003_create_invoices.up.sql
+    └── 0003_create_invoices.down.sql
 ```
+
+(Older timestamped prefixes such as `20240115100000_create_users` are still
+scanned and ordered lexically; new migrations created by `migraine create`
+use sequential `NNNN_` counters.)
 
 ### Transaction Control
 
-By default, migrations run in a transaction. Control this per-migration via headers:
+Migrations run inside a transaction by default. Transactionality is decided per
+revision:
 
-```sql
--- +tx
-CREATE TABLE users (...);
-```
+1. An explicit `transactional:` block in `changelog.yml` always wins:
 
-```sql
--- -tx
-CREATE INDEX CONCURRENTLY idx_users_email ON users(email);
-```
+   ```yaml
+   revisions:
+     - name: 0001_create_users
+       transactional:
+         up: true
+         down: true
+     - name: 0002_add_index_concurrently
+       transactional:
+         up: false
+         down: false
+   ```
 
-Or via `changelog.yml`:
+2. Otherwise the SQL itself is inspected: ordinary DDL runs wrapped, while
+   statements PostgreSQL forbids inside a transaction block (such as
+   `CREATE INDEX CONCURRENTLY`) run unwrapped.
 
-```yaml
-revisions:
-  - name: 20240115100000_create_users
-  - name: 20240120090000_add_roles
-    transactional:
-      up: true
-      down: false
-```
+Non-transactional SQL cannot commit atomically with its revision row, so
+migraine journals it in `migraine_repair_operations` before running. A
+`CONCURRENTLY` statement must be the only statement in its file — PostgreSQL
+wraps multi-statement batches in an implicit transaction.
 
 ### Changelog Format
 
-`changelog.yml` is a pure manifest — an ordered list of migration names with a version field. Checksums are computed at runtime from file contents.
+`changelog.yml` records the deploy `version`, the ordered list of revisions,
+and the `h2` hash of each revision's `.up.sql` and `.down.sql` files. Maintain
+hashes with `migraine fmt`, never by hand; `apply` only reads the file.
 
 ```yaml
 version: v1.2.0
 revisions:
-  - name: 20240115100000_create_users
-  - name: 20240120090000_add_roles
-  - name: 20240201140000_create_invoices
+  - name: 0001_create_users
+    hash:
+      up: h2:7b3f...=
+      down: h2:91ac...=
+  - name: 0002_add_roles
+    hash:
+      up: h2:c4d2...=
+      down: h2:08fe...=
 ```
 
-The `version` field is used by CI to determine the migration tag for the `--tag` flag.
+The `version` field is the fallback migration tag when `--tag` is not passed.
 
-### Rollback Support (down_sql)
+### Rollback Support (DOWN sources)
 
-When migraine applies a migration, it reads the corresponding `.down.sql` file and stores its content in the `migraine_revisions.down_sql` column. On rollback, migraine reads `down_sql` from the database — **no files on disk are needed**.
+Rollback is declarative: run `migraine apply --tag <older-tag>` with the
+catalogue of the release you are rolling back **to**. Before executing the
+first DOWN migration, migraine resolves and verifies the entire rollback set:
 
-This enables declarative rollback: deploy an older version, and migraine automatically rolls back migrations newer than the target tag using the stored down SQL.
+1. **Archived catalogue (`history`)** — `<history-dir>/<name>.down.sql` under
+   `--history-dir` (default `/work/history`, mounted by the operator from the
+   release that introduced the migration).
+2. **Database snapshot (`snapshot`)** — `migraine_revisions.down_sql`, captured
+   from `.down.sql` at apply time. Used when the archive is not mounted or has
+   no entry for that migration.
 
-If a `.down.sql` file doesn't exist at apply time, `down_sql` is stored as NULL and the migration cannot be rolled back.
+A partially covered archive (mixing `history` and `snapshot`) is refused unless
+`--allow-mixed-rollback-sources` is set. An empty or comment-only `.down.sql`
+is never a valid rollback — preflight fails before any schema change rather
+than retiring the revision row while leaving the schema untouched.
 
 ## Workflow Examples
 
@@ -301,7 +387,9 @@ migraine init --dsn "postgres://user:pass@localhost:5432/mydb"
 # 2. Create migration
 migraine create --name create_users
 
-# 3. Edit SQL files
+# 3. Edit SQL files, then record h2 hashes
+migraine fmt
+
 # 4. Lint
 migraine lint
 
@@ -316,6 +404,7 @@ migraine apply --tag v1.0.0
 
 ```bash
 migraine create --name add_user_roles --folder auth
+migraine fmt
 migraine lint
 migraine diff
 migraine apply --tag v1.1.0
@@ -323,21 +412,21 @@ migraine apply --tag v1.1.0
 
 ### Rollback
 
-Tag-based declarative rollback — rerun apply with an older tag. migraine reads `down_sql` from the database (stored at apply time), executes it, and soft-deletes the migration record:
+Tag-based declarative rollback — rerun apply with an older tag and the older
+release's catalogue. migraine preflights every DOWN migration (from the
+archived catalogue or the snapshot stored at apply time), executes them in
+reverse order, and soft-deletes the revision records:
 
 ```bash
 # Currently at v1.2.0, rollback to v1.1.0
 migraine apply --yes --tag v1.1.0
-# → rolls back all migrations applied after v1.1.0 using stored down_sql
 ```
-
-No `.down.sql` files needed on disk — everything comes from the database.
 
 ### Migrating from Goose
 
 ```bash
 # 1. Backup your database
-# 2. Import goose migrations
+# 2. Import goose migrations (writes current changelog.yml with h2 and DOWN snapshots)
 migraine migrate goose
 
 # 3. Initialize migraine
@@ -406,7 +495,7 @@ migrations:
 For atomic migrations tied to app releases, use [migraine-operator](https://github.com/thegorangers/migraine-operator). The operator watches a `MigraineRelease` CRD and creates Jobs to run migrations automatically when `spec.tag` changes.
 
 ```yaml
-apiVersion: migraine.gorangers.dev/v1alpha1
+apiVersion: migraine.gorangers.dev/v1
 kind: MigraineRelease
 metadata:
   name: my-service-migrations
@@ -415,11 +504,16 @@ spec:
   source:
     image: registry.example.com/my-service  # app image (without tag)
     path: /migrations
-  migraineImage: ghcr.io/thegorangers/migraine:alpine
+  migraineImage: ghcr.io/thegorangers/migraine:2.0.0-rc.1  # pin a released version or @sha256: digest
   dsn:
     secretRef:
       name: my-service-db
       key: dsn
 ```
+
+The operator's `v1` CRD is the storage version and conversion hub
+(`v1alpha1`/`v1beta1` remain served). Rolling the operator back to `v1.6.0`
+after migrating CRDs to `v1` storage is unsupported — see
+[Compatibility](compatibility.md).
 
 Status integrates with Flux kstatus and ArgoCD health checks — failed migrations block app deployment.

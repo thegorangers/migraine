@@ -82,13 +82,13 @@ func Format(_ context.Context, migrationDir string, logger *slog.Logger, opts ..
 
 	changelogPath := filepath.Join(migrationDir, consts.ChangeLogFileName)
 
-	existing, err := (&domains.Changelog{Revisions: nil}).ReadFrom(changelogPath)
+	existing, err := (&domains.Changelog{Version: "", Revisions: nil}).ReadFrom(changelogPath)
 	if err != nil {
 		return Result{}, fmt.Errorf("read changelog: %w", err)
 	}
 
 	if existing == nil {
-		existing = &domains.Changelog{Revisions: nil}
+		existing = &domains.Changelog{Version: "", Revisions: nil}
 	}
 
 	onDisk, duplicates, err := integrity.Scan(migrationDir)

@@ -15,6 +15,16 @@ type GooseDbVersion struct {
 	Tstamp    pgtype.Timestamp
 }
 
+type MigraineRepairOperation struct {
+	ID        pgtype.UUID
+	Direction string
+	Tag       string
+	Name      string
+	Checksum  string
+	DownSql   *string
+	CreatedAt pgtype.Timestamptz
+}
+
 type MigraineRevision struct {
 	ID        pgtype.UUID
 	Tag       string

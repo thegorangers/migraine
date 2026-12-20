@@ -17,11 +17,17 @@ builds:
     ignore:
       - goos: linux
         goarch: arm64
+    # Reproducible builds: strip local filesystem paths and pin timestamps to
+    # the commit rather than wall-clock build time so identical source produces
+    # identical archive checksums.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
     ldflags:
       - -s -w
       - -X github.com/thegorangers/migraine/cmd/cli/version.version={{.Version}}
       - -X github.com/thegorangers/migraine/cmd/cli/version.commit={{.ShortCommit}}
-      - -X github.com/thegorangers/migraine/cmd/cli/version.date={{.Date}}
+      - -X github.com/thegorangers/migraine/cmd/cli/version.date={{.CommitDate}}
 
 archives:
   - id: migraine
@@ -35,6 +41,26 @@ archives:
 
 checksum:
   name_template: "checksums.txt"
+  algorithm: sha256
+
+# Generate an SPDX SBOM per release archive with syft (pinned in release.yml).
+sboms:
+  - id: archives
+    artifacts: archive
+    documents:
+      - "${artifact}.sbom.spdx.json"
+
+# Sign checksums.txt with keyless cosign v3 (GitHub Actions OIDC). The
+# Sigstore bundle checksums.txt.sigstore.json is uploaded with the archives.
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    artifacts: checksum
+    args:
+      - sign-blob
+      - --yes
+      - --bundle=${signature}
+      - ${artifact}
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
@@ -76,9 +102,12 @@ nfpms:
       - rpm
     bindir: /usr/bin
 
-# macOS Homebrew
+# macOS Homebrew: public cask upload is disabled by default so pushing a tag
+# cannot mutate the public thegorangers/homebrew-tap repo without a separate
+# explicit approval. Flip skip_upload to false only for an approved release.
 homebrew_casks:
   - name: migraine
+    skip_upload: true
     repository:
       owner: thegorangers
       name: homebrew-tap

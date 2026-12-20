@@ -7,6 +7,139 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Durable repair journal for non-transactional migrations and rollbacks.**
+  Before running SQL that cannot join a transaction, migraine writes a marker
+  to `migraine_repair_operations`. If the process dies or the SQL fails, the
+  next `apply` refuses to guess whether the change took effect. Inspect the
+  markers with `migraine repair list` and reconcile them with
+  `migraine repair resolve --id <uuid> --outcome completed|not-completed`.
+  Resolution prints the exact revision change, asks for confirmation, and
+  updates the revision table and deletes the marker in one transaction; if a
+  crash already wrote the revision bookkeeping, resolving again removes only
+  the leftover marker. See `docs/repair.md`.
+
+- **Explicit rollback-source control in `apply`.** DOWN migrations are
+  resolved for the entire rollback set before the first change: the reviewed
+  archive (`--history-dir`, default `/work/history`) wins over the copy stored
+  in `migraine_revisions.down_sql`. Mixing the two sources in one rollback is
+  refused unless `--allow-mixed-rollback-sources` is passed. Empty and
+  comment-only DOWN migrations are rejected during preflight.
+
+### Changed
+
+- **`apply` is strict by default, including missing hashes.** An unfilled hash
+  in `changelog.yml` now stops a forward `apply` with an error, matching a
+  stale `h2` hash, an unrecorded file or a missing file. Run `migraine fmt`
+  before committing and building the production artifact. `changelog.yml`
+  accepts a top-level `version:` field (used as the tag fallback) and stores
+  `h2:` hashes (SHA-256 of the raw file bytes); `diff` now computes `h2` for
+  both UP and DOWN. Rolling back to an older tag is exempt from the forward
+  integrity check because it legitimately carries the older catalogue.
+- **No database writes before plan confirmation.** Schema initialization and
+  tagging of untagged baseline revisions run only after the plan is confirmed;
+  a cancelled or no-op run leaves the database untouched. A forward `apply`
+  without `--yes` on a non-interactive stdin fails fast instead of silently
+  cancelling.
+- **Configuration precedence is CLI flags → `MIGRAINE_*` environment → YAML.**
+  `--config` / `MIGRAINE_CONFIG` selects the config path (implicit discovery
+  still loads `migraine.yaml` or `migraine.yml` when neither is set), nested
+  keys map with underscores (e.g. `MIGRAINE_LOGGER_HANDLER`), and `--source`
+  accepts only `file`.
+- **`migrate goose` writes the current changelog format**, with `h2` hashes,
+  explicit transactionality and saved DOWN snapshots for applied revisions.
+- **Full-history and worktree secret scanning with Gitleaks v8.30.1.**
+  `scripts/install-gitleaks.sh` installs the pinned official CLI after
+  verifying the SHA-256 of the upstream checksums manifest and the release
+  archive. `scripts/scan-secrets.sh` scans every Git ref (`--log-opts=--all`)
+  and the current tree with `--redact=100`, emitting redacted JSON/SARIF
+  reports. `.github/workflows/secret-scan.yml` gates every push and pull
+  request with `fetch-depth: 0` and a read-only token (no Gitleaks Action
+  license dependency), `release.yml` repeats the scan in `verify-candidate`,
+  and `scripts/test-secret-scan.sh` proves synthetic leaks and tampered
+  archives are rejected without leaking raw values. Run locally with
+  `task secrets-scan` and `task secrets-test`.
+
+### Fixed
+
+- **Documentation and license accuracy.** Corrected the stated license in
+  `README.md`, `CONTRIBUTING.md`, and `docs/comparison.md` from Apache 2.0 to
+  MIT, matching `LICENSE`, `.goreleaser.yaml`, and image labels. Removed the
+  stale claim in `docs/concurrency.md` that `apply` syncs local files into
+  `changelog.yml` (it has been read-only since v1.4.0), updated the Operator
+  CRD example to `migraine.gorangers.dev/v1` with a pinned CLI image, added
+  relative-link/anchor validation (`TestDocsRelativeLinks`), and marked the
+  removed `docs/plans/` roadmap references in v1.0.0 notes as historical.
+
+- **Post-release workflow verifies attestations cryptographically.**
+  `release-verify.yml` now verifies the cosign keyless image signatures, SLSA
+  provenance v1 and SPDX SBOM attestations against the immutable multi-arch
+  index digests (checking the attested subjects and matching the release SBOM
+  assets), and the `checksums.txt` Sigstore bundle rather than checking SBOM
+  JSON well-formedness alone. `scripts/test-release-verification.sh` asserts
+  the workflow wiring statically.
+- **Release dry-run covers the full artifact set and pre-existing tags.**
+  `scripts/release-dry-run.sh` now strips the `dist/` prefix from GoReleaser
+  v2 artifact paths, includes `.deb`/`.rpm` (`Linux Package`) entries under
+  `set -e`, and replaces an inherited candidate tag in its disposable clone so
+  re-running the dry-run after an earlier `-rc.1` tag still verifies the
+  exact HEAD commit.
+- **Release self-tests no longer depend on global Git identity.** The
+  temporary commit/annotated-tag fixtures in `scripts/test-release-verification.sh`
+  and the disposable tag in `scripts/release-dry-run.sh` now set an explicit
+  repository-local or per-command identity, and the self-test runs that block
+  with `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_SYSTEM=/dev/null` to
+  reproduce a clean CI runner.
+
+### Security
+
+- **`github.com/klauspost/compress` v1.19.2 → v1.20.2** — fixes HIGH
+  CVE-2026-116591 (denial of service via crafted zstd compressed input),
+  pulled in indirectly through testcontainers' `moby/go-archive` compression
+  support. Verified clean with Trivy 0.70.0 and `govulncheck` v1.7.0.
+- **Alpine image built from a multi-stage `Dockerfile.alpine` on pinned
+  `alpine:3.23`** (multi-arch index `sha256:469c9ea4...`, 3.23.8). Because the
+  2026-11-08 base snapshot still ships busybox 1.37.0-r30 and OpenSSL
+  3.5.9-r0, the runtime stage runs `apk upgrade --no-cache` to pull current
+  Alpine v3.23 security fixes (clearing the 3.21.10 busybox CVE-2026-140044
+  findings and subsequent base advisories with 0 HIGH/CRITICAL in Trivy).
+  Both `release.yml` (`linux/amd64,linux/arm64`, pushed with BuildKit SBOM and
+  SLSA provenance) and `scripts/release-dry-run.sh` (non-publishing
+  `linux/amd64` tarball checked for exact binary version and non-root
+  `65532:65532` user) build the same Dockerfile, and static release self-tests
+  assert the wiring.
+
+### Documentation
+
+- Added `docs/compatibility.md` (tracking schema, Operator pairing, image
+  variants, semver and 30-day minor support window, backup boundary) and
+  `docs/troubleshooting.md` (hash finalization, non-interactive DSN handling,
+  plaintext `migraine.yaml` warning, repair workflow, rollback-source rules).
+  Updated `docs/comparison.md` for CRD `v1` and operator HA/namespaced modes.
+
+### Removed
+
+- Removed the Taskfile aliases `run-up`, `run-down` and `run-rollout-undo`;
+  their underlying `up`, `down` and `rollout undo` commands do not exist. Use
+  `apply --tag` (and `repair` for non-transactional recovery) instead.
+
+### Release notes
+
+- The clean-room-accepted production candidate will be tagged `v2.0.0-rc.1`
+  (default in `scripts/check-candidate-tag.sh`), followed by stable `v2.0.0`.
+  Under the published semver policy, `apply` rejecting previously accepted
+  catalogues with unfilled `h2` hashes is a breaking behavior change and
+  requires a major version bump. The earlier `v1.4.0-rc.1` tag points to the
+  pre-readiness baseline commit `af6f880`. Go runtime code is unchanged since
+  the accepted commit `2837fe87`.
+
+## [v2.0.0] - TBD
+
+Release notes for the `v2.0.0` line are staged under `[Unreleased]` above;
+this heading satisfies the candidate changelog gate (`[v2.0.0]` for tag
+`v2.0.0-rc.N`) and will be dated when stable `v2.0.0` is released.
+
 ## [v1.4.0] - 2026-09-06
 
 ### Changed
@@ -22,7 +155,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migration directory dies with the Job and cannot be fixed there: a hash that
   disagrees with its file, a file with no entry, an entry with no file and a
   duplicated name stop the run; an unfilled hash and a rollback that cannot be
-  replayed only warn.
+  replayed only warn. *(Update: unfilled hashes became a hard error in the
+  unreleased production-readiness changes above; only an unsafe non-transactional
+  rollback replay still warns.)*
 
   A rollback is not checked at all: it legitimately carries the catalogue of
   the version being rolled back to, and takes its SQL from the archive or from
@@ -251,7 +386,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 First stable release. No code changes since v0.5.0; this rebrands the OSS
 contract from "early access" to "stable" after passing the pre-v1.0 launch
-gates documented in `docs/plans/2026-05-17-oss-v1.0-roadmap-design.md`.
+gates documented in `docs/plans/2026-05-17-oss-v1.0-roadmap-design.md`
+(historical plan, removed from the public repository in v1.2.1).
 
 ### Added
 
@@ -268,7 +404,8 @@ gates documented in `docs/plans/2026-05-17-oss-v1.0-roadmap-design.md`.
   cancelling; `migraine create --name X` no longer prompts when name is
   supplied; README rollback example walks a scenario that actually rolls
   back.
-- **12-month post-v1.0 roadmap** under `docs/plans/2026-05-25-*` —
+- **12-month post-v1.0 roadmap** (historical plans under
+  `docs/plans/2026-05-25-*`, removed from the public repository in v1.2.1) —
   tracked via GitHub Milestones across migraine + migraine-operator +
   migraine-postgresql-grammar.
 

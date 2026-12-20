@@ -62,18 +62,20 @@ func DefaultPolicy() Policy {
 // The difference is where the finding can be fixed: a repository, where every
 // one of these is fixable before the change lands, against a pod whose
 // /work/migrations is an EmptyDir unpacked from a ConfigMap and dies with the
-// Job, where nothing found can be fixed at all. So a finding stops a
-// deploy only when letting it through is worse than stopping — a file whose
-// hash no longer matches it, a migration that would be silently skipped — and
-// merely warns when it is a state the repository has yet to tidy.
+// Job, where nothing found can be fixed at all. By the time a production
+// artifact is built, fmt has already run in the repository, so an unfilled
+// hash means the artifact was never finalised and stops the deploy just like
+// a stale hash or a skipped migration. Only findings that say nothing about
+// whether the forward migration matches its record still warn.
 func ApplyPolicy() Policy {
 	return Policy{
 		// The one state that is always a mistake, and the reason this check
 		// exists at all: applying a file that is not the file whose hash was
 		// recorded.
 		HashMismatch: SeverityError,
-		// A hash nobody filled in yet. fmt fills it, and fmt cannot run here.
-		MissingHash: SeverityWarn,
+		// fmt fills hashes before the production artifact is built; an
+		// unfilled hash here means an unfinished catalogue reached apply.
+		MissingHash: SeverityError,
 		// Says nothing about whether this migration can be applied forward.
 		UnsafeRollbackReplay: SeverityWarn,
 	}
@@ -144,7 +146,7 @@ func describe(f Finding, sev Severity) string {
 
 	case KindUnknownHash:
 		fmt.Fprintf(&b, "%s: migration %q has no %s hash yet\n", sev, f.Name, f.Side)
-		fmt.Fprint(&b, "  Run migraine fmt before committing.\n\n")
+		fmt.Fprint(&b, "  Run migraine fmt before committing and building the production artifact.\n\n")
 
 	case KindOrphanFile:
 		fmt.Fprintf(&b, "%s: migration file %q has no entry in changelog.yml\n", sev, path(f))

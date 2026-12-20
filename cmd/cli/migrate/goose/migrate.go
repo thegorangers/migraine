@@ -1,19 +1,20 @@
 package goose
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path"
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/spf13/afero"
 	"github.com/spf13/viper"
 
 	"github.com/thegorangers/migraine/internal/consts"
+	"github.com/thegorangers/migraine/internal/domains"
 	gooserepo "github.com/thegorangers/migraine/internal/repositories/goose"
 	"github.com/thegorangers/migraine/internal/utils"
 	"github.com/thegorangers/migraine/internal/utils/migutils"
@@ -21,6 +22,7 @@ import (
 
 const (
 	filePermissions    = 0o644
+	dirPermissions     = 0o755
 	initialCSSCapacity = 100
 )
 
@@ -37,9 +39,9 @@ type gooseRepository interface {
 
 // gooseMigration represents a single migration entry converted from goose.
 type gooseMigration struct {
+	Revision *domains.Migration
 	Tag      string
-	Name     string
-	Checksum string
+	DownSQL  string
 	Done     bool
 }
 
@@ -75,24 +77,69 @@ func migrateFromGoose(
 		return fmt.Errorf("on migrate : on GetGooseMigrationFiles : %w", err)
 	}
 
-	if len(gooseRevisions) != len(gooseMigrationFiles) {
-		return errors.New("goose db revisions and goose migration files counters differ")
+	// Resolve the current state of each goose version from its full history:
+	// rows are ordered by serial id so the latest UP/DOWN wins even when
+	// tstamp values tie or run out of order.
+	orderedHistory := slices.Clone(gooseRevisions)
+	slices.SortFunc(orderedHistory, func(a, b *gooserepo.Revision) int {
+		if byID := cmp.Compare(a.ID, b.ID); byID != 0 {
+			return byID
+		}
+
+		return cmp.Compare(a.VersionID, b.VersionID)
+	})
+
+	appliedByVersion := make(map[string]bool, len(orderedHistory))
+	for _, row := range orderedHistory {
+		appliedByVersion[strconv.FormatInt(row.VersionID, 10)] = row.IsApplied
 	}
 
+	// Import the union of files on disk and versions known to goose_db_version:
+	// a pending file may have no row yet, and a rolled-back version still has
+	// history. Sorting numerically keeps the changelog in version order rather
+	// than timestamp order.
+	versionSet := make(map[int64]struct{}, len(gooseMigrationFiles)+len(appliedByVersion))
+	for key := range gooseMigrationFiles {
+		versionID, parseErr := strconv.ParseInt(key, 10, 64)
+		if parseErr != nil {
+			return fmt.Errorf("invalid goose migration version %q: %w", key, parseErr)
+		}
+
+		versionSet[versionID] = struct{}{}
+	}
+
+	for key := range appliedByVersion {
+		versionID, parseErr := strconv.ParseInt(key, 10, 64)
+		if parseErr != nil {
+			return fmt.Errorf("invalid goose revision version %q: %w", key, parseErr)
+		}
+
+		versionSet[versionID] = struct{}{}
+	}
+
+	versions := make([]int64, 0, len(versionSet))
+	for versionID := range versionSet {
+		versions = append(versions, versionID)
+	}
+
+	slices.Sort(versions)
+
 	parsedGooseMigrations := make(
-		[]map[string]gooserepo.ParsedGooseMigration, 0, len(gooseRevisions),
+		[]map[string]gooserepo.ParsedGooseMigration, 0, len(versions),
 	)
 
-	for _, gooseRevision := range gooseRevisions {
-		revisionVersionID := strconv.FormatInt(gooseRevision.VersionID, 10)
-		if _, ok := gooseMigrationFiles[revisionVersionID]; !ok {
+	for _, versionID := range versions {
+		revisionVersionID := strconv.FormatInt(versionID, 10)
+
+		fileName, ok := gooseMigrationFiles[revisionVersionID]
+		if !ok {
 			return fmt.Errorf("%s %w", revisionVersionID, consts.ErrGooseRevisionFileMissing)
 		}
 
 		parsedGooseMigration, err := migutils.ParseGooseMigrationFile(
 			&gooserepo.ParseGooseMigrationFileParams{
-				FileName:          gooseMigrationFiles[revisionVersionID],
-				Done:              gooseRevision.IsApplied,
+				FileName:          fileName,
+				Done:              appliedByVersion[revisionVersionID],
 				RevisionVersionID: revisionVersionID,
 				MigDir:            migDir,
 			},
@@ -115,24 +162,35 @@ func migrateFromGoose(
 		migrations = append(migrations, mig)
 	}
 
-	err = moveGooseMigrationFiles(gooseMigrationFiles, migDir, fs)
-	if err != nil {
-		return fmt.Errorf("on migrate : on moveGooseMigrationFiles : %w", err)
+	changelog := &domains.Changelog{
+		Version:   "",
+		Revisions: make([]*domains.Migration, 0, len(migrations)),
 	}
 
 	for _, mig := range migrations {
-		if mig.Done {
-			err := migraineRepo.RecordMigration(ctx, mig.Tag, mig.Name, mig.Checksum, "")
-			if err != nil {
-				return fmt.Errorf("on migrate : on RecordMigration : %w", err)
-			}
+		changelog.Revisions = append(changelog.Revisions, mig.Revision)
+	}
+
+	err = changelog.WriteTo(path.Join(migDir, consts.ChangeLogFileName))
+	if err != nil {
+		return fmt.Errorf("on migrate : on writeChangelog : %w", err)
+	}
+
+	for _, mig := range migrations {
+		if !mig.Done {
+			continue
+		}
+
+		err := migraineRepo.RecordMigration(ctx, mig.Tag, mig.Revision.Name, mig.Revision.Hash.Up, mig.DownSQL)
+		if err != nil {
+			return fmt.Errorf("on migrate : on RecordMigration : %w", err)
 		}
 	}
 
-	// Write changelog
-	err = writeChangelog(migDir, migrations)
+	// Move original goose files only after all outputs and records succeeded.
+	err = moveGooseMigrationFiles(gooseMigrationFiles, migDir, fs)
 	if err != nil {
-		return fmt.Errorf("on migrate : on writeChangelog : %w", err)
+		return fmt.Errorf("on migrate : on moveGooseMigrationFiles : %w", err)
 	}
 
 	return nil
@@ -158,11 +216,11 @@ func createMigraineMigrationFromGoose(
 	upContent := parsedGooseMigration[gooserepo.GooseUP].Content
 	downContent := parsedGooseMigration[gooserepo.GooseDOWN].Content
 
-	mig := &gooseMigration{
-		Tag:      tag,
-		Name:     migName,
-		Checksum: utils.CalcH1([]byte(contentTemplate + upContent)),
-		Done:     parsedGooseMigration[gooserepo.GooseUP].Done,
+	// Preserve an explicit goose NO TRANSACTION directive in the changelog;
+	// otherwise leave Transactional nil so SQL detection applies.
+	var txConfig *domains.TxConfig
+	if !parsedGooseMigration[gooserepo.GooseUP].IsTx {
+		txConfig = &domains.TxConfig{Up: false, Down: false}
 	}
 
 	// Files go directly into migDir (flat layout)
@@ -179,28 +237,26 @@ func createMigraineMigrationFromGoose(
 		return nil, fmt.Errorf("on migrate : %w", err)
 	}
 
-	return mig, nil
-}
-
-func writeChangelog(migDir string, migrations []*gooseMigration) error {
-	lockFile := path.Join(migDir, consts.ChangeLogFileName)
-
-	var buf strings.Builder
-
-	for _, mig := range migrations {
-		if mig == nil {
-			continue
-		}
-
-		done := "-"
-		if mig.Done {
-			done = "+"
-		}
-
-		buf.WriteString(done + " " + mig.Tag + " " + mig.Name + " " + mig.Checksum + "\n")
+	upHash, err := utils.CalcH2ByPath(upPath)
+	if err != nil {
+		return nil, fmt.Errorf("on migrate : on hash up file : %w", err)
 	}
 
-	return os.WriteFile(lockFile, []byte(buf.String()), filePermissions)
+	downHash, err := utils.CalcH2ByPath(downPath)
+	if err != nil {
+		return nil, fmt.Errorf("on migrate : on hash down file : %w", err)
+	}
+
+	return &gooseMigration{
+		Revision: &domains.Migration{
+			Name:          migName,
+			Transactional: txConfig,
+			Hash:          &domains.MigrationHash{Up: upHash, Down: downHash},
+		},
+		Tag:     tag,
+		DownSQL: contentTemplate + downContent,
+		Done:    parsedGooseMigration[gooserepo.GooseUP].Done,
+	}, nil
 }
 
 func writeMigrationFile(filePath, content string, aferoFs afero.Fs) error {
@@ -224,13 +280,15 @@ func writeMigrationFile(filePath, content string, aferoFs afero.Fs) error {
 func moveGooseMigrationFiles(files map[string]string, migDir string, aferoFs afero.Fs) error {
 	fs := &afero.Afero{Fs: aferoFs}
 
-	err := os.MkdirAll(gooserepo.GooseMovedDirName, os.ModePerm)
+	targetDir := path.Join(migDir, gooserepo.GooseMovedDirName)
+
+	err := fs.MkdirAll(targetDir, dirPermissions)
 	if err != nil {
 		return fmt.Errorf("failed to create goose migration dir: %w", err)
 	}
 
 	for _, file := range files {
-		newPath := strings.Replace(file, migDir+"/", gooserepo.GooseMovedDirName+"/", 1)
+		newPath := path.Join(targetDir, path.Base(file))
 
 		err := fs.Rename(file, newPath)
 		if err != nil {

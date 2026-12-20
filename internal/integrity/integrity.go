@@ -183,7 +183,7 @@ func Inspect(migrationDir, changelogPath string) (*Report, error) {
 		return nil, err
 	}
 
-	changelog, err := (&domains.Changelog{Revisions: nil}).ReadFrom(changelogPath)
+	changelog, err := (&domains.Changelog{Version: "", Revisions: nil}).ReadFrom(changelogPath)
 	if err != nil {
 		return nil, err
 	}
@@ -202,10 +202,25 @@ func Inspect(migrationDir, changelogPath string) (*Report, error) {
 	}
 
 	recorded := make(map[string]struct{}, len(changelog.Revisions))
+	duplicateReported := make(map[string]struct{})
 
 	for _, rev := range changelog.Revisions {
 		if rev == nil {
 			continue
+		}
+
+		if _, exists := recorded[rev.Name]; exists {
+			if _, reported := duplicateReported[rev.Name]; !reported {
+				rep.Findings = append(rep.Findings, Finding{
+					Kind:     KindDuplicateName,
+					Name:     rev.Name,
+					Side:     "",
+					Paths:    []string{changelogPath},
+					Recorded: "",
+					Actual:   "",
+				})
+				duplicateReported[rev.Name] = struct{}{}
+			}
 		}
 
 		recorded[rev.Name] = struct{}{}

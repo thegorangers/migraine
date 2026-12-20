@@ -130,6 +130,13 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 		}
 	}
 
+	// Schema initialization runs only after the whole rollback set has been
+	// resolved, so a failed preflight leaves the database untouched.
+	err := r.runBeforeApply(ctx)
+	if err != nil {
+		return err
+	}
+
 	for _, action := range result.Actions {
 		switch action.Type {
 		case reconciler.ActionTypeApplyMigration:
@@ -150,6 +157,19 @@ func (r *Reconciler) Apply(ctx context.Context, result *reconciler.ReconcileResu
 	}
 
 	r.opts.logger.InfoContext(ctx, "All migrations executed successfully", "count", len(result.Actions))
+
+	return nil
+}
+
+func (r *Reconciler) runBeforeApply(ctx context.Context) error {
+	if r.opts.beforeApply == nil {
+		return nil
+	}
+
+	err := r.opts.beforeApply(ctx)
+	if err != nil {
+		return fmt.Errorf("before apply hook: %w", err)
+	}
 
 	return nil
 }

@@ -13,5 +13,3 @@ assignees: ''
 **Rough sketch of the desired behavior** (optional — don't over-design before discussion):
 
 **Is this a breaking change?** (CLI flags, output format, file layout, table schema)
-
-[^1]: `docs/comparison.md` will be added in v1.0; until then, link to whichever tool you'd compare with.

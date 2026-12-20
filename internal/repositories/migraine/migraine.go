@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,6 +30,17 @@ const unlockTimeout = 5 * time.Second
 // your database, file an issue and we'll consider relocating it (the key
 // is exposed in docs/concurrency.md so operators can audit pg_locks).
 const applyLockKey int64 = 7392040847
+
+// pgUndefinedTable is PostgreSQL SQLSTATE 42P01 (undefined_table). Planning
+// and the repair guard read before confirmation creates the tracking schema,
+// so an absent table means "nothing recorded yet", not a failure.
+const pgUndefinedTable = "42P01"
+
+func isUndefinedTable(err error) bool {
+	var pgErr *pgconn.PgError
+
+	return errors.As(err, &pgErr) && pgErr.Code == pgUndefinedTable
+}
 
 type ConnectionPool interface {
 	// Acquire pins a connection from the pool. Required by AcquireApplySessionLock
@@ -99,7 +111,12 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 	}
 
 	err = r.WithTx(ctx, func(querier revisions.Querier) error {
-		return querier.CreateMigraineRevisionsTable(ctx)
+		err := querier.CreateMigraineRevisionsTable(ctx)
+		if err != nil {
+			return err
+		}
+
+		return querier.CreateMigraineRepairOperationsTable(ctx)
 	}, pgx.TxOptions{
 		IsoLevel:       "",
 		AccessMode:     "",
@@ -118,6 +135,10 @@ func (r *Repo) CreateMigraineRevisionsTable(ctx context.Context) error {
 func (r *Repo) GetRevisions(ctx context.Context) (*domains.Changelog, error) {
 	dbRevisions, err := r.source.GetMigraineRevisions(ctx)
 	if err != nil {
+		if isUndefinedTable(err) {
+			return &domains.Changelog{Version: "", Revisions: nil}, nil
+		}
+
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, consts.ErrNoRows
 		}
@@ -298,14 +319,37 @@ func (r *Repo) ApplyMigrationFromFile(
 	}
 
 	// Non-transactional path (e.g. CREATE INDEX CONCURRENTLY): can't wrap in tx.
+	// Journal the operation in a separate committed transaction before running
+	// the SQL, and keep the marker on any error or cancel so a blind retry is
+	// blocked until an operator resolves the ambiguity with `migraine repair`.
+	op := RepairOperation{
+		ID:        uuid.New(),
+		Direction: RepairDirectionUp,
+		Tag:       tag,
+		Name:      migration.Name,
+		Checksum:  checksum,
+		DownSQL:   downSQL,
+		CreatedAt: time.Time{},
+	}
+
+	err := r.BeginRepairOperation(ctx, op)
+	if err != nil {
+		return fmt.Errorf("failed to begin repair operation: %w", err)
+	}
+
 	_, execErr := r.conn.Exec(ctx, sqlContent)
 	if execErr != nil {
 		return fmt.Errorf("failed to execute migration: %w", execErr)
 	}
 
-	err := r.source.InsertRevision(ctx, params)
+	err = r.source.InsertRevision(ctx, params)
 	if err != nil {
 		return fmt.Errorf("failed to record migration: %w", err)
+	}
+
+	err = r.FinishRepairOperation(ctx, op.ID)
+	if err != nil {
+		return fmt.Errorf("failed to finish repair operation: %w", err)
 	}
 
 	return nil
@@ -324,7 +368,7 @@ func (r *Repo) ApplyMigrationFromFile(
 // being rolled back to and usually does not mention this migration at all.
 func (r *Repo) RollbackMigrationFromFile(
 	ctx context.Context,
-	_ string, // tag unused for rollback — soft-delete by name
+	tag string, // recorded in the repair journal; soft-delete itself is by name
 	migration *domains.Migration,
 	sqlContent string,
 ) error {
@@ -356,16 +400,46 @@ func (r *Repo) RollbackMigrationFromFile(
 	}
 
 	// Statements such as DROP INDEX CONCURRENTLY cannot run inside a
-	// transaction, so the two halves cannot be made atomic here. They are kept
-	// recoverable instead: such down migrations are required to be idempotent
-	// (DROP ... IF EXISTS), which lint enforces, so replaying after a failure
-	// between the halves succeeds rather than dead-ends.
-	_, err := r.conn.Exec(ctx, sqlContent)
+	// transaction, so the two halves cannot be made atomic here. Journal the
+	// rollback before running the SQL and remove the marker only once the
+	// revision soft-delete commits, so an ambiguous outcome blocks apply until
+	// it is reconciled explicitly via `migraine repair`.
+	var checksum string
+	if migration.Hash != nil {
+		checksum = migration.Hash.Down
+	}
+
+	op := RepairOperation{
+		ID:        uuid.New(),
+		Direction: RepairDirectionDown,
+		Tag:       tag,
+		Name:      name,
+		Checksum:  checksum,
+		DownSQL:   sqlContent,
+		CreatedAt: time.Time{},
+	}
+
+	err := r.BeginRepairOperation(ctx, op)
+	if err != nil {
+		return fmt.Errorf("failed to begin repair operation: %w", err)
+	}
+
+	_, err = r.conn.Exec(ctx, sqlContent)
 	if err != nil {
 		return fmt.Errorf("failed to execute rollback: %w", err)
 	}
 
-	return r.SoftDeleteRevisionByName(ctx, name)
+	err = r.SoftDeleteRevisionByName(ctx, name)
+	if err != nil {
+		return err
+	}
+
+	err = r.FinishRepairOperation(ctx, op.ID)
+	if err != nil {
+		return fmt.Errorf("failed to finish repair operation: %w", err)
+	}
+
+	return nil
 }
 
 // revisionName reads the name of a migration that may not be described
@@ -382,7 +456,7 @@ func revisionName(migration *domains.Migration) string {
 func (r *Repo) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error) {
 	rows, err := r.source.GetRevisionsNewerThanTag(ctx, tag)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if isUndefinedTable(err) || errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 
@@ -417,7 +491,16 @@ func (r *Repo) BaselineUntaggedRevisions(ctx context.Context, tag string) (int64
 // from "nothing is newer than that tag": the anchor query yields an empty
 // rollback set for both, and only one of them is a mistake.
 func (r *Repo) ListActiveTags(ctx context.Context) ([]string, error) {
-	return r.source.ListActiveTags(ctx)
+	tags, err := r.source.ListActiveTags(ctx)
+	if err != nil {
+		if isUndefinedTable(err) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	return tags, nil
 }
 
 // execInTx runs fn inside a transaction, passing both the raw tx (for arbitrary SQL)

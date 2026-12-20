@@ -49,8 +49,10 @@ func runE(v *viper.Viper) ExecuteCommand {
 
 func postRunE(v *viper.Viper) ExecuteCommand {
 	return func(cmd *cobra.Command, _ []string) error {
+		var notFoundErr viper.ConfigFileNotFoundError
+
 		err := v.ReadInConfig()
-		if errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) || errors.As(err, &notFoundErr) {
 			// Use Builder pattern to create and write config
 			configFile := v.ConfigFileUsed()
 			if configFile == "" {

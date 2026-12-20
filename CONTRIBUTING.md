@@ -12,19 +12,23 @@ Thanks for your interest! Migraine is a small project maintained in spare time, 
 
 ### Prerequisites
 
-- **Go** — version pinned in `go.mod` (`go` directive, currently 1.24+).
+- **Go** — version pinned in `go.mod` (`go 1.26.0`, `toolchain go1.26.12`).
 - **[Task](https://taskfile.dev/)** — task runner.
-- **golangci-lint v2.8.0** — `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.8.0`.
+- **golangci-lint v2.12.2** — `task lint` installs this pinned version automatically when needed.
 - **Docker** — required for integration tests (testcontainers spins up Postgres).
-- **sqlc** — only if you touch SQL in `internal/storages/`.
+- **sqlc** — only if you touch SQL in `internal/datasource/` (version pinned in `.sqlc-version`).
+- **Gitleaks v8.30.1** — `task secrets-install` / `task secrets-scan` install the pinned, checksum-verified binary automatically.
 
 ### Build & test
 
 ```bash
 go mod download
-task build   # builds ./bin/migraine
-task test    # unit + integration (race detector on)
-task lint    # golangci-lint
+task build         # builds ./bin/migraine
+task test          # unit tests under the race detector (integration: go test -tags=integration ./...)
+task lint          # golangci-lint
+task sqlc-check    # verify committed sqlc output matches .sql sources
+task secrets-scan  # full Git history + worktree secret scan (redacted reports)
+task secrets-test  # negative/redaction fixtures for the secret scanner
 ```
 
 If any of these fail on `master`, that's a bug — please file an issue.
@@ -62,4 +66,4 @@ If a change alters CLI flags, command output, exit codes, file formats (changelo
 
 ## License
 
-By contributing, you agree your contribution is licensed under the project's Apache 2.0 license (see [`LICENSE`](LICENSE)).
+By contributing, you agree your contribution is licensed under the project's MIT license (see [`LICENSE`](LICENSE)).

@@ -10,6 +10,7 @@ import (
 	"github.com/thegorangers/migraine/internal/datasource/revisions"
 	"github.com/thegorangers/migraine/internal/domains"
 	"github.com/thegorangers/migraine/internal/reconciler/poviders/changelogtodb"
+	"github.com/thegorangers/migraine/internal/repositories/migraine"
 )
 
 // Option configures the Apply use case.
@@ -23,20 +24,31 @@ func (f optionFunc) apply(o *options) {
 	f(o)
 }
 
+// TrackingRepository manages the migraine tracking and repair schema.
+type TrackingRepository interface {
+	// CreateMigraineRevisionsTable ensures the tracking and repair tables exist.
+	// Apply calls it only after the migration plan has been confirmed.
+	CreateMigraineRevisionsTable(ctx context.Context) error
+	BaselineUntaggedRevisions(ctx context.Context, tag string) (int64, error)
+}
+
 // MigraineRepo defines the interface for migration repository operations.
 type MigraineRepo interface {
 	revisions.DBTX
+	TrackingRepository
 	GetRevisions(ctx context.Context) (*domains.Changelog, error)
 	GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*domains.Migration, error)
 	GetDownSQL(ctx context.Context, tag, name string) (string, error)
 	ApplyMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent, downSQL string) error
 	RollbackMigrationFromFile(ctx context.Context, tag string, migration *domains.Migration, sqlContent string) error
-	BaselineUntaggedRevisions(ctx context.Context, tag string) (int64, error)
 	ListActiveTags(ctx context.Context) ([]string, error)
 	// AcquireApplySessionLock serializes concurrent apply invocations via
 	// pg_advisory_lock. Blocks until the lock is held; returns a release fn
 	// that callers MUST defer to drop the lock and return the conn to the pool.
 	AcquireApplySessionLock(ctx context.Context) (release func(), err error)
+	// ListRepairOperations returns unresolved non-transactional operations;
+	// any entry blocks apply until reconciled via `migraine repair`.
+	ListRepairOperations(ctx context.Context) ([]migraine.RepairOperation, error)
 }
 
 type options struct {

@@ -47,6 +47,23 @@ func (q *Queries) CheckDuplicateMigration(ctx context.Context, checksum string) 
 	return id, err
 }
 
+const createMigraineRepairOperationsTable = `-- name: CreateMigraineRepairOperationsTable :exec
+create table if not exists migraine_repair_operations (
+    id uuid not null default uuid_generate_v4() primary key,
+    direction varchar not null check (direction in ('up', 'down')),
+    tag varchar not null,
+    name varchar not null,
+    checksum varchar not null,
+    down_sql text,
+    created_at timestamptz not null default now()
+)
+`
+
+func (q *Queries) CreateMigraineRepairOperationsTable(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, createMigraineRepairOperationsTable)
+	return err
+}
+
 const createMigraineRevisionsTable = `-- name: CreateMigraineRevisionsTable :exec
 create table if not exists migraine_revisions (
     id uuid not null default uuid_generate_v4() primary key,
@@ -93,6 +110,39 @@ where tag = $1
 func (q *Queries) DeleteChangeSet(ctx context.Context, tag string) error {
 	_, err := q.db.Exec(ctx, deleteChangeSet, tag)
 	return err
+}
+
+const deleteRepairOperation = `-- name: DeleteRepairOperation :exec
+delete from migraine_repair_operations
+where id = $1
+`
+
+func (q *Queries) DeleteRepairOperation(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRepairOperation, id)
+	return err
+}
+
+const deleteRepairOperationReturning = `-- name: DeleteRepairOperationReturning :one
+delete from migraine_repair_operations
+where id = $1
+returning id, direction, tag, name, checksum, down_sql, created_at
+`
+
+// Deleting inside the resolution transaction takes the row lock up front and
+// still restores the marker if any later bookkeeping statement fails.
+func (q *Queries) DeleteRepairOperationReturning(ctx context.Context, id pgtype.UUID) (*MigraineRepairOperation, error) {
+	row := q.db.QueryRow(ctx, deleteRepairOperationReturning, id)
+	var i MigraineRepairOperation
+	err := row.Scan(
+		&i.ID,
+		&i.Direction,
+		&i.Tag,
+		&i.Name,
+		&i.Checksum,
+		&i.DownSql,
+		&i.CreatedAt,
+	)
+	return &i, err
 }
 
 const deleteRevision = `-- name: DeleteRevision :exec
@@ -159,6 +209,27 @@ func (q *Queries) GetMigraineRevisions(ctx context.Context) ([]*MigraineRevision
 	return items, nil
 }
 
+const getRepairOperation = `-- name: GetRepairOperation :one
+select id, direction, tag, name, checksum, down_sql, created_at
+from migraine_repair_operations
+where id = $1
+`
+
+func (q *Queries) GetRepairOperation(ctx context.Context, id pgtype.UUID) (*MigraineRepairOperation, error) {
+	row := q.db.QueryRow(ctx, getRepairOperation, id)
+	var i MigraineRepairOperation
+	err := row.Scan(
+		&i.ID,
+		&i.Direction,
+		&i.Tag,
+		&i.Name,
+		&i.Checksum,
+		&i.DownSql,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
 const getRevisionsNewerThanTag = `-- name: GetRevisionsNewerThanTag :many
 SELECT mr.id, mr.tag, mr.name, mr.checksum, mr.down_sql, mr.created_at, mr.deleted_at
 FROM migraine_revisions mr
@@ -198,6 +269,57 @@ func (q *Queries) GetRevisionsNewerThanTag(ctx context.Context, tag string) ([]*
 		return nil, err
 	}
 	return items, nil
+}
+
+const hasActiveRevisionForRepair = `-- name: HasActiveRevisionForRepair :one
+select exists(
+    select 1
+    from migraine_revisions
+    where deleted_at is null
+      and name = $1
+      and ($2::varchar = '' or checksum = $2)
+)
+`
+
+type HasActiveRevisionForRepairParams struct {
+	Name     string
+	Checksum string
+}
+
+// A crashed non-transactional apply may already have committed the revision
+// before failing to delete the repair marker. Treat an active revision with
+// the same name (and checksum when recorded) as already booked.
+func (q *Queries) HasActiveRevisionForRepair(ctx context.Context, arg *HasActiveRevisionForRepairParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasActiveRevisionForRepair, arg.Name, arg.Checksum)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const insertRepairOperation = `-- name: InsertRepairOperation :exec
+insert into migraine_repair_operations (id, direction, tag, name, checksum, down_sql)
+values ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertRepairOperationParams struct {
+	ID        pgtype.UUID
+	Direction string
+	Tag       string
+	Name      string
+	Checksum  string
+	DownSql   *string
+}
+
+func (q *Queries) InsertRepairOperation(ctx context.Context, arg *InsertRepairOperationParams) error {
+	_, err := q.db.Exec(ctx, insertRepairOperation,
+		arg.ID,
+		arg.Direction,
+		arg.Tag,
+		arg.Name,
+		arg.Checksum,
+		arg.DownSql,
+	)
+	return err
 }
 
 const insertRevision = `-- name: InsertRevision :exec
@@ -250,6 +372,62 @@ func (q *Queries) ListActiveTags(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const listRepairOperations = `-- name: ListRepairOperations :many
+select id, direction, tag, name, checksum, down_sql, created_at
+from migraine_repair_operations
+order by created_at
+`
+
+func (q *Queries) ListRepairOperations(ctx context.Context) ([]*MigraineRepairOperation, error) {
+	rows, err := q.db.Query(ctx, listRepairOperations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*MigraineRepairOperation
+	for rows.Next() {
+		var i MigraineRepairOperation
+		if err := rows.Scan(
+			&i.ID,
+			&i.Direction,
+			&i.Tag,
+			&i.Name,
+			&i.Checksum,
+			&i.DownSql,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restoreSoftDeletedRevisionByName = `-- name: RestoreSoftDeletedRevisionByName :execrows
+UPDATE migraine_revisions
+SET deleted_at = NULL
+WHERE id = (
+    SELECT mr.id
+    FROM migraine_revisions mr
+    WHERE mr.name = $1 AND mr.deleted_at IS NOT NULL
+    ORDER BY mr.created_at DESC, mr.id DESC
+    LIMIT 1
+)
+`
+
+// Reactivates the most recent soft-deleted row when a committed non-transactional
+// DOWN was manually undone and confirmed not-completed via repair resolve.
+func (q *Queries) RestoreSoftDeletedRevisionByName(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreSoftDeletedRevisionByName, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const softDeleteRevisionByName = `-- name: SoftDeleteRevisionByName :exec
