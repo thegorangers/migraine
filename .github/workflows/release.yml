@@ -290,7 +290,8 @@ jobs:
             *@sha256:*) ;;
             *) echo "::error::ko did not return a digest ref: ${DIGEST}"; exit 1 ;;
           esac
-          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "ref=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "digest=${DIGEST##*@}" >> "$GITHUB_OUTPUT"
 
       - name: Create Buildx container builder (multi-arch)
         run: |
@@ -342,12 +343,13 @@ jobs:
             *@sha256:*) ;;
             *) echo "::error::could not resolve published Alpine multi-arch digest: ${DIGEST}"; exit 1 ;;
           esac
-          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "ref=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "digest=${DIGEST##*@}" >> "$GITHUB_OUTPUT"
 
       - name: Sign images (keyless)
         run: |
-          cosign sign --yes "${{ steps.chainguard.outputs.digest }}"
-          cosign sign --yes "${{ steps.alpine.outputs.digest }}"
+          cosign sign --yes "${{ steps.chainguard.outputs.ref }}"
+          cosign sign --yes "${{ steps.alpine.outputs.ref }}"
 
       - name: Attest build provenance (chainguard)
         uses: actions/attest-build-provenance@v4
@@ -366,7 +368,7 @@ jobs:
       - name: Generate SBOM (chainguard)
         uses: anchore/sbom-action@v0
         with:
-          image: ${{ steps.chainguard.outputs.digest }}
+          image: ${{ steps.chainguard.outputs.ref }}
           format: spdx-json
           output-file: sbom.spdx.json
           # We attach SBOMs to the release ourselves (softprops step below)
@@ -378,7 +380,7 @@ jobs:
       - name: Generate SBOM (alpine)
         uses: anchore/sbom-action@v0
         with:
-          image: ${{ steps.alpine.outputs.digest }}
+          image: ${{ steps.alpine.outputs.ref }}
           format: spdx-json
           output-file: sbom-alpine.spdx.json
           upload-artifact: false
@@ -387,9 +389,9 @@ jobs:
       - name: Attest SBOMs (keyless)
         run: |
           cosign attest --yes --type spdxjson \
-            --predicate sbom.spdx.json "${{ steps.chainguard.outputs.digest }}"
+            --predicate sbom.spdx.json "${{ steps.chainguard.outputs.ref }}"
           cosign attest --yes --type spdxjson \
-            --predicate sbom-alpine.spdx.json "${{ steps.alpine.outputs.digest }}"
+            --predicate sbom-alpine.spdx.json "${{ steps.alpine.outputs.ref }}"
 
       - name: Attach SBOMs to GitHub release
         uses: softprops/action-gh-release@v3

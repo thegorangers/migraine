@@ -282,6 +282,30 @@ sys.exit(0 if ok else 1)
 PY
 printf 'PASS: Homebrew public cask upload disabled by default (skip_upload: true)\n'
 
+# The registry actions need full image references, while
+# actions/attest-build-provenance accepts only algorithm:hex digest.
+RELEASE_WF="$REPO_ROOT/.github/workflows/release.yml"
+python3 - "$RELEASE_WF" <<'PY' || { echo "FAIL: image ref and attestation subject-digest outputs are not separated" >&2; exit 1; }
+import sys
+text = open(sys.argv[1]).read()
+required = [
+    'echo "ref=${DIGEST}" >> "$GITHUB_OUTPUT"',
+    'echo "digest=${DIGEST##*@}" >> "$GITHUB_OUTPUT"',
+    'subject-digest: ${{ steps.chainguard.outputs.digest }}',
+    'subject-digest: ${{ steps.alpine.outputs.digest }}',
+    'cosign sign --yes "${{ steps.chainguard.outputs.ref }}"',
+    'cosign sign --yes "${{ steps.alpine.outputs.ref }}"',
+    'image: ${{ steps.chainguard.outputs.ref }}',
+    'image: ${{ steps.alpine.outputs.ref }}',
+]
+for item in required:
+    if item not in text:
+        raise SystemExit(1)
+if 'subject-digest: ${{ steps.chainguard.outputs.ref }}' in text or 'subject-digest: ${{ steps.alpine.outputs.ref }}' in text:
+    raise SystemExit(1)
+PY
+printf 'PASS: image refs and bare subject-digests are separated for signing and provenance\n'
+
 printf 'All CLI release-verification self-tests passed.\n'
 
 # Post-release verification workflow must cryptographically verify SBOM and SLSA
