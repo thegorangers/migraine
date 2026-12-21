@@ -1,0 +1,13 @@
+name: Security vulnerability
+description: Use the private reporting channel; do not disclose a vulnerability publicly
+body:
+  - type: markdown
+    attributes:
+      value: |
+        # Do not open a public security issue
+
+        Report vulnerabilities privately to **security@gorangers.dev**, as documented in [SECURITY.md](https://github.com/thegorangers/migraine/blob/master/SECURITY.md). Acknowledgement is expected within 48 hours.
+
+        Include the affected version or commit SHA, a minimal reproduction, and the observed impact. Do not include production DSN passwords, database contents, exploit secrets, or unredacted private data.
+
+        **Close this form without submitting it.** For a non-security bug, use the Bug report form instead.

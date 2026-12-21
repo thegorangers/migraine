@@ -1,0 +1,52 @@
+name: Bug report
+description: Report incorrect behavior in Migraine
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do not include credentials, production DSNs, database contents, or other secrets. Security vulnerabilities must not be reported here; use the Security vulnerability entry instead.
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: Describe the observed behavior and what you expected instead.
+      placeholder: I ran ... and expected ..., but got ...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide the smallest command, migration, and changelog example that reproduces the problem.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Migraine version or commit
+      placeholder: v2.0.0-rc.2 or a full commit SHA
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, architecture, PostgreSQL version, and installation method.
+      placeholder: Ubuntu 26.04 amd64, PostgreSQL 18, release archive
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant redacted output
+      description: Include diagnostic output with all secrets and private values removed.
+      render: text
+  - type: checkboxes
+    id: search
+    attributes:
+      label: Existing reports
+      options:
+        - label: I searched existing open and closed issues for this problem.
+          required: true
