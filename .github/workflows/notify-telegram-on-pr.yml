@@ -1,21 +1,24 @@
-name: Notify Telegram about new PR
+name: Notify Telegram about completed PR checks
 
 on:
-  pull_request:
-    types: [opened, edited, reopened]
+  workflow_run:
+    workflows: ["Tests"]
+    types: [completed]
+
+# The trusted default-branch workflow receives repository secrets even when the
+# original PR was opened by Dependabot. No code from the PR is checked out.
+permissions: {}
 
 jobs:
   notify-telegram:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Notify Telegram on PR open
-        uses: appleboy/telegram-action@master
-        with:
-          to: ${{ secrets.TELEGRAM_TO }}
-          token: ${{ secrets.TELEGRAM_TOKEN }}
-          format: html
-          disable_web_page_preview: true
-          message: |
-            Action: ${{ github.event.action }}
-            Author: <a href="${{ github.event.pull_request.user.html_url }}">${{ github.event.pull_request.user.login }}</a>
-            PR: <a href="${{ github.event.pull_request.html_url }}">${{ github.event.pull_request.title }}</a> (${{ github.event.pull_request.number }})
+      - name: Notify Telegram after successful PR checks
+        env:
+          TELEGRAM_TO: ${{ secrets.TELEGRAM_TO }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+        run: python3 scripts/notify_telegram.py

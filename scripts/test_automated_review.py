@@ -34,6 +34,7 @@ from automated_review import (
     is_sensitive_path,
     main,
     validate_api_base_url,
+    validate_pr,
 )
 
 REPO = "thegorangers/migraine"
@@ -612,6 +613,12 @@ class AutomatedReviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ReviewBotError, "15368"):
             self.run_review()
         self.assertEqual(self.posted_reviews(), [])
+
+    def test_dependabot_app_author_login_is_supported(self) -> None:
+        pr = make_pr(user={"login": "app/dependabot"})
+        base, author = validate_pr(pr, REPO, HEAD_SHA)
+        self.assertEqual(base, "master")
+        self.assertEqual(author, "app/dependabot")
 
     def test_non_success_and_push_workflow_runs_refused(self) -> None:
         with self.assertRaises(ReviewBotRefusal):
