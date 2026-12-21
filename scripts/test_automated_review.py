@@ -615,10 +615,12 @@ class AutomatedReviewTest(unittest.TestCase):
         self.assertEqual(self.posted_reviews(), [])
 
     def test_dependabot_app_author_login_is_supported(self) -> None:
-        pr = make_pr(user={"login": "app/dependabot"})
-        base, author = validate_pr(pr, REPO, HEAD_SHA)
-        self.assertEqual(base, "master")
-        self.assertEqual(author, "app/dependabot")
+        for login in ("app/dependabot", "dependabot[bot]"):
+            with self.subTest(login=login):
+                pr = make_pr(user={"login": login})
+                base, author = validate_pr(pr, REPO, HEAD_SHA)
+                self.assertEqual(base, "master")
+                self.assertEqual(author, login)
 
     def test_non_success_and_push_workflow_runs_refused(self) -> None:
         with self.assertRaises(ReviewBotRefusal):
