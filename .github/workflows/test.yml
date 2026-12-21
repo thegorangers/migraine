@@ -119,7 +119,7 @@ jobs:
             | tar xz -C /usr/local/bin syft
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.2
+        uses: sigstore/cosign-installer@v4.1.4
         with:
           cosign-release: v3.0.6
 
