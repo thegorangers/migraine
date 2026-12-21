@@ -161,6 +161,21 @@ for wf in "$WF_RELEASE" "$WF_TEST"; do
 done
 printf 'PASS: workflow tag passthrough and pinned setup-ko ordering wired\n'
 
+# Duplicate tag deliveries are serialized. A duplicate may be skipped only by
+# the fail-closed exact-tag/commit completion check, before any release job.
+for needle in \
+  'group: release-${{ github.ref }}' \
+  'cancel-in-progress: false' \
+  'scripts/check-release-complete.sh' \
+  "needs: duplicate-check" \
+  "if: needs.duplicate-check.outputs.already_completed != 'true'"
+do
+  grep -qF -- "$needle" "$WF_RELEASE" \
+    || { echo "FAIL: duplicate release guard missing: $needle" >&2; exit 1; }
+done
+"$REPO_ROOT/scripts/test-check-release-complete.sh"
+printf 'PASS: duplicate release workflow is serialized and fail-closed\n'
+
 # Secret-scan wiring: full-history scanning requires fetch-depth: 0 and the
 # checksum-verified installer before the scan, in both the PR/push workflow
 # and the pre-publication release gate. The Gitleaks Action (and its license
