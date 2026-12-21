@@ -5,6 +5,12 @@ on:
     tags:
       - "v*"
 
+# GitHub can deliver the same tag push more than once. Serialize those runs so
+# the second one observes the first run's final state instead of racing it.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   packages: write
@@ -17,10 +23,30 @@ permissions:
   attestations: write
 
 jobs:
+  duplicate-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      already_completed: ${{ steps.duplicate-check.outputs.already_completed }}
+    steps:
+      - name: Checkout trusted release scripts
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Detect an already completed duplicate
+        id: duplicate-check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: scripts/check-release-complete.sh
+
   # Non-publishing dry-run gate: exact commit/tag binding, generated drift,
   # tidy modules, GoReleaser snapshot archives/SBOM/checksums, negative
   # fixtures, and dependency/IaC scanning before any release write.
   verify-candidate:
+    needs: duplicate-check
+    if: needs.duplicate-check.outputs.already_completed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
