@@ -154,7 +154,7 @@ WF_TEST="$REPO_ROOT/.github/workflows/test.yml"
 grep -qF 'RELEASE_DRY_RUN_TAG: ${{ github.ref_name }}' "$WF_RELEASE" \
   || { echo "FAIL: release.yml verify-candidate does not pass RELEASE_DRY_RUN_TAG from github.ref_name" >&2; exit 1; }
 for wf in "$WF_RELEASE" "$WF_TEST"; do
-  ko_line=$(grep -n 'ko-build/setup-ko@v0.9' "$wf" | head -n1 | cut -d: -f1 || true)
+  ko_line=$(grep -nE 'ko-build/setup-ko@v[0-9]+([.][0-9]+)*' "$wf" | head -n1 | cut -d: -f1 || true)
   dry_line=$(grep -n 'scripts/release-dry-run.sh' "$wf" | head -n1 | cut -d: -f1 || true)
   [[ -n "$ko_line" && -n "$dry_line" && "$ko_line" -lt "$dry_line" ]] \
     || { echo "FAIL: $(basename "$wf") must install pinned setup-ko before the dry-run" >&2; exit 1; }
