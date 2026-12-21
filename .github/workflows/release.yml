@@ -100,7 +100,7 @@ jobs:
         run: scripts/release-dry-run.sh "${{ runner.temp }}/candidate"
 
       - name: Upload dry-run candidate bundle
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: release-candidate-dry-run
           path: |
