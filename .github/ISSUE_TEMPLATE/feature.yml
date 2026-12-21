@@ -1,0 +1,38 @@
+name: Feature request
+description: Propose a Migraine capability or improvement
+title: "feature: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and user benefit
+      description: What are you trying to accomplish, and why is the current workflow insufficient?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the smallest useful behavior, including relevant CLI, file-format, or compatibility changes.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Describe workarounds or other approaches you considered.
+  - type: checkboxes
+    id: compatibility
+    attributes:
+      label: Compatibility
+      options:
+        - label: I have considered whether this changes CLI flags, output, exit codes, changelog format, migration layout, or the revisions table.
+          required: true
+  - type: checkboxes
+    id: search
+    attributes:
+      label: Existing requests
+      options:
+        - label: I searched existing open and closed issues for this request.
+          required: true
