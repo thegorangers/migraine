@@ -39,13 +39,12 @@ if jq -e --arg tag "$TAG" --arg sha "$SHA" --argjson run_id "$RUN_ID" \
   exit 0
 fi
 
-# A rerun keeps the same run ID, so the successful prior attempt is excluded
-# from the workflow-runs query above. Verify that attempt independently instead
-# of treating the currently executing run as evidence of completion.
-if (( ATTEMPT > 1 )); then
-  PREVIOUS_ATTEMPT=$((ATTEMPT - 1))
+# A rerun keeps the same run ID, so successful attempts are excluded from the
+# workflow-runs query above. Search every earlier attempt: a failed rerun must
+# not hide the attempt that originally completed the release.
+for (( PREVIOUS_ATTEMPT=ATTEMPT-1; PREVIOUS_ATTEMPT>=1; PREVIOUS_ATTEMPT-- )); do
   if ! PREVIOUS=$("$GH_BIN" api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${PREVIOUS_ATTEMPT}"); then
-    echo 'Could not verify the previous release attempt' >&2
+    echo 'Could not verify a previous release attempt' >&2
     exit 1
   fi
   if jq -e --arg tag "$TAG" --arg sha "$SHA" --argjson attempt "$PREVIOUS_ATTEMPT" \
@@ -55,7 +54,7 @@ if (( ATTEMPT > 1 )); then
     echo 'already_completed=true' >> "$OUTPUT"
     exit 0
   fi
-fi
+done
 
 echo "Release ${TAG} exists without a prior successful run for ${SHA}; refusing to treat a partial release as complete" >&2
 exit 1

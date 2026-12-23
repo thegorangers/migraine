@@ -22,6 +22,10 @@ case "$*" in
   *"actions/workflows/release.yml/runs"*)
     printf '%s\n' "$RUNS_JSON"
     ;;
+  *"actions/runs/200/attempts/2"*)
+    if [[ "$PREVIOUS_ATTEMPT_MODE" == error ]]; then echo 'attempt API failed' >&2; exit 1; fi
+    printf '%s\n' "$ATTEMPT_TWO_JSON"
+    ;;
   *"actions/runs/200/attempts/1"*)
     if [[ "$PREVIOUS_ATTEMPT_MODE" == error ]]; then echo 'attempt API failed' >&2; exit 1; fi
     printf '%s\n' "$PREVIOUS_ATTEMPT_JSON"
@@ -57,6 +61,13 @@ RELEASE_MODE=existing RUN_ATTEMPT=2 RUNS_JSON='{"workflow_runs":[]}' \
 [[ "$STATUS" -eq 0 ]] || { echo 'FAIL: successful previous attempt must allow rerun skip' >&2; cat "$TMP_ROOT/stderr"; exit 1; }
 grep -qFx 'already_completed=true' "$TMP_ROOT/output" || { echo 'FAIL: previous-attempt output mismatch' >&2; exit 1; }
 printf 'PASS: successful previous attempt allows rerun skip\n'
+
+RELEASE_MODE=existing RUN_ATTEMPT=3 RUNS_JSON='{"workflow_runs":[]}' PREVIOUS_ATTEMPT_MODE=ok \
+  ATTEMPT_TWO_JSON='{"id":200,"run_attempt":2,"head_branch":"v2.0.0-rc.2","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","conclusion":"failure","status":"completed"}' \
+  PREVIOUS_ATTEMPT_JSON='{"id":200,"run_attempt":1,"head_branch":"v2.0.0-rc.2","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","conclusion":"success","status":"completed"}' run_check
+[[ "$STATUS" -eq 0 ]] || { echo 'FAIL: earlier successful attempt must survive a later failed rerun' >&2; cat "$TMP_ROOT/stderr"; exit 1; }
+grep -qFx 'already_completed=true' "$TMP_ROOT/output" || { echo 'FAIL: earlier-attempt output mismatch' >&2; exit 1; }
+printf 'PASS: earlier successful attempt survives a later failed rerun\n'
 
 RELEASE_MODE=existing RUN_ATTEMPT=2 RUNS_JSON='{"workflow_runs":[]}' \
   PREVIOUS_ATTEMPT_MODE=error PREVIOUS_ATTEMPT_JSON='{}' run_check
