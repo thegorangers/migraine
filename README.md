@@ -1,6 +1,9 @@
 # Migraine
 
-<img src="static/images/migraine-logo.webp?sanitize=true" alt="Migraine" width="565">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="static/images/migraine-logo-dark.svg">
+  <img src="static/images/migraine-logo.svg" alt="Migraine" width="420">
+</picture>
 
 PostgreSQL migrations that work like kubectl deployments: tag every migration with your release version, roll back by redeploying a previous version.
 
@@ -71,6 +74,7 @@ For GitOps-native migrations with Flux/ArgoCD, see [migraine-operator](https://g
 - Command reference: [`apply`](docs/commands/apply.md), [`fmt`](docs/commands/fmt.md), [`lint`](docs/commands/lint.md)
 - [Installation](docs/installation.md)
 - [Release verification](docs/release-verification.md)
+- [Logo and brand guidelines](docs/brand.md)
 - [Instructions for coding agents](AGENTS.md) — and the [reasoning behind them](docs/agents.md)
 - [Security](SECURITY.md)
 
