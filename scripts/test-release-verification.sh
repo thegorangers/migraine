@@ -333,7 +333,7 @@ printf 'All CLI release-verification self-tests passed.\n'
 # Post-release verification workflow must cryptographically verify SBOM and SLSA
 # provenance attestations plus the checksum signature, never JSON well-formedness alone.
 WF_VERIFY="$REPO_ROOT/.github/workflows/release-verify.yml"
-for needle in   'cosign verify-attestation --type slsaprovenance1'   'cosign verify-attestation --type spdxjson'   'cosign verify-blob'   'cosign-release: v3.0.6'; do
+for needle in   'cosign verify-attestation --type slsaprovenance1'   'cosign verify-attestation --type spdxjson'   'cosign verify-blob'   'cosign-release: v3.0.6'   'repo="${entry%%:*}"'; do
   grep -qF "$needle" "$WF_VERIFY" || { echo "FAIL: release-verify.yml missing cryptographic check: $needle" >&2; exit 1; }
 done
 if grep -qF 'SBOM attestation verification intentionally removed' "$WF_VERIFY"; then

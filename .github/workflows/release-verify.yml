@@ -84,7 +84,7 @@ jobs:
           for entry in \
             "ghcr.io/thegorangers/migraine:${IMAGE_TAG}:sbom.spdx.json" \
             "ghcr.io/thegorangers/migraine:${IMAGE_TAG}-alpine:sbom-alpine.spdx.json"; do
-            repo="${entry%:*}"
+            repo="${entry%%:*}"
             rest="${entry#*:}"
             tag="${rest%%:*}"
             sbom_asset="${rest#*:}"
