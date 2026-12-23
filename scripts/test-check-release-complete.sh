@@ -22,6 +22,14 @@ case "$*" in
   *"actions/workflows/release.yml/runs"*)
     printf '%s\n' "$RUNS_JSON"
     ;;
+  *"actions/runs/200/attempts/2"*)
+    if [[ "$PREVIOUS_ATTEMPT_MODE" == error ]]; then echo 'attempt API failed' >&2; exit 1; fi
+    printf '%s\n' "$ATTEMPT_TWO_JSON"
+    ;;
+  *"actions/runs/200/attempts/1"*)
+    if [[ "$PREVIOUS_ATTEMPT_MODE" == error ]]; then echo 'attempt API failed' >&2; exit 1; fi
+    printf '%s\n' "$PREVIOUS_ATTEMPT_JSON"
+    ;;
   *) echo "unexpected gh invocation: $*" >&2; exit 2 ;;
 esac
 EOF
@@ -32,7 +40,7 @@ run_check() {
   : > "$output"
   set +e
   GH_BIN="$MOCK_GH" GITHUB_OUTPUT="$output" GITHUB_REPOSITORY=thegorangers/migraine \
-    GITHUB_RUN_ID=200 GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+    GITHUB_RUN_ID=200 GITHUB_RUN_ATTEMPT="${RUN_ATTEMPT:-1}" GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
     RELEASE_TAG=v2.0.0-rc.2 "$SCRIPT" >"$TMP_ROOT/stdout" 2>"$TMP_ROOT/stderr"
   STATUS=$?
   set -e
@@ -47,6 +55,24 @@ RELEASE_MODE=existing RUNS_JSON='{"workflow_runs":[{"id":100,"head_branch":"v2.0
 [[ "$STATUS" -eq 0 ]] || { echo 'FAIL: completed duplicate must be skipped successfully' >&2; exit 1; }
 grep -qFx 'already_completed=true' "$TMP_ROOT/output" || { echo 'FAIL: completed duplicate output mismatch' >&2; exit 1; }
 printf 'PASS: completed duplicate is skipped\n'
+
+RELEASE_MODE=existing RUN_ATTEMPT=2 RUNS_JSON='{"workflow_runs":[]}' \
+  PREVIOUS_ATTEMPT_MODE=ok PREVIOUS_ATTEMPT_JSON='{"id":200,"run_attempt":1,"head_branch":"v2.0.0-rc.2","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","conclusion":"success","status":"completed"}' run_check
+[[ "$STATUS" -eq 0 ]] || { echo 'FAIL: successful previous attempt must allow rerun skip' >&2; cat "$TMP_ROOT/stderr"; exit 1; }
+grep -qFx 'already_completed=true' "$TMP_ROOT/output" || { echo 'FAIL: previous-attempt output mismatch' >&2; exit 1; }
+printf 'PASS: successful previous attempt allows rerun skip\n'
+
+RELEASE_MODE=existing RUN_ATTEMPT=3 RUNS_JSON='{"workflow_runs":[]}' PREVIOUS_ATTEMPT_MODE=ok \
+  ATTEMPT_TWO_JSON='{"id":200,"run_attempt":2,"head_branch":"v2.0.0-rc.2","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","conclusion":"failure","status":"completed"}' \
+  PREVIOUS_ATTEMPT_JSON='{"id":200,"run_attempt":1,"head_branch":"v2.0.0-rc.2","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","conclusion":"success","status":"completed"}' run_check
+[[ "$STATUS" -eq 0 ]] || { echo 'FAIL: earlier successful attempt must survive a later failed rerun' >&2; cat "$TMP_ROOT/stderr"; exit 1; }
+grep -qFx 'already_completed=true' "$TMP_ROOT/output" || { echo 'FAIL: earlier-attempt output mismatch' >&2; exit 1; }
+printf 'PASS: earlier successful attempt survives a later failed rerun\n'
+
+RELEASE_MODE=existing RUN_ATTEMPT=2 RUNS_JSON='{"workflow_runs":[]}' \
+  PREVIOUS_ATTEMPT_MODE=error PREVIOUS_ATTEMPT_JSON='{}' run_check
+[[ "$STATUS" -ne 0 ]] || { echo 'FAIL: previous-attempt API error was accepted' >&2; exit 1; }
+printf 'PASS: previous-attempt API errors fail closed\n'
 
 for runs in \
   '{"workflow_runs":[]}' \
