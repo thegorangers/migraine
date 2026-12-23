@@ -51,6 +51,11 @@ tasks:
     silent: true
     cmds:
       - ./scripts/test-secret-scan.sh
+  license-audit:
+    silent: true
+    cmds:
+      - PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -m unittest scripts.test_generate_notice
+      - PYTHONDONTWRITEBYTECODE=1 python3 scripts/generate_notice.py --check
   build:
     silent: true
     vars:

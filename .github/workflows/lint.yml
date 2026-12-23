@@ -28,6 +28,11 @@ jobs:
       - name: Generate sqlc code
         run: sqlc generate
 
+      - name: Audit third-party licenses and generated notices
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -m unittest scripts.test_generate_notice
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/generate_notice.py --check
+
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:

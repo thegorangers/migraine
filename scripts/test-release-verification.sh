@@ -176,6 +176,13 @@ done
 "$REPO_ROOT/scripts/test-check-release-complete.sh"
 printf 'PASS: duplicate release workflow is serialized and fail-closed\n'
 
+# Redistribution notices must travel with every release archive.
+for needle in 'LICENSE' 'NOTICE.md' 'third_party/**'; do
+  grep -qF -- "- $needle" "$REPO_ROOT/.goreleaser.yaml" \
+    || { echo "FAIL: release archives omit $needle" >&2; exit 1; }
+done
+printf 'PASS: license and third-party notices are included in release archives\n'
+
 # Secret-scan wiring: full-history scanning requires fetch-depth: 0 and the
 # checksum-verified installer before the scan, in both the PR/push workflow
 # and the pre-publication release gate. The Gitleaks Action (and its license
