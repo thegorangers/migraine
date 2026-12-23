@@ -336,6 +336,9 @@ WF_VERIFY="$REPO_ROOT/.github/workflows/release-verify.yml"
 for needle in   'cosign verify-attestation --type slsaprovenance1'   'cosign verify-attestation --type spdxjson'   'cosign verify-blob'   'cosign-release: v3.0.6'   'repo="${entry%%:*}"'; do
   grep -qF "$needle" "$WF_VERIFY" || { echo "FAIL: release-verify.yml missing cryptographic check: $needle" >&2; exit 1; }
 done
+for needle in 'workflow_dispatch:' 'github.event_name == '\''workflow_dispatch'\''' 'inputs.tag'; do
+  grep -qF "$needle" "$WF_VERIFY" || { echo "FAIL: release-verify.yml lacks manual tag verification: $needle" >&2; exit 1; }
+done
 if grep -qF 'SBOM attestation verification intentionally removed' "$WF_VERIFY"; then
   echo "FAIL: release-verify.yml still skips attestation verification" >&2; exit 1
 fi
