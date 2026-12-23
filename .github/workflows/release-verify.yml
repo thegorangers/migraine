@@ -22,10 +22,11 @@ on:
 permissions:
   contents: read
   packages: read
+  attestations: read
 
 jobs:
   verify:
-    # Only verify successful release runs that were triggered by a tag.
+    # Verify an existing tag on demand or after a successful release run.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -45,7 +46,7 @@ jobs:
         env:
           HEAD_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.workflow_run.head_branch }}
         run: |
-          if ! printf '%s' "$HEAD_BRANCH" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+          if ! [[ "$HEAD_BRANCH" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::refusing to verify an unexpected tag name"
             exit 1
           fi
@@ -84,10 +85,12 @@ jobs:
       - name: Verify image signatures and SBOM + SLSA attestations
         env:
           IMAGE_TAG: ${{ steps.tags.outputs.image_tag }}
-          IDENTITY: '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$'
+          GIT_TAG: ${{ steps.tags.outputs.git_tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUER: https://token.actions.githubusercontent.com
         run: |
           set -euo pipefail
+          identity="https://github.com/thegorangers/migraine/.github/workflows/release.yml@refs/tags/${GIT_TAG}"
           for entry in \
             "ghcr.io/thegorangers/migraine:${IMAGE_TAG}:sbom.spdx.json" \
             "ghcr.io/thegorangers/migraine:${IMAGE_TAG}-alpine:sbom-alpine.spdx.json"; do
@@ -97,49 +100,45 @@ jobs:
             sbom_asset="${rest#*:}"
             ref="${repo}:${tag}"
 
-            echo "Verifying signature: ${ref}"
-            cosign verify \
-              --certificate-identity-regexp "${IDENTITY}" \
-              --certificate-oidc-issuer "${ISSUER}" \
-              "${ref}"
-
             digest=$(docker buildx imagetools inspect "${ref}" --format '{{json .Manifest}}' | jq -r '.digest')
             if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
               echo "::error::could not resolve immutable digest for ${ref}: ${digest}"
               exit 1
             fi
             pinned="${repo}@${digest}"
+            cosign verify --certificate-identity "$identity" \
+              --certificate-oidc-issuer "$ISSUER" "$pinned"
             echo "Verifying SLSA provenance attestation: ${pinned}"
-            timeout 180s cosign verify-attestation --type slsaprovenance1 \
-              --certificate-identity-regexp "${IDENTITY}" \
-              --certificate-oidc-issuer "${ISSUER}" \
-              "${pinned}"
-            cosign download attestation --predicate-type=https://slsa.dev/provenance/v1 "${pinned}" \
-              | jq -e --arg d "${digest#sha256:}" 'any(.payload | @base64d | fromjson | .subject[]?.digest.sha256; . == $d)' >/dev/null \
-              || { echo "::error::SLSA provenance subject does not cover ${pinned}"; exit 1; }
+            timeout 180s gh attestation verify "oci://${pinned}" \
+              --repo thegorangers/migraine --cert-identity "$identity" \
+              --predicate-type https://slsa.dev/provenance/v1
 
             echo "Verifying SPDX SBOM attestation: ${pinned}"
             timeout 180s cosign verify-attestation --type spdxjson \
-              --certificate-identity-regexp "${IDENTITY}" \
+              --certificate-identity "$identity" \
               --certificate-oidc-issuer "${ISSUER}" \
-              "${pinned}"
-            cosign download attestation --predicate-type=https://spdx.dev/Document "${pinned}" \
-              | jq -r 'select(.payloadType=="application/vnd.in-toto+json") | .payload | @base64d | fromjson | .predicate' > attested-sbom.spdx.json
-            jq -e '.spdxVersion | startswith("SPDX-")' attested-sbom.spdx.json >/dev/null
-            jq -e '(.packages | length) > 0' attested-sbom.spdx.json >/dev/null
-            diff <(jq -S . "${sbom_asset}") <(jq -S . attested-sbom.spdx.json) \
+              "${pinned}" > verified-sbom.jsonl
+            jq -es --arg d "${digest#sha256:}" --slurpfile asset "$sbom_asset" '
+              ($asset | length == 1) and any(.[];
+                (.payload | @base64d | fromjson) as $statement |
+                $statement.predicateType == "https://spdx.dev/Document" and
+                any($statement.subject[]; .digest.sha256 == $d) and
+                ($statement.predicate.spdxVersion | startswith("SPDX-")) and
+                ($statement.predicate.packages | type == "array" and length > 0) and
+                $statement.predicate == $asset[0])
+            ' verified-sbom.jsonl >/dev/null \
               || { echo "::error::release SBOM ${sbom_asset} differs from the signed SBOM attestation"; exit 1; }
           done
 
       - name: Verify release checksum signature and archives
         env:
-          IDENTITY: '^https://github.com/thegorangers/migraine/\.github/workflows/release\.yml@refs/tags/v.*$'
+          GIT_TAG: ${{ steps.tags.outputs.git_tag }}
           ISSUER: https://token.actions.githubusercontent.com
         run: |
           set -euo pipefail
           cosign verify-blob \
             --bundle checksums.txt.sigstore.json \
-            --certificate-identity-regexp "${IDENTITY}" \
+            --certificate-identity "https://github.com/thegorangers/migraine/.github/workflows/release.yml@refs/tags/${GIT_TAG}" \
             --certificate-oidc-issuer "${ISSUER}" \
             checksums.txt
           sha256sum --strict --ignore-missing --check checksums.txt
