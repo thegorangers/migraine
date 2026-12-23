@@ -37,7 +37,9 @@ archives:
       - tar.gz
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
-      - none*
+      - LICENSE
+      - NOTICE.md
+      - third_party/**
 
 checksum:
   name_template: "checksums.txt"
