@@ -333,8 +333,29 @@ printf 'All CLI release-verification self-tests passed.\n'
 # Post-release verification workflow must cryptographically verify SBOM and SLSA
 # provenance attestations plus the checksum signature, never JSON well-formedness alone.
 WF_VERIFY="$REPO_ROOT/.github/workflows/release-verify.yml"
-for needle in   'cosign verify-attestation --type slsaprovenance1'   'cosign verify-attestation --type spdxjson'   'cosign verify-blob'   'cosign-release: v3.0.6'   'repo="${entry%%:*}"'; do
-  grep -qF "$needle" "$WF_VERIFY" || { echo "FAIL: release-verify.yml missing cryptographic check: $needle" >&2; exit 1; }
+for needle in 'gh attestation verify' '--predicate-type https://slsa.dev/provenance/v1' 'cosign verify-attestation --type spdxjson' 'cosign verify-blob' 'cosign-release: v3.0.6' 'repo="${entry%%:*}"'; do
+  grep -qF -- "$needle" "$WF_VERIFY" || { echo "FAIL: release-verify.yml missing cryptographic check: $needle" >&2; exit 1; }
+done
+tag_validation=$(awk '
+  /- name: Resolve and validate tag/ { step = 1 }
+  step && /^        run: \|$/ { body = 1; next }
+  body && /^          / { print; next }
+  body { exit }
+' "$WF_VERIFY")
+[[ -n "$tag_validation" ]] || { echo 'FAIL: missing tag validation step' >&2; exit 1; }
+tag_outputs="$TMP_ROOT/tag-outputs"
+HEAD_BRANCH=v2.0.0-rc.2 GITHUB_OUTPUT="$tag_outputs" bash -e -c "$tag_validation"
+grep -qxF 'image_tag=2.0.0-rc.2' "$tag_outputs"
+for invalid_tag in '' 'master' $'v2.0.0-rc.2\nimage_tag=unexpected'; do
+  : > "$tag_outputs"
+  if HEAD_BRANCH="$invalid_tag" GITHUB_OUTPUT="$tag_outputs" bash -e -c "$tag_validation" >/dev/null; then
+    echo 'FAIL: invalid tag was accepted' >&2
+    exit 1
+  fi
+  [[ ! -s "$tag_outputs" ]] || { echo 'FAIL: invalid tag emitted outputs' >&2; exit 1; }
+done
+for needle in 'workflow_dispatch:' 'github.event_name == '\''workflow_dispatch'\''' 'inputs.tag'; do
+  grep -qF "$needle" "$WF_VERIFY" || { echo "FAIL: release-verify.yml lacks manual tag verification: $needle" >&2; exit 1; }
 done
 if grep -qF 'SBOM attestation verification intentionally removed' "$WF_VERIFY"; then
   echo "FAIL: release-verify.yml still skips attestation verification" >&2; exit 1
